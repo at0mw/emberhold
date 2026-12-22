@@ -1,0 +1,185 @@
+import { getEngine, type Engine } from './engine';
+
+export type SfxName =
+  | 'click' | 'open' | 'select' | 'move' | 'gather' | 'attack' | 'error' | 'place' | 'complete' | 'trained'
+  | 'rifle' | 'turret' | 'cannon' | 'flame' | 'melee' | 'enemyDeath' | 'unitDeath' | 'collapse'
+  | 'horn' | 'dawn' | 'storm' | 'alarm' | 'coalOut' | 'tierUp' | 'overdrive' | 'flare' | 'freezing'
+  | 'cleared' | 'won' | 'lost' | 'ignite';
+
+interface Voice { engine: Engine; out: AudioNode; at: number }
+
+/** Minimum gap between repeats, so forty rifles sound like a volley and not a buzz. */
+const GAP: Partial<Record<SfxName, number>> = {
+  rifle: 0.07, turret: 0.09, cannon: 0.12, flame: 0.14, melee: 0.11, enemyDeath: 0.09, unitDeath: 0.2,
+  collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, trained: 0.3, place: 0.06, select: 0.05, error: 0.15,
+};
+
+/** Small interface sounds need lifting to sit clear of the wind. */
+const LIFT: Partial<Record<SfxName, number>> = { click: 1.7, open: 1.6, select: 2, move: 2, gather: 1.6, attack: 1.8, error: 1.9, freezing: 1.8, flame: 1.4, rifle: 1.3 };
+
+const listener = { x: 0, z: 0, rightX: 1, rightZ: 0 };
+/** Where the player is looking, so distant fights are quieter and panned to their side. */
+export function setListener(x: number, z: number, rightX: number, rightZ: number): void {
+  Object.assign(listener, { x, z, rightX, rightZ });
+}
+
+interface ToneOptions {
+  type?: OscillatorType; from: number; to?: number; gain: number; attack?: number; length: number; delay?: number; cutoff?: number;
+}
+
+function tone({ engine, out, at }: Voice, o: ToneOptions) {
+  const { ctx } = engine;
+  const start = at + (o.delay ?? 0);
+  const osc = ctx.createOscillator();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(o.from, start);
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, start + o.length);
+  const gain = ctx.createGain();
+  envelope(gain.gain, start, o.gain, o.attack ?? 0.004, o.length);
+  if (o.cutoff) {
+    const filter = ctx.createBiquadFilter();
+    filter.frequency.value = o.cutoff;
+    osc.connect(filter).connect(gain);
+  } else osc.connect(gain);
+  gain.connect(out);
+  osc.start(start);
+  osc.stop(start + o.length + 0.05);
+}
+
+interface NoiseOptions {
+  filter: BiquadFilterType; from: number; to?: number; q?: number; gain: number; attack?: number; length: number; delay?: number; brown?: boolean;
+}
+
+function noise({ engine, out, at }: Voice, o: NoiseOptions) {
+  const { ctx } = engine;
+  const start = at + (o.delay ?? 0);
+  const source = ctx.createBufferSource();
+  source.buffer = o.brown ? engine.brown : engine.noise;
+  source.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = o.filter;
+  filter.Q.value = o.q ?? 0.8;
+  filter.frequency.setValueAtTime(o.from, start);
+  if (o.to) filter.frequency.exponentialRampToValueAtTime(o.to, start + o.length);
+  const gain = ctx.createGain();
+  envelope(gain.gain, start, o.gain, o.attack ?? 0.002, o.length);
+  source.connect(filter).connect(gain).connect(out);
+  source.start(start, Math.random() * 4);
+  source.stop(start + o.length + 0.05);
+}
+
+function envelope(param: AudioParam, start: number, peak: number, attack: number, length: number) {
+  param.setValueAtTime(0.0001, start);
+  param.exponentialRampToValueAtTime(peak, start + attack);
+  param.exponentialRampToValueAtTime(0.0001, start + Math.max(length, attack + 0.02));
+}
+
+/** A struck, glassy note: the interface's warm voice. */
+function chime(v: Voice, frequency: number, gain: number, delay = 0, length = 0.7) {
+  tone(v, { from: frequency, gain, length, delay });
+  tone(v, { from: frequency * 2.01, gain: gain * 0.25, length: length * 0.5, delay });
+  tone(v, { from: frequency * 3.98, gain: gain * 0.08, length: length * 0.2, delay });
+}
+
+/** A distant war horn: stacked detuned saws opening through a low filter. */
+function horn(v: Voice, root: number, length: number, gain: number, delay = 0) {
+  const { ctx } = v.engine;
+  const start = v.at + delay;
+  const filter = ctx.createBiquadFilter();
+  filter.Q.value = 1.5;
+  filter.frequency.setValueAtTime(140, start);
+  filter.frequency.linearRampToValueAtTime(820, start + length * 0.4);
+  filter.frequency.linearRampToValueAtTime(200, start + length);
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(0, start);
+  amp.gain.linearRampToValueAtTime(gain, start + length * 0.25);
+  amp.gain.setValueAtTime(gain, start + length * 0.65);
+  amp.gain.linearRampToValueAtTime(0, start + length);
+  filter.connect(amp).connect(v.out);
+  for (const [ratio, detune] of [[1, -7], [1, 6], [1.5, 3], [0.5, 0]]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.detune.value = detune;
+    osc.frequency.setValueAtTime(root * ratio * 0.94, start);
+    osc.frequency.exponentialRampToValueAtTime(root * ratio, start + length * 0.2);
+    osc.connect(filter);
+    osc.start(start);
+    osc.stop(start + length + 0.05);
+  }
+}
+
+const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
+
+const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
+  click: { wet: 0, play: (v) => { tone(v, { type: 'triangle', from: 720, to: 420, gain: 0.12, length: 0.06 }); noise(v, { filter: 'highpass', from: 3500, gain: 0.03, length: 0.025 }); } },
+  open: { wet: 0.2, play: (v) => { chime(v, 293.7, 0.1, 0, 0.5); chime(v, 440, 0.07, 0.06, 0.6); } },
+  select: { wet: 0.05, play: (v) => tone(v, { type: 'triangle', from: 510 * vary(0.03), to: 620, gain: 0.08, length: 0.08 }) },
+  move: { wet: 0.08, play: (v) => { const p = vary(0.04); tone(v, { type: 'triangle', from: 392 * p, gain: 0.11, length: 0.09 }); tone(v, { type: 'triangle', from: 523 * p, gain: 0.09, length: 0.13, delay: 0.055 }); } },
+  gather: { wet: 0.1, play: (v) => { noise(v, { filter: 'bandpass', from: 1900 * vary(0.1), q: 5, gain: 0.3, length: 0.06 }); tone(v, { type: 'triangle', from: 330, gain: 0.1, length: 0.12, delay: 0.03 }); } },
+  attack: { wet: 0.12, play: (v) => { const p = vary(0.03); tone(v, { type: 'sawtooth', from: 220 * p, gain: 0.09, length: 0.12, cutoff: 1200 }); tone(v, { type: 'sawtooth', from: 330 * p, gain: 0.08, length: 0.18, delay: 0.07, cutoff: 1400 }); } },
+  error: { wet: 0, play: (v) => { tone(v, { type: 'square', from: 165, gain: 0.07, length: 0.1, cutoff: 700 }); tone(v, { type: 'square', from: 139, gain: 0.07, length: 0.16, delay: 0.09, cutoff: 600 }); } },
+  place: { wet: 0.15, play: (v) => { tone(v, { from: 130, to: 52, gain: 0.4, length: 0.22 }); noise(v, { filter: 'lowpass', from: 1300, to: 200, gain: 0.22, length: 0.18 }); noise(v, { filter: 'bandpass', from: 2600, q: 6, gain: 0.14, length: 0.05, delay: 0.09 }); } },
+  complete: { wet: 0.35, play: (v) => { noise(v, { filter: 'bandpass', from: 500, to: 1800, gain: 0.08, length: 0.4, attack: 0.15 }); chime(v, 293.7, 0.13, 0.08); chime(v, 440, 0.11, 0.18); chime(v, 587.3, 0.1, 0.28, 1.1); } },
+  trained: { wet: 0.2, play: (v) => { noise(v, { filter: 'highpass', from: 1800, to: 5000, gain: 0.06, length: 0.22, attack: 0.05 }); chime(v, 392, 0.09, 0.05, 0.4); chime(v, 523.3, 0.08, 0.13, 0.5); } },
+
+  rifle: { wet: 0.12, play: (v) => { const p = vary(0.12); noise(v, { filter: 'bandpass', from: 2800 * p, to: 700, q: 0.7, gain: 0.26, length: 0.09 }); tone(v, { type: 'sawtooth', from: 1300 * p, to: 180, gain: 0.07, length: 0.08, cutoff: 3000 }); } },
+  turret: { wet: 0.12, play: (v) => { const p = vary(0.07); tone(v, { from: 180 * p, to: 48, gain: 0.4, length: 0.13 }); noise(v, { filter: 'lowpass', from: 3200 * p, to: 400, gain: 0.24, length: 0.1 }); } },
+  cannon: { wet: 0.4, play: (v) => { tone(v, { from: 125, to: 28, gain: 0.75, length: 0.5 }); noise(v, { filter: 'lowpass', from: 2400, to: 90, gain: 0.45, length: 0.45 }); tone(v, { type: 'sawtooth', from: 620, to: 60, gain: 0.09, length: 0.2, cutoff: 1500 }); } },
+  flame: { wet: 0.05, play: (v) => { noise(v, { filter: 'bandpass', from: 420, to: 1150 * vary(0.2), q: 0.5, gain: 0.2, attack: 0.08, length: 0.36 }); noise(v, { filter: 'lowpass', from: 260, gain: 0.3, attack: 0.05, length: 0.32, brown: true }); } },
+  melee: { wet: 0.06, play: (v) => { tone(v, { from: 145 * vary(0.2), to: 58, gain: 0.26, length: 0.1 }); noise(v, { filter: 'bandpass', from: 1500 * vary(0.3), q: 2, gain: 0.18, length: 0.07 }); } },
+  enemyDeath: { wet: 0.25, play: (v) => { for (let i = 0; i < 3; i++) noise(v, { filter: 'bandpass', from: 3400 * vary(0.4), q: 9, gain: 0.3, length: 0.07, delay: i * 0.035 }); tone(v, { type: 'sawtooth', from: 185 * vary(0.2), to: 62, gain: 0.09, length: 0.4, cutoff: 520 }); } },
+  unitDeath: { wet: 0.4, play: (v) => { tone(v, { from: 220, to: 104, gain: 0.2, length: 0.6 }); tone(v, { type: 'triangle', from: 233, to: 98, gain: 0.08, length: 0.7 }); } },
+  collapse: { wet: 0.4, play: (v) => { tone(v, { from: 85, to: 26, gain: 0.7, length: 0.9 }); noise(v, { filter: 'lowpass', from: 1700, to: 70, gain: 0.55, length: 1.2 }); for (let i = 0; i < 5; i++) noise(v, { filter: 'bandpass', from: 900 * vary(0.5), q: 4, gain: 0.22, length: 0.09, delay: 0.12 + i * 0.12 * vary(0.4) }); } },
+
+  horn: { wet: 0.6, play: (v) => { horn(v, 73.4, 3, 0.17); horn(v, 87.3, 3.6, 0.17, 2.3); } },
+  dawn: { wet: 0.7, play: (v) => { [293.7, 370, 440, 587.3].forEach((f, i) => chime(v, f, 0.07, i * 0.22, 2)); } },
+  storm: { wet: 0.5, play: (v) => { noise(v, { filter: 'bandpass', from: 240, to: 1000, q: 1.8, gain: 0.5, attack: 1.5, length: 3.4 }); horn(v, 55, 3.2, 0.1, 0.3); } },
+  alarm: { wet: 0.25, play: (v) => { for (const d of [0, 0.32]) { tone(v, { type: 'sawtooth', from: 440, gain: 0.08, length: 0.15, delay: d, cutoff: 1500 }); tone(v, { type: 'sawtooth', from: 349, gain: 0.08, length: 0.17, delay: d + 0.15, cutoff: 1300 }); } } },
+  coalOut: { wet: 0.4, play: (v) => { tone(v, { type: 'sawtooth', from: 170, to: 30, gain: 0.2, length: 1.7, cutoff: 480 }); noise(v, { filter: 'lowpass', from: 900, to: 60, gain: 0.25, length: 1.5 }); } },
+  tierUp: { wet: 0.6, play: (v) => { noise(v, { filter: 'bandpass', from: 200, to: 2600, q: 0.6, gain: 0.25, attack: 1, length: 1.8 }); tone(v, { from: 49, to: 98, gain: 0.35, attack: 0.5, length: 1.8 }); [293.7, 440, 587.3, 740, 880].forEach((f, i) => chime(v, f, 0.1, 0.9 + i * 0.1, 2.2)); } },
+  overdrive: { wet: 0.35, play: (v) => { tone(v, { type: 'sawtooth', from: 48, to: 145, gain: 0.25, attack: 0.5, length: 1.4, cutoff: 700 }); noise(v, { filter: 'bandpass', from: 180, to: 1500, gain: 0.42, attack: 0.6, length: 1.5 }); } },
+  flare: { wet: 0.7, play: (v) => { tone(v, { from: 1800, to: 180, gain: 0.1, length: 0.55 }); tone(v, { from: 95, to: 22, gain: 0.9, length: 1.8, delay: 0.42 }); noise(v, { filter: 'lowpass', from: 5500, to: 70, gain: 0.7, length: 2, delay: 0.42 }); } },
+  freezing: { wet: 0.5, play: (v) => { [1174.7, 1108.7, 987.8].forEach((f, i) => chime(v, f, 0.035, i * 0.09, 0.8)); } },
+  cleared: { wet: 0.7, play: (v) => { [146.8, 220, 293.7, 370, 440].forEach((f, i) => tone(v, { type: 'triangle', from: f, gain: 0.09, attack: 0.25, length: 3, delay: i * 0.07 })); } },
+  won: { wet: 0.8, play: (v) => { [146.8, 220, 293.7, 370, 440, 587.3].forEach((f, i) => { tone(v, { type: 'triangle', from: f, gain: 0.1, attack: 0.5, length: 6, delay: i * 0.25 }); chime(v, f * 2, 0.04, 1 + i * 0.3, 3); }); } },
+  lost: { wet: 0.8, play: (v) => { horn(v, 55, 5, 0.16); [220, 207.7, 174.6, 146.8].forEach((f, i) => tone(v, { type: 'triangle', from: f, gain: 0.08, attack: 0.3, length: 3, delay: 0.8 + i * 0.9 })); } },
+  ignite: { wet: 0.5, play: (v) => { noise(v, { filter: 'bandpass', from: 220, to: 1300, q: 0.5, gain: 0.5, attack: 0.18, length: 1.6 }); tone(v, { from: 46, to: 72, gain: 0.45, attack: 0.3, length: 2 }); chime(v, 293.7, 0.08, 0.35, 2); chime(v, 440, 0.07, 0.5, 2); } },
+};
+
+const lastPlayed = new Map<SfxName, number>();
+
+/** Play an effect. Pass a world position to attenuate and pan it relative to the camera. */
+export function playSfx(name: SfxName, at?: { x: number; z: number }): void {
+  const engine = getEngine();
+  if (!engine || engine.ctx.state !== 'running') return;
+  const now = engine.ctx.currentTime;
+  if (now - (lastPlayed.get(name) ?? -Infinity) < (GAP[name] ?? 0.03)) return;
+
+  let level = 1;
+  let pan = 0;
+  if (at) {
+    const dx = at.x - listener.x;
+    const dz = at.z - listener.z;
+    level = 1 / (1 + (Math.hypot(dx, dz) / 16) ** 2);
+    if (level < 0.05) return;
+    pan = Math.max(-0.7, Math.min(0.7, (dx * listener.rightX + dz * listener.rightZ) / 24));
+  }
+  lastPlayed.set(name, now);
+
+  const { ctx } = engine;
+  const recipe = RECIPES[name];
+  const voice = ctx.createGain();
+  voice.gain.value = level * (LIFT[name] ?? 1);
+  const panner = ctx.createStereoPanner();
+  panner.pan.value = pan;
+  voice.connect(panner).connect(engine.sfx);
+  let send: GainNode | null = null;
+  if (recipe.wet > 0) {
+    send = ctx.createGain();
+    send.gain.value = recipe.wet;
+    panner.connect(send).connect(engine.reverb);
+  }
+  recipe.play({ engine, out: voice, at: now + 0.005 });
+  // Longest recipe is under nine seconds; release the shared nodes afterwards.
+  setTimeout(() => { panner.disconnect(); send?.disconnect(); }, 9000);
+}

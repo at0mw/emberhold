@@ -1,0 +1,65 @@
+type Child = Node | string | null | undefined | false;
+type Props = Partial<{ class: string; id: string; type: string; title: string; label: string; role: string; live: string; hidden: boolean; onclick: (event: MouseEvent) => void }>;
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (props.class) node.className = props.class;
+  if (props.id) node.id = props.id;
+  if (props.title) node.title = props.title;
+  if (props.label) node.setAttribute('aria-label', props.label);
+  if (props.role) node.setAttribute('role', props.role);
+  if (props.live) node.setAttribute('aria-live', props.live);
+  if (props.hidden) node.hidden = true;
+  if (props.onclick) node.addEventListener('click', props.onclick as EventListener);
+  node.append(...children.filter((child): child is Node | string => Boolean(child)));
+  return node;
+}
+
+/** A real button that never steals keyboard focus from the game when clicked with a mouse. */
+export function button(props: Props, ...children: Child[]): HTMLButtonElement {
+  const node = h('button', props, ...children);
+  node.type = 'button';
+  node.addEventListener('pointerdown', (event) => { if (event.button === 0) event.preventDefault(); });
+  node.addEventListener('mousedown', (event) => event.preventDefault());
+  return node;
+}
+
+/** Setters that touch the DOM only when the value really changed. */
+export function setText(node: Node): (value: string | number) => void {
+  let last: string | null = null;
+  return (value) => {
+    const next = String(value);
+    if (next !== last) node.textContent = last = next;
+  };
+}
+
+export function setVar(node: HTMLElement | SVGElement, name: string): (value: string | number) => void {
+  let last: string | null = null;
+  return (value) => {
+    const next = typeof value === 'number' ? String(Math.round(value * 1000) / 1000) : value;
+    if (next !== last) node.style.setProperty(name, last = next);
+  };
+}
+
+export function setClass(node: Element, name: string): (on: boolean) => void {
+  let last: boolean | null = null;
+  return (on) => { if (on !== last) node.classList.toggle(name, last = on); };
+}
+
+export function setHidden(node: HTMLElement): (hidden: boolean) => void {
+  let last: boolean | null = null;
+  return (hidden) => { if (hidden !== last) node.hidden = last = hidden; };
+}
+
+export const clock = (seconds: number) => {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+export const degrees = (value: number) => `${Math.round(value)}°`.replace('-', '−');
+
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+/** Compass name of the direction (dx, dz), with north at -z. */
+export const compass = (dx: number, dz: number) => COMPASS[(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];

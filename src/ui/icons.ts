@@ -1,0 +1,65 @@
+/**
+ * Two-tone 24px glyphs. `d` shapes are solid currentColor, `s` shapes are a dimmer second tone,
+ * `l` shapes are strokes.
+ */
+const GLYPHS = {
+  // Resources
+  food: '<path class="s" d="M3 12h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8z"/><path class="d" d="M12 11c-4 0-6-2.500-6-6 4 0 6 2 6 6zm0 0c0-5 2-8 6-8 0 5-2 8-6 8z"/>',
+  wood: '<path class="s" d="M6 13h13v7H6z"/><circle class="d" cx="6" cy="16.5" r="3.500"/><circle class="k" cx="6" cy="16.5" r="1.500"/><path class="s" d="M9 4.500h12v7H9z"/><circle class="d" cx="9" cy="8" r="3.500"/><circle class="k" cx="9" cy="8" r="1.500"/>',
+  coal: '<path class="s" d="M4 14l3-7 6-3 6 4 2 7-4 5H8z"/><path class="d" d="M7 7l6-3 1 7-6 3zM14 11l5-3 2 7-5 1z"/>',
+  steel: '<path class="d" d="M4 5h16v4h-6v6h6v4H4v-4h6V9H4z"/><path class="s" d="M10 9h4v6h-4z"/>',
+  // Units
+  worker: '<circle class="s" cx="12" cy="8" r="3.500"/><path class="d" d="M7 7.500a5 5 0 0 1 10 0h1v1.500H6V7.500z"/><path class="d" d="M5 21c0-5 2.500-8 7-8s7 3 7 8z"/><path class="k" d="M10.500 14h3v7h-3z"/>',
+  rifleman: '<path class="d" d="M6.500 8a5.500 5.500 0 0 1 11 0v3h-11z"/><path class="k" d="M8.500 7.500h7V9.500h-7z"/><path class="s" d="M5 21c0-5 2-8 7-8s7 3 7 8z"/><path class="d" d="M2 18.500L20.500 13l.6 1.900L3 20.500z"/>',
+  pyro: '<path class="s" d="M4 21c0-5 2-8 6-8s6 3 6 8z"/><path class="d" d="M5.500 8a4.500 4.500 0 0 1 9 0v3.500h-9z"/><path class="k" d="M7.500 8h5v1.500h-5z"/><path class="d" d="M19 21c-2.200 0-3.500-1.500-3.500-3.500 0-2.500 2.500-3.500 2.500-6.500 3 2 4.500 4.500 4.500 6.500S21 21 19 21z"/>',
+  walker: '<path class="d" d="M6 3h12l2 4v5H4V7z"/><path class="k" d="M8 6h8v2.500H8z"/><path class="s" d="M6 12h4l-1 4 1 5H5l1-5zM14 12h4l0 4 1 5h-5l1-5z"/><path class="d" d="M1 7h2.500v8H1zM20.500 7H23v8h-2.500z"/>',
+  // Buildings
+  core: '<path class="s" d="M4 21l2-12h12l2 12z"/><path class="d" d="M12 2c4 3.500 5 6 5 8.500a5 5 0 0 1-10 0c0-2 1-3.300 2.200-4.500.3 1.300.8 2 1.600 2.400C10.500 6 11 4 12 2z"/><path class="k" d="M10 17h4v4h-4z"/>',
+  habitat: '<path class="s" d="M4 11h16v10H4z"/><path class="d" d="M12 3l10 8.500-1.500 1.600L12 6l-8.500 7.100L2 11.500z"/><path class="d" d="M7 14h4v4H7zM13.500 14h3.500v7h-3.500z"/>',
+  depot: '<path class="s" d="M3 8l9-5 9 5v12H3z"/><path class="d" d="M6 11h12v2.500H6zM6 15h5.300v5H6zM12.700 15H18v5h-5.300z"/>',
+  greenhouse: '<path class="s" d="M2 19a10 11 0 0 1 20 0z"/><path class="l" d="M2 19a10 11 0 0 1 20 0M12 8c-4 2.500-5 7-5 11M12 8c4 2.500 5 7 5 11M4 13h16"/><path class="d" d="M1.500 18.500h21V21h-21z"/><path class="d" d="M12 18c-2.600 0-4-1.500-4-4 2.700 0 4 1.500 4 4zm0 0c0-3 1.500-4.500 4-4.500 0 3-1.500 4.500-4 4.500z"/>',
+  pylon: '<path class="s" d="M8 21l2.500-10h3L16 21z"/><circle class="d" cx="12" cy="8" r="3"/><path class="l" d="M7 13a7 7 0 0 1 0-10M17 13a7 7 0 0 0 0-10M4 15.500a11 11 0 0 1-1-13M20 15.500a11 11 0 0 0 1-13"/><path class="d" d="M6 19.500h12V22H6z"/>',
+  barracks: '<path class="s" d="M12 2l9 3v7c0 5-4 8.500-9 10-5-1.500-9-5-9-10V5z"/><path class="d" d="M7 8.500L8.500 7l8.500 8.500L15.500 17zM17 8.500L15.500 7 7 15.500 8.500 17z"/>',
+  turret: '<path class="s" d="M5 21l2-6h10l2 6z"/><path class="d" d="M5 9h9a3.500 3.500 0 0 1 0 6H6a3 3 0 0 1-1-6z"/><path class="d" d="M12 7.500h10.500V10H12zM12 11h10.500v2.500H12z"/>',
+  barrier: '<path class="s" d="M5 6h14v13H5z"/><path class="d" d="M2 3h3.500v18H2zM18.500 3H22v18h-3.500z"/><path class="l" d="M6 8.500h12M6 12.500h12M6 16.500h12"/>',
+  workshop: '<path class="s" d="M2 21V10l6 3v-3l6 3v-3l8 4v7z"/><path class="d" d="M16.500 2l.9 1.600 1.800-.2.3 1.800 1.700.8-.8 1.700.8 1.600-1.700.8-.3 1.800-1.800-.2-.9 1.300-.9-1.300-1.800.2-.3-1.800-1.700-.8.8-1.600-.8-1.700 1.700-.8.300-1.800 1.800.2z"/><circle class="k" cx="16.500" cy="7.500" r="1.800"/><path class="d" d="M5 16h3v2.500H5zM11 16h3v2.500h-3z"/>',
+  // The frozen
+  husk: '<path class="s" d="M5 21c0-5 2-8 7-8s7 3 7 8z"/><path class="d" d="M12 2l2 3 3-1-.5 4 1.500 2-3 3h-6l-3-3 1.500-2L7 4l3 1z"/><path class="k" d="M8.500 8l2.500 1-2 1zM15.500 8L13 9l2 1z"/>',
+  stalker: '<path class="d" d="M2 11l5-5 2 3h7l5-4-1 5 2 3-5 1-2 6h-2l.5-5H9l-2 6H5l.5-7z"/><path class="k" d="M18 8.500l1.500-.5-.5 1.500z"/>',
+  breaker: '<path class="s" d="M4 10h16l1 11h-6l-1-5h-4l-1 5H3z"/><path class="d" d="M8 3h8l2 4 4 1v7h-4l-2-3H8l-2 3H2V8l4-1z"/><path class="k" d="M9 6l2 1.500H9zM15 6l-2 1.500h2z"/>',
+  // The wild
+  pine: '<path class="d" d="M12 1l5 7h-2.500l4 5H16l4.500 5.500h-17L8 13H5.500l4-5H7z"/><path class="s" d="M10.500 18.500h3V23h-3z"/>',
+  coalSeam: '<path class="s" d="M1 20l5-9 5 3 4-8 8 14z"/><path class="d" d="M6 11l3 5-3 4H1zM15 6l1 8 4 2z"/>',
+  wreck: '<path class="s" d="M2 18l3-8 8-3 9 5-2 6z"/><path class="d" d="M5 10l8-3 1 5-9 3zM16 4l5-2-1.500 6zM4 18h16l1 2.500H3z"/>',
+  cache: '<path class="s" d="M3 9h18v11H3z"/><path class="d" d="M3 5h18v4.500H3zM10 9h4v5h-4z"/>',
+  // Actions
+  attack: '<path class="d" d="M4 3l10.500 10.500-2 2L3 5zM20 3L9.500 13.500l2 2L21 5z"/><path class="s" d="M7 13l4 4-1.500 1.500L8 17l-3 4-2-2 4-3-1.500-1.500zM17 13l-4 4 1.500 1.500L16 17l3 4 2-2-4-3 1.500-1.500z"/>',
+  stop: '<path class="s" d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path class="d" d="M8 8h3v8H8zM13 8h3v8h-3z"/>',
+  demolish: '<path class="s" d="M3 21l1-7h7v7zM13 21v-5l5-2 3 7z"/><path class="d" d="M13 2L6 11h4l-1 6 8-9h-4.500z"/>',
+  upgrade: '<path class="d" d="M12 2l9 9h-5v4H8v-4H3z"/><path class="s" d="M8 17h8v4.500H8z"/>',
+  overdrive: '<path class="d" d="M12.500 1c5.500 5 7 8 7 12a7.500 7.500 0 0 1-15 0c0-3 1.500-5 3.300-6.800.4 2 1.200 3 2.400 3.600C10 6.500 11 4 12.500 1z"/><path class="k" d="M12 12c2.200 1.800 3 3 3 4.600a3 3 0 0 1-6 0c0-1.600 1.500-2.800 3-4.600z"/>',
+  flare: '<path class="s" d="M9.500 1h5L13 14h-2z"/><path class="d" d="M12 9l1.500 5 5-2-3 4 5.500 1.500-5.500 1L18 22l-4.500-2L12 23l-1.500-3L6 22l2.500-3.500L3 17.500 8.500 16l-3-4 5 2z"/>',
+  population: '<circle class="d" cx="9" cy="7.500" r="4"/><path class="d" d="M1.500 21c0-5 2.500-8 7.500-8s7.500 3 7.500 8z"/><path class="s" d="M15 4a4 4 0 0 1 1 7.500c4 .5 6.500 3.500 6.500 8.500H18c0-4-1-6-3.500-7.700A6 6 0 0 0 15 4z"/>',
+  idle: '<path class="d" d="M3 9h7v2l-4 5h4v2.500H2.500V16l4-4.500H3zM13 2h8.500v2.500l-5 6h5V13h-9v-2.500l5.200-6H13z"/>',
+  menu: '<path class="d" d="M3 5h18v2.500H3zM3 10.800h18v2.500H3zM3 16.500h18V19H3z"/>',
+  flag: '<path class="s" d="M4 2h2.500v20H4z"/><path class="d" d="M7 3h13l-3.500 4.500L20 12H7z"/>',
+  snow: '<path class="l" d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M9.500 3.500L12 6l2.500-2.500M9.500 20.500L12 18l2.500 2.500M3.500 10.500L7 9.500 6 6M20.500 13.500L17 14.500l1 3.500M3.500 13.500l3.500 1L6 18M20.500 10.500L17 9.500 18 6"/>',
+  warn: '<path class="s" d="M12 2l11 19H1z"/><path class="d" d="M10.800 8.500h2.500l-.4 6.500h-1.700zM10.800 16.500h2.500V19h-2.500z"/>',
+  close: '<path class="l" d="M5 5l14 14M19 5L5 19"/>',
+  check: '<path class="l" d="M4 12.500l5.500 5.500L20 6"/>',
+  sound: '<path class="d" d="M3 9h4l6-5v16l-6-5H3z"/><path class="l" d="M16 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
+  muted: '<path class="d" d="M3 9h4l6-5v16l-6-5H3z"/><path class="l" d="M16 9l6 6M22 9l-6 6"/>',
+  eye: '<path class="l" d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle class="d" cx="12" cy="12" r="3.200"/>',
+  heat: '<path class="l" d="M6 21c-3-3 3-6 0-9s3-6 0-9M12 21c-3-3 3-6 0-9s3-6 0-9M18 21c-3-3 3-6 0-9s3-6 0-9"/>',
+} as const;
+
+export type IconName = keyof typeof GLYPHS;
+
+export function icon(name: string): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = GLYPHS[name as IconName] ?? GLYPHS.warn;
+  return svg;
+}

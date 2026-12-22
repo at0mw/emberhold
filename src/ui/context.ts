@@ -1,0 +1,24 @@
+import type { Controller } from '../input/controller';
+import type { Session } from '../shared/session';
+import type { GameState, Vec2 } from '../shared/types';
+import type { Frame, HudActions, Stage } from '../shared/view';
+import type { Tooltips } from './tooltip';
+
+/** A place that wants attention, shown on the minimap and at the screen edge until it fades. */
+export interface Beacon { point: Vec2; kind: 'attack' | 'cold' | 'wave'; label: string; expires: number }
+
+/** What every HUD component is given. */
+export interface HudContext {
+  state: Readonly<GameState>;
+  session: Session;
+  stage: Stage;
+  controller: Controller;
+  tooltips: Tooltips;
+  actions: HudActions;
+  beacons: Beacon[];
+}
+
+export interface Component {
+  element: HTMLElement;
+  update(frame: Frame): void;
+}
