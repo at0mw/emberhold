@@ -60,7 +60,7 @@ const AIR_FRAGMENT = /* glsl */ `
 
     // Everything standing in a heat zone is bathed in firelight; everything else is left to the cold.
     float low = smoothstep(9.0, 0.0, world.y);
-    vec3 bathed = colour * mix(vec3(1.0), vec3(1.5, 1.0, 0.6), shelter * low * glowing * (1.0 - uOverlayOn));
+    vec3 bathed = colour * mix(vec3(1.0), vec3(1.28, 1.0, 0.76), shelter * low * glowing * (1.0 - uOverlayOn));
     colour = bathed * (1.0 + shelter * low * uSurge * 0.35);
 
     // Curtains of aurora sliding over the snow on clear nights.

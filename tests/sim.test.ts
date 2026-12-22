@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FINAL_WAVE, MAP_SIZE, START_STOCK, UNITS } from '../src/shared/config';
+import { BUILDINGS, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
 import type { Command, Enemy } from '../src/shared/types';
 import { createSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
@@ -169,7 +169,7 @@ describe('warmth and heat', () => {
     const before = tempAt(h, CENTRE, CENTRE);
     h.run(0.1);
     expect(tempAt(h, CENTRE, CENTRE)).toBeGreaterThan(before);
-    expect(h.state.coalBurn).toBeCloseTo((0.5 + 0.22) * 3);
+    expect(h.state.coalBurn).toBeCloseTo((BUILDINGS.core.heat!.coalPerSecond + BUILDINGS.pylon.heat!.coalPerSecond) * OVERDRIVE.coalMultiplier);
   });
 
   it('goes dark without coal, once, and workers can bring it back', () => {

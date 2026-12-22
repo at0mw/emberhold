@@ -11,8 +11,8 @@ const SHADOW_MAP = 2048;
 
 /** How each lit building throws light. Emitters outrank windows when lamps run short. */
 const GLOWS: Partial<Record<BuildingKind, { colour: Color; power: number; height: number; reach: number; rank: number }>> = {
-  core: { colour: new Color(1, 0.42, 0.11), power: 62, height: 5, reach: 24, rank: 1000 },
-  pylon: { colour: new Color(1, 0.45, 0.13), power: 20, height: 3.2, reach: 13, rank: 60 },
+  core: { colour: new Color(1, 0.55, 0.26), power: 40, height: 5, reach: 24, rank: 1000 },
+  pylon: { colour: new Color(1, 0.55, 0.26), power: 13, height: 3.2, reach: 13, rank: 60 },
   greenhouse: { colour: new Color(1, 0.62, 0.26), power: 7, height: 0.8, reach: 8, rank: 20 },
   workshop: { colour: new Color(1, 0.48, 0.16), power: 9, height: 0.8, reach: 9, rank: 14 },
   barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
@@ -72,7 +72,7 @@ export class Lighting {
     for (const event of events) {
       if (event.type !== 'power' || event.power !== 'flare') continue;
       this.flare.position.set(event.at.x, 6, event.at.z);
-      this.flare.intensity = 800;
+      this.flare.intensity = 260;
     }
     this.flare.intensity = this.flare.intensity < 0.5 ? 0 : MathUtils.damp(this.flare.intensity, 0, 2.6, dt);
   }
