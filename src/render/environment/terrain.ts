@@ -1,0 +1,251 @@
+import {
+  BufferAttribute, ConeGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector2,
+} from 'three';
+import { MAP_SIZE } from '../../shared/config';
+import type { Vec2 } from '../../shared/types';
+import { FIELDS_GLSL, type Fields } from './fields';
+import { fbm, smoothstep, valueNoise } from './noise';
+
+const MARGIN = 84;
+const EXTENT = MAP_SIZE + MARGIN * 2;
+const CELL = 1.2;
+const SPIRES = 150;
+
+const outside = (x: number, z: number) => {
+  const half = MAP_SIZE / 2;
+  return Math.hypot(Math.max(Math.abs(x - half) - half, 0), Math.max(Math.abs(z - half) - half, 0));
+};
+
+/** Flat (a hair below y = 0) inside the map, then drifts, then three tiers of broken cliff. */
+function groundHeight(x: number, z: number): number {
+  const d = outside(x, z);
+  if (d <= 0) return -0.02;
+  const warped = d + (fbm(x / 26, z / 26, 5, 4) - 0.5) * 30;
+  const crag = 1 - Math.abs(valueNoise(x / 9, z / 9, 21) * 2 - 1);
+  const drift = smoothstep(0, 12, d) * fbm(x / 11, z / 11, 9, 3) * 3;
+  const foot = smoothstep(4, 14, d);
+  const tiers =
+    smoothstep(13, 18, warped) * (7 + 5 * fbm(x / 15, z / 15, 31, 2)) +
+    smoothstep(27, 34, warped) * (9 + 9 * fbm(x / 19, z / 19, 37, 2)) +
+    smoothstep(46, 58, warped) * (16 + 16 * fbm(x / 23, z / 23, 41, 2));
+  const jagged = smoothstep(14, 40, warped) * crag * crag * 7;
+  const shatter = smoothstep(12, 20, warped) * (valueNoise(x / 3.4, z / 3.4, 51) - 0.35) * 5.5;
+  return -0.02 + drift + foot * (tiers + jagged + shatter);
+}
+
+function buildGround(): PlaneGeometry {
+  const segments = Math.round(EXTENT / CELL);
+  const geometry = new PlaneGeometry(EXTENT, EXTENT, segments, segments);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(MAP_SIZE / 2, 0, MAP_SIZE / 2);
+  const position = geometry.getAttribute('position') as BufferAttribute;
+  for (let i = 0; i < position.count; i++) position.setY(i, groundHeight(position.getX(i), position.getZ(i)));
+  geometry.deleteAttribute('uv');
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Cliffs between the camera and the hold sink out of the way, so the basin always has a far wall
+ * and never a near one. Applied in world space after the vertex is placed.
+ */
+const SINK_GLSL = /* glsl */ `
+  uniform vec2 uViewTarget;
+  uniform vec2 uViewForward;
+  float standing(vec2 p) { return smoothstep(-14.0, 16.0, dot(p - uViewTarget, uViewForward)); }
+`;
+
+const SURFACE_GLSL = /* glsl */ `
+  uniform float uOverlay;
+  varying vec3 vWorld;
+  varying vec3 vGroundNormal;
+
+  /** 1 = fresh snow, 0 = thawed ground. The edge follows the comfort line, frayed by noise. */
+  float snowCover(vec2 p) {
+    float fray = (texture2D(uNoise, p / 23.0).g - 0.5) * 24.0 + (texture2D(uNoise, p / 7.3).r - 0.5) * 34.0;
+    return 1.0 - smoothstep(-5.0, 13.0, uAmbient + heatAt(p) + fray);
+  }
+
+  float tread(vec2 p) {
+    float raw = texture2D(uTrail, p / MAP).r * (1.0 - step(0.001, outsideMap(p)));
+    return smoothstep(0.12, 0.75, raw + (texture2D(uNoise, p / 9.0).r - 0.5) * 0.5 * smoothstep(0.02, 0.2, raw));
+  }
+
+  /** Relief that exists only as shading: dunes, wind-carved ridges and grain, buried or melted by context. */
+  float relief(vec2 p) {
+    vec2 w = toWind(p);
+    float dunes = texture2D(uNoise, p / 71.0).r * 2.6;
+    float ridges = texture2D(uNoise, w * vec2(1.0 / 58.0, 1.0 / 17.0)).b * 0.62;
+    float ripples = texture2D(uNoise, w * vec2(1.0 / 21.0, 1.0 / 5.0)).g * 0.13;
+    float snow = snowCover(p);
+    float pressed = tread(p);
+    float mud = texture2D(uNoise, p / 8.0).r * 0.7 + texture2D(uNoise, p / 2.6).a * 0.16;
+    return mix(mud, dunes + (ridges + ripples) * (1.0 - pressed * 0.8) + 0.55, snow) - pressed * 0.22 * snow;
+  }
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  /** Individual ice crystals that flash as the view moves across them. */
+  float glitter(vec2 p, vec3 view) {
+    vec2 cell = floor(p * 14.0);
+    float size = fwidth(p.x * 14.0) + fwidth(p.y * 14.0);
+    float seed = hash21(cell);
+    float facing = fract(seed * 91.7 + dot(view, vec3(7.0, 5.0, 9.0)) + uTime * 0.02);
+    float dotShape = smoothstep(0.42, 0.1, length(fract(p * 14.0) - 0.5));
+    return step(0.965, seed) * smoothstep(0.86, 1.0, facing) * dotShape * smoothstep(1.6, 0.5, size);
+  }
+
+  vec3 overlayColour(vec2 p, vec3 base) {
+    float heat = heatAt(p);
+    float temperature = uAmbient + heat;
+    float luma = dot(base, vec3(0.3, 0.5, 0.2));
+    vec3 cold = mix(vec3(0.012, 0.045, 0.16), vec3(0.03, 0.2, 0.42), smoothstep(-40.0, 0.0, temperature));
+    vec3 warm = mix(vec3(0.42, 0.13, 0.02), vec3(0.85, 0.42, 0.06), smoothstep(0.0, 40.0, temperature));
+    vec3 tint = mix(cold, warm, smoothstep(-0.6, 0.6, temperature)) * (0.65 + luma * 0.6);
+    float width = max(fwidth(temperature), 0.001);
+    float bands = abs(fract(temperature / 10.0 - 0.5) - 0.5) * 10.0 / width;
+    tint *= 1.0 + 0.25 * (1.0 - smoothstep(0.6, 1.6, bands)) * step(0.5, heat);
+    float line = 1.0 - smoothstep(1.4, 2.8, abs(temperature) / width);
+    return mix(tint, vec3(0.95, 0.82, 0.55), line * step(0.5, heat));
+  }
+`;
+
+const SHADE_GLSL = /* glsl */ `
+  vec2 p = vWorld.xz;
+  float away = outsideMap(p);
+  float cover = snowCover(p);
+  float pressed = tread(p);
+  const float E = 0.11;
+  float h0 = relief(p);
+  vec2 slope = vec2(relief(p + vec2(E, 0.0)) - h0, relief(p + vec2(0.0, E)) - h0) / E;
+
+  // Beyond the rim the ground turns to hard planes of ice, with snow only where it can lie.
+  vec3 facet = normalize(cross(dFdy(vWorld), dFdx(vWorld)));
+  facet *= sign(facet.y + 1e-4);
+  vec3 coarse = normalize(mix(vGroundNormal, facet, 0.95 * smoothstep(3.0, 9.0, away)));
+  float cliff = smoothstep(0.8, 0.74, coarse.y + (texture2D(uNoise, p / 17.0).r - 0.5) * 0.2) * smoothstep(2.0, 8.0, away);
+  vec2 wall = vec2(abs(coarse.x) > abs(coarse.z) ? p.y : p.x, vWorld.y * 0.8);
+  float strata = texture2D(uNoise, wall / 26.0).b * 0.7 + texture2D(uNoise, wall / 8.0).a * 0.4;
+  float grain = texture2D(uNoise, p / 7.0).a;
+  float grit = texture2D(uNoise, p / 1.7).a;
+
+  float puddle = smoothstep(0.47, 0.36, texture2D(uNoise, p / 13.0).g + grain * 0.05) * smoothstep(0.35, 0.0, cover);
+  slope *= 1.0 - puddle;
+  vec3 groundNormal = normalize(coarse + vec3(-slope.x, 0.0, -slope.y) * mix(0.85, 0.0, cliff));
+
+  vec3 snow = mix(vec3(0.5, 0.6, 0.74), vec3(0.8, 0.86, 0.92), smoothstep(0.9, 2.6, h0));
+  vec3 slush = mix(vec3(0.2, 0.225, 0.26), vec3(0.42, 0.46, 0.52), grain);
+  vec3 earth = mix(vec3(0.045, 0.032, 0.026), vec3(0.14, 0.098, 0.07), grain * 0.7 + texture2D(uNoise, p / 4.0).r * 0.4);
+  earth *= 0.55 + grit * 0.9;
+  slush *= 0.8 + grit * 0.4;
+  float rim = smoothstep(0.02, 0.45, cover) * smoothstep(0.98, 0.5, cover);
+  vec3 ground = mix(earth, slush, smoothstep(0.02, 0.4, cover));
+  ground = mix(ground, snow, smoothstep(0.35, 0.8, cover));
+  ground = mix(ground, slush * 0.95, pressed * 0.8 * smoothstep(0.2, 0.7, cover));
+  ground = mix(ground, earth * 0.55, puddle);
+  vec3 ice = mix(vec3(0.035, 0.055, 0.085), vec3(0.2, 0.28, 0.36), strata * strata);
+  ground = mix(ground, ice, cliff);
+  diffuseColor.rgb = ground;
+
+  float surfaceRoughness = mix(0.62, 0.92, smoothstep(0.2, 0.9, cover));
+  surfaceRoughness = mix(surfaceRoughness, 0.42, max(rim * 0.8, pressed * 0.5 * cover));
+  surfaceRoughness = mix(surfaceRoughness, 0.1, puddle);
+  surfaceRoughness = mix(surfaceRoughness, 0.45, cliff);
+`;
+
+/** The snowfield, the basin walls and the ice spires around the rim. */
+export class Terrain {
+  readonly object = new Group();
+  private readonly view = { uViewTarget: { value: new Vector2() }, uViewForward: { value: new Vector2(0, -1) } };
+  private readonly overlay = { uOverlay: { value: 0 } };
+
+  constructor(fields: Fields) {
+    const ground = new Mesh(buildGround(), this.groundMaterial(fields));
+    ground.receiveShadow = true;
+    ground.frustumCulled = false;
+    ground.name = 'terrain';
+    this.object.add(ground, this.buildSpires());
+  }
+
+  update(target: Vec2, forward: Vec2, showOverlay: boolean, dt: number): void {
+    this.view.uViewTarget.value.set(target.x, target.z);
+    this.view.uViewForward.value.set(forward.x, forward.z);
+    const { uOverlay } = this.overlay;
+    uOverlay.value += ((showOverlay ? 1 : 0) - uOverlay.value) * (1 - Math.exp(-dt * 10));
+  }
+
+  private groundMaterial(fields: Fields): MeshStandardMaterial {
+    const material = new MeshStandardMaterial({ metalness: 0 });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, fields.uniforms, this.view, this.overlay);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${SINK_GLSL}\nvarying vec3 vWorld;\nvarying vec3 vGroundNormal;`)
+        .replace('#include <begin_vertex>', /* glsl */ `
+          vec3 transformed = position;
+          float upright = standing(position.xz);
+          transformed.y *= mix(0.03, 1.0, upright);
+          vWorld = transformed;
+          vGroundNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, upright));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${FIELDS_GLSL}\n${SURFACE_GLSL}`)
+        .replace('#include <map_fragment>', SHADE_GLSL)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRoughness;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * groundNormal);')
+        .replace('#include <opaque_fragment>', /* glsl */ `
+          // Snow must never bloom, however close the lamp: only fire and crystals may.
+          float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+          outgoingLight *= peak > 0.55 ? (0.55 + 0.35 * (1.0 - exp(-(peak - 0.55) / 0.35))) / peak : 1.0;
+          vec3 toCamera = normalize(cameraPosition - vWorld);
+          float litness = dot(outgoingLight, vec3(0.33));
+          outgoingLight += vec3(0.8, 0.92, 1.0) * glitter(p, toCamera) * smoothstep(0.7, 1.0, cover) * (1.0 - pressed) * (0.15 + litness * 2.2);
+          outgoingLight = mix(outgoingLight, overlayColour(p, outgoingLight), uOverlay * (1.0 - smoothstep(0.0, 2.0, away)) * 0.92);
+          #include <opaque_fragment>`);
+    };
+    return material;
+  }
+
+  private buildSpires(): InstancedMesh {
+    const shard = new ConeGeometry(1, 1, 5, 3);
+    const position = shard.getAttribute('position') as BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i) + 0.5;
+      const kink = valueNoise(position.getX(i) * 2 + 9, position.getZ(i) * 2 + y * 5, 3) - 0.5;
+      position.setXYZ(i, position.getX(i) * (1 + kink * 0.6) + kink * 0.25 * y, y, position.getZ(i) * (1 - kink * 0.5));
+    }
+    const material = new MeshStandardMaterial({ color: 0x4c6478, roughness: 0.38, metalness: 0, flatShading: true });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.view);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${SINK_GLSL}`)
+        .replace('#include <begin_vertex>', /* glsl */ `
+          vec3 transformed = position;
+          transformed.y *= standing(instanceMatrix[3].xz);`);
+    };
+    const mesh = new InstancedMesh(shard, material, SPIRES);
+    const placer = new Object3D();
+    const half = MAP_SIZE / 2;
+    for (let i = 0; i < SPIRES; i++) {
+      // Clusters of a few shards leaning together.
+      const cluster = Math.floor(i / 5);
+      const angle = (cluster / (SPIRES / 5)) * Math.PI * 2 + valueNoise(cluster * 3.7, 1, 8) * 0.25;
+      const edge = half / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
+      const radius = edge + 9 + valueNoise(cluster * 5.3, 4, 8) * 16;
+      const scatter = i % 5;
+      const x = half + Math.cos(angle) * radius + (valueNoise(i * 7.1, 2, 8) - 0.5) * 7 * Math.min(1, scatter);
+      const z = half + Math.sin(angle) * radius + (valueNoise(i * 7.1, 9, 8) - 0.5) * 7 * Math.min(1, scatter);
+      const height = (scatter === 0 ? 9 : 3) + valueNoise(i * 2.3, 6, 8) * 6;
+      placer.position.set(x, groundHeight(x, z) - 1, z);
+      placer.rotation.set((valueNoise(i * 1.9, 3, 8) - 0.5) * 0.8, i * 2.4, (valueNoise(i * 1.3, 5, 8) - 0.5) * 0.8);
+      placer.scale.set(height * 0.2, height, height * 0.2);
+      placer.updateMatrix();
+      mesh.setMatrixAt(i, placer.matrix);
+    }
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+}

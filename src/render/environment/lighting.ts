@@ -1,0 +1,167 @@
+import {
+  BackSide, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PMREMGenerator, PointLight, Scene,
+  ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer,
+} from 'three';
+import { BUILDINGS } from '../../shared/config';
+import type { Building, BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
+import type { Mood } from './mood';
+
+export const GLOW_COUNT = 8;
+const SHADOW_MAP = 2048;
+
+/** How each lit building throws light. Emitters outrank windows when lamps run short. */
+const GLOWS: Partial<Record<BuildingKind, { colour: Color; power: number; height: number; reach: number; rank: number }>> = {
+  core: { colour: new Color(1, 0.42, 0.11), power: 62, height: 5, reach: 24, rank: 1000 },
+  pylon: { colour: new Color(1, 0.45, 0.13), power: 20, height: 3.2, reach: 13, rank: 60 },
+  greenhouse: { colour: new Color(1, 0.62, 0.26), power: 7, height: 0.8, reach: 8, rank: 20 },
+  workshop: { colour: new Color(1, 0.48, 0.16), power: 9, height: 0.8, reach: 9, rank: 14 },
+  barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
+  habitat: { colour: new Color(1, 0.55, 0.22), power: 5, height: 0.7, reach: 6.5, rank: 10 },
+};
+const FLARE_COLOUR = new Color(1, 0.86, 0.6);
+
+/** One warm lamp. It fades out before it is handed to another building, so nothing pops. */
+class Glow {
+  readonly light = new PointLight(0xffffff, 0, 10, 1.8);
+  buildingId: number | null = null;
+  level = 0;
+  private readonly phase = Math.random() * 100;
+
+  constructor() { this.light.position.set(0, -50, 0); }
+
+  flicker(elapsed: number): number {
+    const t = elapsed + this.phase;
+    return 1 + 0.05 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.7 + 1) + 0.05 * Math.sin(t * 2.1);
+  }
+}
+
+/** Sun or moon, sky fill, reflections and the fixed pool of firelight. */
+export class Lighting {
+  readonly object = new Group();
+  /** xyz + strength of each lamp, for the volumetric halo pass. */
+  readonly glowPositions = Array.from({ length: GLOW_COUNT }, () => new Vector4(0, -50, 0, 0));
+  readonly glowColours = Array.from({ length: GLOW_COUNT }, () => new Color(0, 0, 0));
+  private readonly sun = new DirectionalLight(0xffffff, 1);
+  private readonly sky = new HemisphereLight(0xffffff, 0x000000, 1);
+  private readonly glows = Array.from({ length: GLOW_COUNT }, () => new Glow());
+  private readonly flare = new PointLight(FLARE_COLOUR, 0, 45, 1.4);
+  private readonly right = new Vector3();
+  private readonly up = new Vector3();
+  private readonly anchor = new Vector3();
+
+  constructor() {
+    const { shadow } = this.sun;
+    this.sun.castShadow = true;
+    shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    shadow.bias = -0.0004;
+    shadow.normalBias = 0.05;
+    shadow.radius = 2.5;
+    shadow.camera.near = 1;
+    shadow.camera.far = 220;
+    this.object.add(this.sun, this.sun.target, this.sky, this.flare, ...this.glows.map((glow) => glow.light));
+  }
+
+  update(state: Readonly<GameState>, mood: Mood, target: Vec2, distance: number, events: readonly GameEvent[], dt: number, elapsed: number): void {
+    this.sun.color.copy(mood.sunColor);
+    this.sun.intensity = mood.sunPower;
+    this.sky.color.copy(mood.skyColor);
+    this.sky.groundColor.copy(mood.groundColor);
+    this.sky.intensity = mood.skyPower;
+    this.aimShadow(mood.sunDirection, target, distance);
+    this.updateGlows(state, mood, target, dt, elapsed);
+    for (const event of events) {
+      if (event.type !== 'power' || event.power !== 'flare') continue;
+      this.flare.position.set(event.at.x, 6, event.at.z);
+      this.flare.intensity = 800;
+    }
+    this.flare.intensity = this.flare.intensity < 0.5 ? 0 : MathUtils.damp(this.flare.intensity, 0, 2.6, dt);
+  }
+
+  /** Fit the shadow map to the view, moving it in whole texels so edges do not crawl. */
+  private aimShadow(direction: Vector3, target: Vec2, distance: number): void {
+    // Quantised so zooming does not resize texels every frame.
+    const span = Math.ceil(MathUtils.clamp(distance * 0.72, 16, 58) / 6) * 6;
+    const { camera } = this.sun.shadow;
+    if (camera.right !== span) {
+      camera.left = camera.bottom = -span;
+      camera.right = camera.top = span;
+      camera.updateProjectionMatrix();
+    }
+    const texel = (span * 2) / SHADOW_MAP;
+    this.right.set(0, 1, 0).cross(direction).normalize();
+    this.up.crossVectors(direction, this.right);
+    this.anchor.set(target.x, 0, target.z);
+    const alongRight = this.anchor.dot(this.right), alongUp = this.anchor.dot(this.up);
+    this.anchor
+      .addScaledVector(this.right, Math.round(alongRight / texel) * texel - alongRight)
+      .addScaledVector(this.up, Math.round(alongUp / texel) * texel - alongUp);
+    this.sun.target.position.copy(this.anchor);
+    this.sun.position.copy(this.anchor).addScaledVector(direction, 110);
+  }
+
+  private updateGlows(state: Readonly<GameState>, mood: Mood, target: Vec2, dt: number, elapsed: number): void {
+    const wanted = this.chooseBuildings(state, target);
+    const held = new Set(this.glows.map((glow) => glow.buildingId));
+    const waiting = wanted.filter((building) => !held.has(building.id));
+    const strength = MathUtils.lerp(0.4, 1, Math.max(mood.night, mood.storm * 0.7)) * (1 + mood.surge * 0.9);
+
+    this.glows.forEach((glow, i) => {
+      const keep = glow.buildingId !== null && wanted.some((building) => building.id === glow.buildingId);
+      if (!keep && glow.level < 0.02) glow.buildingId = waiting.shift()?.id ?? null;
+      const building = glow.buildingId === null ? undefined : state.buildings.get(glow.buildingId);
+      const lit = building !== undefined && wanted.includes(building);
+      glow.level = MathUtils.damp(glow.level, lit ? 1 : 0, lit ? 3 : 7, dt);
+      const spec = building && GLOWS[building.kind];
+      if (building && spec) {
+        const centre = BUILDINGS[building.kind].size / 2;
+        const tierBoost = building.kind === 'core' ? 1 + (state.tier - 1) * 0.3 : 1;
+        glow.light.position.set(building.tx + centre, spec.height, building.ty + centre);
+        glow.light.color.copy(spec.colour);
+        glow.light.distance = spec.reach * (1 + mood.surge * 0.25);
+        glow.light.intensity = spec.power * tierBoost * strength * glow.level * glow.flicker(elapsed);
+      } else {
+        glow.light.intensity = 0;
+      }
+      this.glowPositions[i].set(glow.light.position.x, glow.light.position.y, glow.light.position.z, glow.light.distance);
+      this.glowColours[i].copy(glow.light.color).multiplyScalar(glow.light.intensity);
+    });
+  }
+
+  /** The lit buildings that matter most to what is on screen. */
+  private chooseBuildings(state: Readonly<GameState>, target: Vec2): Building[] {
+    const score = (building: Building) => {
+      const away = Math.hypot(building.tx - target.x, building.ty - target.z);
+      return (GLOWS[building.kind]?.rank ?? 0) / (1 + (away / 14) ** 2);
+    };
+    return [...state.buildings.values()]
+      .filter((building) => building.operational && GLOWS[building.kind])
+      .map((building) => ({ building, score: score(building) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, GLOW_COUNT)
+      .map(({ building }) => building);
+  }
+}
+
+/** A cold overcast sky for metal, glass and meltwater to reflect. */
+export function createSkyReflections(renderer: WebGLRenderer) {
+  const scene = new Scene();
+  const material = new ShaderMaterial({
+    side: BackSide,
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        float y = normalize(vDir).y;
+        vec3 sky = mix(vec3(0.34, 0.46, 0.62), vec3(0.1, 0.19, 0.36), smoothstep(0.0, 0.8, y));
+        gl_FragColor = vec4(mix(vec3(0.05, 0.07, 0.11), sky, smoothstep(-0.15, 0.1, y)), 1.0);
+      }`,
+  });
+  const dome = new Mesh(new SphereGeometry(10, 24, 16), material);
+  scene.add(dome);
+  const generator = new PMREMGenerator(renderer);
+  const { texture } = generator.fromScene(scene);
+  generator.dispose();
+  dome.geometry.dispose();
+  material.dispose();
+  return texture;
+}

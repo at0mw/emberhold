@@ -1,6 +1,5 @@
 import type { Camera, Scene, Vector2 } from 'three';
 import type { GameEvent, GamePort, Vec2 } from './types';
-import type { Session } from './session';
 
 /** Per-rendered-frame input to every view. */
 export interface Frame {
