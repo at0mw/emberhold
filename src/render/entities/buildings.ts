@@ -1,0 +1,186 @@
+import { BUILDINGS } from '../../shared/config';
+import type { Building, BuildingKind, GameState, Tier, Vec2 } from '../../shared/types';
+import type { Frame } from '../../shared/view';
+import { damp, dampAngle, warmthAt } from './climate';
+import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
+import { defaultLook, UNCUT, type Pen } from './core/parts';
+import { hash } from './core/sculpt';
+import type { Effects } from './effects';
+import { buildingModels } from './models/buildings';
+import { FIELD_HEIGHT } from './models/defences';
+import type { BuildingPose } from './models/model';
+
+interface BuildingView {
+  id: number;
+  kind: BuildingKind;
+  x: number; z: number;
+  hp: number;
+  sinceHit: number;
+  flash: number;
+  /** 0..1 rime cover on a finished building that has gone cold. */
+  frost: number;
+  warm: number;
+  built: boolean;
+  pose: BuildingPose;
+  seen: number;
+}
+
+export const centreOf = (b: { kind: BuildingKind; tx: number; ty: number }): Vec2 => {
+  const half = BUILDINGS[b.kind].size / 2;
+  return { x: b.tx + half, z: b.ty + half };
+};
+
+const COLLAPSE_TIME = 0.9;
+
+export class Buildings {
+  readonly views = new Map<number, BuildingView>();
+  private falling: { view: BuildingView; age: number }[] = [];
+  private stamp = 0;
+  private tier: Tier | null = null;
+
+  constructor(private pen: Pen, private fx: Fx, private effects: Effects) {}
+
+  update(state: Readonly<GameState>, frame: Frame): void {
+    this.stamp++;
+    const overdrive = state.powers.overdrive.active > 0 ? 1 : 0;
+    for (const b of state.buildings.values()) {
+      const v = this.track(b, state, frame, overdrive);
+      if (b.kind === 'core' && this.tier !== null && state.tier > this.tier) this.effects.tierUp(v);
+      this.draw(b, v);
+    }
+    this.tier = state.tier;
+    this.drawFields(state);
+    for (const v of this.views.values()) {
+      if (v.seen === this.stamp) continue;
+      this.views.delete(v.id);
+      this.falling.push({ view: v, age: 0 });
+    }
+    this.drawFalling(frame);
+  }
+
+  /** Turret closest to a point: matches 'shot' events to their gun. */
+  turretAt(p: Vec2): BuildingView | null {
+    for (const v of this.views.values()) if (v.kind === 'turret' && Math.hypot(v.x - p.x, v.z - p.z) < 1.6) return v;
+    return null;
+  }
+
+  private track(b: Building, state: Readonly<GameState>, frame: Frame, overdrive: number): BuildingView {
+    let v = this.views.get(b.id);
+    const { dt } = frame;
+    const built = b.progress >= 1;
+    if (!v) {
+      const c = centreOf(b), on = b.operational ? 1 : 0;
+      v = {
+        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, built, seen: 0,
+        pose: { t: 0, dt: 0, on, tier: state.tier, overdrive: 0, heading: b.heading, recoil: 0, barrel: 0, training: false, trainProgress: 0, seed: hash(b.id) },
+      };
+      this.views.set(b.id, v);
+    }
+    const p = v.pose;
+    p.t = frame.elapsed; p.dt = dt;
+    // Lights flicker on quickly; the cold creeps in slowly.
+    p.on = damp(p.on, b.operational ? 1 : 0, b.operational ? 4 : 1.5, dt);
+    v.frost = damp(v.frost, built && !b.operational ? 1 : 0, b.operational ? 1.5 : 0.6, dt);
+    p.overdrive = damp(p.overdrive, BUILDINGS[b.kind].heat && b.operational ? overdrive : 0, 3, dt);
+    p.tier = state.tier;
+    p.heading = dampAngle(p.heading, b.heading, 14, dt);
+    p.recoil = Math.max(0, p.recoil - dt * 6);
+    p.training = b.queue.length > 0 && b.operational;
+    p.trainProgress = b.trainProgress;
+    v.sinceHit += dt;
+    // Barely perceptible losses such as decay should not flash.
+    if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }
+    v.hp = b.hp;
+    v.flash = Math.max(0, v.flash - dt * 6);
+    v.warm = damp(v.warm, b.operational ? Math.max(0.35, warmthAt(state, v.x, v.z)) : 0, 2.5, dt);
+    v.built = built;
+    v.seen = this.stamp;
+    return v;
+  }
+
+  private applyLook(v: BuildingView): void {
+    const look = this.pen.look = defaultLook();
+    look.glow = v.pose.on * (0.93 + 0.07 * Math.sin(v.pose.t * 5 + v.pose.seed * 40) * Math.sin(v.pose.t * 1.7 + v.pose.seed * 9));
+    look.frost = v.frost;
+    look.warm = v.warm * 0.16 * v.pose.on;
+    look.flash = v.flash;
+  }
+
+  private draw(b: Building, v: BuildingView): void {
+    const model = buildingModels[b.kind];
+    this.applyLook(v);
+    this.pen.start(v.x, v.z);
+    if (!v.built) {
+      const { size } = BUILDINGS[b.kind], top = model.height;
+      this.pen.look.warm = 0.1;
+      this.pen.look.cut = 0.16 + b.progress * top;
+      this.pen.save();
+      model.draw(this.pen, v.pose, null);
+      this.pen.restore();
+      // Scaffolding stays a storey ahead of the walls.
+      this.pen.look = defaultLook();
+      this.pen.look.warm = 0.1;
+      this.pen.look.cut = Math.min(top, 0.9 + b.progress * top);
+      this.pen.scale(1, top * 0.92, 1).draw(`scaffold${size}`);
+      return;
+    }
+    this.pen.look.cut = UNCUT;
+    model.draw(this.pen, v.pose, this.fx);
+    this.damage(b, v, model.height);
+  }
+
+  /** Smoke below 65% health, open flames below 40%. */
+  private damage(b: Building, v: BuildingView, height: number): void {
+    const { hp, size } = BUILDINGS[b.kind], health = b.hp / hp;
+    if (health > 0.65 || b.kind === 'barrier') return;
+    const { dt, seed } = v.pose, sites = Math.ceil(size * (health < 0.4 ? 1.4 : 0.7));
+    for (let i = 0; i < sites; i++) {
+      const x = v.x + (hash(seed * 91 + i) - 0.5) * size * 0.7, z = v.z + (hash(seed * 57 + i * 3) - 0.5) * size * 0.7;
+      const y = height * (0.35 + hash(seed * 13 + i) * 0.3);
+      for (let n = emitCount(3.5, dt); n > 0; n--) this.fx.spawn({ x, y, z, vy: 1.1, life: 1.9, size: 0.26, grow: 3.4, color: [0.09, 0.075, 0.07], fade: [0.13, 0.14, 0.17], alpha: 0.6, matter: 1, shape: Shape.Smoke, wind: 1, drag: 0.3 });
+      if (health > 0.4) continue;
+      for (let n = emitCount(16, dt); n > 0; n--) this.fx.spawn({ x: x + (Math.random() - 0.5) * 0.3, y: y - 0.05, z: z + (Math.random() - 0.5) * 0.3, vy: 1.3, life: 0.5, size: 0.24, grow: 0.3, color: LIGHT.gold, fade: LIGHT.ember, alpha: 0.75, shape: Shape.Flame });
+      this.fx.glow(x, y + 0.2, z, 1.2 + Math.random() * 0.15, LIGHT.ember, 0.4);
+    }
+  }
+
+  /** Hard light strung between neighbouring barrier posts. */
+  private drawFields(state: Readonly<GameState>): void {
+    const posts = new Map<string, BuildingView>();
+    for (const b of state.buildings.values()) if (b.kind === 'barrier' && b.progress >= 1) posts.set(`${b.tx},${b.ty}`, this.views.get(b.id)!);
+    if (!posts.size) return;
+    const linked = new Set<BuildingView>();
+    const link = (a: BuildingView, dx: number, dz: number): boolean => {
+      const b = posts.get(`${Math.floor(a.x) + dx},${Math.floor(a.z) + dz}`);
+      if (!b) return false;
+      linked.add(a).add(b);
+      this.panel((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(dx, dz), Math.atan2(-dz, dx), Math.min(a.pose.on, b.pose.on), Math.max(a.flash, b.flash));
+      return true;
+    };
+    for (const a of posts.values()) {
+      const right = link(a, 1, 0), down = link(a, 0, 1);
+      // Diagonals close the gap only where no orthogonal path does.
+      const has = (dx: number, dz: number) => posts.has(`${Math.floor(a.x) + dx},${Math.floor(a.z) + dz}`);
+      if (!right && !down && has(1, 1)) link(a, 1, 1);
+      if (!down && !has(-1, 0) && has(-1, 1)) link(a, -1, 1);
+    }
+    for (const a of posts.values()) if (!linked.has(a)) this.panel(a.x, a.z, 0.96, 0, a.pose.on, a.flash);
+  }
+
+  private panel(x: number, z: number, length: number, angle: number, on: number, flash: number): void {
+    const look = this.pen.look = defaultLook();
+    look.glow = on; look.flash = flash;
+    this.pen.start(x, z, angle).move(0, 0.12, 0).scale(length, FIELD_HEIGHT, 1).draw('barrier.field');
+  }
+
+  private drawFalling(frame: Frame): void {
+    this.falling = this.falling.filter((f) => (f.age += frame.dt) < COLLAPSE_TIME);
+    for (const { view: v, age } of this.falling) {
+      const k = (age / COLLAPSE_TIME) ** 2, model = buildingModels[v.kind];
+      v.pose.on = v.flash = 0;
+      this.applyLook(v);
+      this.pen.start(v.x, v.z).move(0, -model.height * k * 1.05, 0).rotZ((v.pose.seed - 0.5) * 0.7 * k).rotX((hash(v.id + 5) - 0.5) * 0.5 * k);
+      model.draw(this.pen, v.pose, null);
+    }
+  }
+}

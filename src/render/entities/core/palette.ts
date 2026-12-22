@@ -1,0 +1,19 @@
+/** Shared colours (sRGB hex). Warm hues belong to the hold, cold ones to everything else. */
+export const C = {
+  // hold: structure
+  steelDark: 0x39424f, steel: 0x66727f, steelLight: 0x9aa5ad, iron: 0x272d37, concrete: 0x7d8288,
+  brass: 0xc98f3e, copper: 0xb8643a,
+  // hold: cladding
+  timber: 0x8f5a38, timberDark: 0x5b3826, timberLight: 0xb98352, plank: 0xa56e45,
+  rust: 0xa3432c, brick: 0x8a3b2a, orange: 0xd9702b, mustard: 0xdba034, cream: 0xe6d6b8, canvas: 0xb79f78,
+  // light (used with glow)
+  amber: 0xffa23c, ember: 0xff6a1c, lamp: 0xffc46b, gold: 0xffdd9a,
+  // wilderness
+  snow: 0xeaf2fb, snowShade: 0xc3d6ea, bark: 0x4d3b36, pine: 0x4a8a7d, pineDark: 0x3a7272,
+  rock: 0x6b7888, coal: 0x2b3240, coalLight: 0x4c5870,
+  leaf: 0x5fae3c, leafLight: 0x9ad14b, leafDark: 0x35752f, soil: 0x4a2f22, tomato: 0xe8452c,
+  // the frozen
+  ice: 0xa9dcf5, iceDeep: 0x5c9ccc, iceDark: 0x3a6488, flesh: 0x86a3b8, fleshDark: 0x5a7690, rag: 0x3c4d66,
+  eye: 0x5fe6ff,
+  skin: 0xd9a27c, fur: 0xf0e4cf, glove: 0x3a2c28,
+} as const;

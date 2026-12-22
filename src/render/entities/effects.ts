@@ -1,0 +1,256 @@
+import { BUILDINGS, FLARE, UNITS } from '../../shared/config';
+import type { BuildingKind, EnemyKind, GameEvent, UnitKind, Vec2 } from '../../shared/types';
+import type { Debris } from './debris';
+import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
+import { MUZZLE } from './models/defences';
+
+const ICE_TINTS = [[0.4, 0.72, 0.92], [0.16, 0.36, 0.56], [0.7, 0.88, 1.0]] as const;
+const RUBBLE_TINTS = [[0.28, 0.13, 0.07], [0.12, 0.14, 0.18], [0.42, 0.16, 0.07], [0.7, 0.78, 0.86]] as const;
+const SNOW: RGB = [0.82, 0.9, 1.0];
+const SOOT: RGB = [0.05, 0.045, 0.05];
+
+interface P3 { x: number; y: number; z: number }
+
+/** One-shot visual events, composed from particles, decals, beams and debris. */
+export class Effects {
+  constructor(private fx: Fx, private debris: Debris) {}
+
+  handle(event: GameEvent, shot: { barrel: number; heading: number }): void {
+    switch (event.type) {
+      case 'shot': return this.shot(event.from, event.to, event.shooter, shot);
+      case 'melee': return this.melee(event.at);
+      case 'buildingPlaced': return this.puffRing(event.at, BUILDINGS[event.kind].size * 0.6, 12);
+      case 'buildingComplete': return this.complete(event.kind, event.at);
+      case 'buildingDestroyed': return this.collapse(event.kind, event.at);
+      case 'trained': return this.trained(event.at);
+      case 'power': return event.power === 'flare' ? this.flare(event.at) : this.overdrive(event.at);
+      default: return;
+    }
+  }
+
+  tierUp(at: Vec2): void {
+    this.shockwave(at.x, at.z, 14, 1.4, LIGHT.gold);
+    this.shockwave(at.x, at.z, 9, 1.1, LIGHT.ember, 0.18);
+    this.fx.animate(1.3, (k) => {
+      this.fx.beam(at.x, 0, at.z, at.x, 22, at.z, 1.6 * (1 - k), LIGHT.gold, (1 - k) * 0.8);
+      this.fx.glow(at.x, 3, at.z, 7 * (1 - k * 0.4), LIGHT.amber, 1 - k);
+    });
+    this.fx.burst(70, 4.5, 7, { x: at.x, y: 3, z: at.z, life: 1.8, size: 0.09, color: LIGHT.gold, fade: LIGHT.ember, gravity: 3.5, drag: 0.5 });
+  }
+
+  // --- weapons ---
+
+  private shot(from: Vec2, to: Vec2, shooter: UnitKind | 'turret', { barrel, heading }: { barrel: number; heading: number }): void {
+    const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1;
+    const fx = dx / d, fz = dz / d;
+    // Local +x of a figure facing the target.
+    const muzzle = (forward: number, side: number, y: number): P3 => ({ x: from.x + fx * forward + fz * side, y, z: from.z + fz * forward - fx * side });
+    if (shooter === 'pyro') return this.flame(muzzle(0.92, -0.14, 0.68), to, d);
+    const end = { x: to.x, y: 0.65, z: to.z };
+    if (shooter === 'turret') {
+      const h = { x: Math.sin(heading), z: Math.cos(heading) }, side = (barrel ? 1 : -1) * MUZZLE.x;
+      const m = { x: from.x + h.x * MUZZLE.z + h.z * side, y: MUZZLE.y, z: from.z + h.z * MUZZLE.z - h.x * side };
+      this.muzzleFlash(m, 0.75, LIGHT.gold);
+      this.tracer(m, end, 0.075, LIGHT.gold, 70);
+      this.fx.spawn({ x: from.x - h.x * 0.1 + h.z * side * 2, y: 1.1, z: from.z - h.z * 0.1 - h.x * side * 2, vx: h.z * side * 7, vz: -h.x * side * 7, vy: 2, life: 0.8, size: 0.06, color: [0.9, 0.5, 0.14], matter: 1, shape: Shape.Shard, gravity: 9, spin: 14, bounce: true });
+      this.impact(end, fx, fz, 0.8);
+    } else if (shooter === 'walker') {
+      const m = muzzle(1.2, -0.78, 1.9);
+      this.muzzleFlash(m, 1.7, LIGHT.ember);
+      this.fx.burst(7, 1.1, 0.5, { ...m, vx: fx * 2, vz: fz * 2, life: 0.8, size: 0.28, grow: 2.4, color: [0.4, 0.3, 0.24], alpha: 0.5, matter: 1, shape: Shape.Smoke, drag: 2.5 });
+      const flight = Math.min(0.22, d / 45);
+      this.fx.animate(flight, (k) => {
+        const x = m.x + (end.x - m.x) * k, z = m.z + (end.z - m.z) * k, y = m.y + (end.y - 0.4 - m.y) * k + Math.sin(k * Math.PI) * 0.4;
+        this.fx.glow(x, y, z, 0.7, LIGHT.ember, 1);
+        this.fx.spawn({ x, y, z, life: 0.35, size: 0.22, grow: 1.8, color: [0.5, 0.36, 0.28], alpha: 0.4, matter: 1, shape: Shape.Smoke });
+      });
+      this.fx.after(flight, () => this.explosion(end.x, 0.4, end.z, UNITS.walker.weapon?.splash ?? 1.6));
+    } else {
+      const m = muzzle(1.12, -0.12, 0.79);
+      this.muzzleFlash(m, 0.6, LIGHT.rail);
+      // Rail slug: an instant lance of light that thins and lingers, with rings along its path.
+      this.fx.animate(0.2, (k) => this.fx.beam(m.x, m.y, m.z, end.x, end.y, end.z, 0.13 * (1 - k * 0.8), LIGHT.rail, (1 - k) ** 1.5));
+      for (let i = 1; i < d; i += 1.1) {
+        const k = i / d;
+        this.fx.spawn({ x: m.x + (end.x - m.x) * k, y: m.y + (end.y - m.y) * k, z: m.z + (end.z - m.z) * k, vy: 0.2, life: 0.4, size: 0.12, grow: 2, color: LIGHT.ember, alpha: 0.5 });
+      }
+      this.impact(end, fx, fz, 0.7);
+    }
+  }
+
+  private muzzleFlash(m: P3, size: number, c: RGB): void {
+    const angle = Math.random() * 3;
+    this.fx.animate(0.07, (k) => {
+      this.fx.glow(m.x, m.y, m.z, size * (1 - k * 0.5), c, 1, Shape.Star, 0, angle);
+      this.fx.glow(m.x, m.y, m.z, size * 1.5, c, 0.7 * (1 - k));
+      this.fx.decal(Ring.Pool, m.x, m.z, size * 3, c, 0.5 * (1 - k));
+    });
+  }
+
+  private tracer(a: P3, b: P3, width: number, c: RGB, speed: number): void {
+    const d = Math.hypot(b.x - a.x, b.z - a.z), len = Math.min(0.55, 1.6 / d);
+    this.fx.animate(Math.max(0.05, d / speed), (k) => {
+      const s = Math.max(0, k * (1 + len) - len), e = Math.min(1, k * (1 + len));
+      const at = (t: number): [number, number, number] => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t];
+      this.fx.beam(...at(s), ...at(e), width, c);
+    });
+  }
+
+  /** Struck ice: a hard star, chips thrown on through, a puff of rime. */
+  private impact(p: P3, dx: number, dz: number, size: number): void {
+    const angle = Math.random() * 3;
+    this.fx.animate(0.09, (k) => this.fx.glow(p.x, p.y, p.z, size * (0.6 + k * 0.6), LIGHT.white, 1 - k, Shape.Star, 0, angle), 0.03);
+    this.fx.burst(5, 1.6, 2.2, { ...p, vx: dx * 1.8, vz: dz * 1.8, life: 0.5, size: 0.07, color: [0.6, 0.85, 1.05], matter: 1, shape: Shape.Shard, gravity: 9, spin: 12, bounce: true });
+    this.fx.burst(3, 1.8, 1.6, { ...p, life: 0.3, size: 0.05, color: LIGHT.gold, fade: LIGHT.ember, gravity: 5 });
+    this.fx.spawn({ ...p, vy: 0.4, life: 0.45, size: 0.18, grow: 2.4, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke });
+  }
+
+  private flame(m: P3, to: Vec2, d: number): void {
+    const dx = (to.x - m.x), dz = (to.z - m.z);
+    // Emitted over the weapon's cooldown so that repeated shots merge into one roaring jet.
+    let last = 0;
+    this.fx.animate(0.34, (k) => {
+      const n = Math.ceil((k - last) * 34); last = k;
+      for (let i = 0; i < n; i++) {
+        const life = 0.32 + Math.random() * 0.14, v = 1.12 / life, j = 0.5 * d;
+        this.fx.spawn({ ...m, vx: dx * v + (Math.random() - 0.5) * j, vz: dz * v + (Math.random() - 0.5) * j, vy: (Math.random() - 0.35) * 1.1, life, size: 0.13, grow: 4.4, color: LIGHT.gold, fade: [1.5, 0.22, 0.02], alpha: 0.75, shape: Shape.Flame, gravity: -1.2, spin: 5, drag: 0.6 });
+      }
+      this.fx.glow(m.x + dx * 0.5, 0.7, m.z + dz * 0.5, 1.7, LIGHT.ember, 0.4);
+      this.fx.decal(Ring.Pool, m.x + dx * 0.7, m.z + dz * 0.7, 2.1, LIGHT.ember, 0.45);
+    });
+    if (Math.random() < 0.6) this.fx.spawn({ x: to.x, y: 0.9, z: to.z, vy: 0.9, life: 1.1, size: 0.3, grow: 2.6, color: [0.75, 0.78, 0.82], alpha: 0.35, matter: 1, shape: Shape.Smoke, wind: 0.6 });
+  }
+
+  private melee(at: Vec2): void {
+    const p = { x: at.x, y: 0.7, z: at.z }, a = Math.random() * Math.PI, r = 0.5;
+    this.fx.animate(0.12, (k) => {
+      const s = (k - 0.5) * 0.7;
+      this.fx.beam(p.x - Math.cos(a) * r + s, p.y + 0.35, p.z - Math.sin(a) * r, p.x + Math.cos(a) * r + s, p.y - 0.35, p.z + Math.sin(a) * r, 0.1 * (1 - k), LIGHT.ice, 1 - k * k);
+      this.fx.glow(p.x, p.y, p.z, 0.55, LIGHT.ice, 0.8 * (1 - k), Shape.Star);
+    });
+    this.fx.burst(5, 1.7, 2.2, { ...p, life: 0.45, size: 0.06, color: [0.6, 0.85, 1.05], matter: 1, shape: Shape.Shard, gravity: 8, spin: 12, bounce: true });
+    this.fx.burst(3, 1.4, 1.5, { ...p, life: 0.35, size: 0.05, color: LIGHT.ember, gravity: 5 });
+  }
+
+  // --- deaths and destruction ---
+
+  shatter(kind: EnemyKind, x: number, z: number): void {
+    const big = kind === 'breaker', k = big ? 2.3 : 1;
+    const at = { x, y: 0.6 * k, z };
+    this.debris.throw('iceChunk', big ? 26 : 9, at, 0.3 * k, big ? 3.6 : 2.6, big ? 0.38 : 0.17, ICE_TINTS);
+    this.fx.burst(big ? 34 : 13, 3 * Math.sqrt(k), 3.6, { ...at, life: 0.7, size: 0.085 * Math.sqrt(k), color: [0.65, 0.9, 1.1], matter: 0.8, shape: Shape.Shard, gravity: 9, spin: 14, bounce: true });
+    this.fx.burst(big ? 14 : 5, 1.3 * k, 0.9, { ...at, life: 0.9, size: 0.32 * k, grow: 2.2, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke, drag: 2.4 });
+    this.fx.animate(0.16, (t) => this.fx.glow(x, at.y, z, 1.5 * k * (0.6 + t), LIGHT.ice, 0.9 * (1 - t)));
+    // The light leaves it.
+    this.fx.spawn({ ...at, vy: 1.5, life: 1.0, size: 0.24 * k, grow: 0.2, color: LIGHT.ice, alpha: 0.9 });
+    if (big) this.shockwave(x, z, 4, 0.5, LIGHT.ice);
+  }
+
+  explosion(x: number, y: number, z: number, radius: number): void {
+    const p = { x, y, z };
+    this.fx.animate(0.13, (k) => {
+      this.fx.glow(x, y + 0.3, z, radius * (1.1 + k * 0.7), LIGHT.white, 1 - k);
+      this.fx.glow(x, y + 0.3, z, radius * 1.5, LIGHT.gold, 1 - k, Shape.Star, 0, 0.6);
+    });
+    this.shockwave(x, z, radius * 1.7, 0.38, LIGHT.ember);
+    this.fx.burst(14, radius * 1.6, 2.2, { ...p, life: 0.5, size: 0.34, grow: 2.2, color: LIGHT.gold, fade: [0.9, 0.12, 0.01], alpha: 0.85, shape: Shape.Flame, drag: 2.5, spin: 4 });
+    this.fx.burst(9, radius, 1.6, { ...p, life: 1.5, size: 0.42, grow: 2.4, color: [0.22, 0.15, 0.12], fade: [0.16, 0.18, 0.21], alpha: 0.55, matter: 1, shape: Shape.Smoke, drag: 1.8, wind: 0.6 });
+    this.fx.burst(16, radius * 2.8, 5, { ...p, life: 0.8, size: 0.06, color: LIGHT.gold, fade: LIGHT.ember, gravity: 9, bounce: true });
+    this.fx.burst(14, radius * 1.8, 4, { ...p, life: 0.8, size: 0.1, color: SNOW, matter: 1, shape: Shape.Shard, gravity: 10, spin: 8 });
+    this.scorch(x, z, radius * 0.9, 3.5);
+  }
+
+  private collapse(kind: BuildingKind, at: Vec2): void {
+    const { size } = BUILDINGS[kind], r = size / 2;
+    if (kind === 'barrier') {
+      this.fx.burst(12, 1.8, 2.4, { x: at.x, y: 0.7, z: at.z, life: 0.6, size: 0.09, color: LIGHT.amber, shape: Shape.Shard, gravity: 5, spin: 9 });
+      this.debris.throw('rubble', 5, { x: at.x, y: 0.6, z: at.z }, 0.2, 1.8, 0.16, RUBBLE_TINTS);
+      return;
+    }
+    this.debris.throw('rubble', 9 + size * 7, { x: at.x, y: 0.5 + size * 0.25, z: at.z }, r, 2 + size * 0.5, 0.22 + size * 0.05, RUBBLE_TINTS);
+    this.puffRing(at, r, 14 + size * 5);
+    this.fx.burst(10 + size * 5, r, 2, { x: at.x, y: 0.6, z: at.z, life: 2.4, size: 0.5 + size * 0.1, grow: 2.4, color: [0.2, 0.16, 0.15], fade: [0.2, 0.23, 0.28], alpha: 0.6, matter: 1, shape: Shape.Smoke, drag: 1.2, wind: 0.8 });
+    this.fx.burst(20 + size * 8, r * 1.6, 5, { x: at.x, y: 0.8, z: at.z, life: 1.4, size: 0.07, color: LIGHT.gold, fade: LIGHT.ember, gravity: 6, bounce: true });
+    this.fx.animate(0.25, (k) => this.fx.glow(at.x, 1, at.z, size * (1 + k * 0.4), LIGHT.ember, 1 - k));
+    this.shockwave(at.x, at.z, size * 1.3, 0.55, LIGHT.ember);
+    this.scorch(at.x, at.z, r * 1.1, 6);
+  }
+
+  // --- celebrations ---
+
+  private complete(kind: BuildingKind, at: Vec2): void {
+    const { size } = BUILDINGS[kind], small = kind === 'barrier';
+    this.shockwave(at.x, at.z, size * (small ? 0.9 : 1.15), 0.6, LIGHT.gold);
+    if (!small) this.puffRing(at, size * 0.55, 10 + size * 3);
+    this.fx.animate(0.55, (k) => this.fx.glow(at.x, 0.6 + size * 0.25, at.z, size * (0.7 + k * 0.4), LIGHT.amber, 0.8 * (1 - k)));
+    this.fx.burst(small ? 6 : 12 + size * 7, size * 0.8, 3.6, { x: at.x, y: 0.5, z: at.z, life: 1.2, size: 0.075, color: LIGHT.gold, fade: LIGHT.ember, gravity: 3.2, drag: 0.4 });
+  }
+
+  private trained(at: Vec2): void {
+    this.shockwave(at.x, at.z, 0.9, 0.45, LIGHT.gold);
+    this.fx.burst(8, 0.5, 2, { x: at.x, y: 0.2, z: at.z, life: 0.8, size: 0.06, color: LIGHT.gold, fade: LIGHT.ember });
+  }
+
+  // --- core powers ---
+
+  /** A targeting needle, then a column of sunlight, then the ground remembers it. */
+  private flare({ x, z }: Vec2): void {
+    const R = FLARE.radius, SKY = 60;
+    this.fx.animate(0.16, (k) => {
+      this.fx.beam(x, SKY, z, x, 0, z, 0.1 + k * 0.3, LIGHT.gold, 0.6 + k);
+      this.fx.decal(Ring.Solid, x, z, R * (1 - k * 0.8), LIGHT.gold, 0.9, 0.12);
+    });
+    const hit = 0.12;
+    this.fx.animate(1.5, (k) => {
+      const open = Math.min(1, k * 14), close = 1 - Math.max(0, (k - 0.35) / 0.65), w = open * close ** 1.5, shimmer = 0.94 + Math.random() * 0.12;
+      this.fx.beam(x, SKY, z, x, -0.5, z, R * 0.8 * w * shimmer, LIGHT.ember, 0.3 * close);
+      this.fx.beam(x, SKY, z, x, -0.5, z, R * 0.36 * w * shimmer, LIGHT.amber, 0.55 * close);
+      this.fx.beam(x, SKY, z, x, -0.5, z, R * 0.12 * w, LIGHT.white, close);
+      this.fx.glow(x, 1.0, z, R * 1.3 * (0.5 + 0.5 * w), LIGHT.amber, 0.4 * close);
+      this.fx.decal(Ring.Pool, x, z, R * 1.7, LIGHT.amber, 0.4 * close);
+      // Motes spiral up the column.
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * 6.28, r = R * (0.2 + Math.random() * 0.7);
+        this.fx.spawn({ x: x + Math.cos(a) * r, y: 0.1, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 2, vz: Math.cos(a) * 2, vy: 5 + Math.random() * 7, life: 0.9, size: 0.09, color: LIGHT.gold, fade: LIGHT.ember });
+      }
+    }, hit);
+    this.fx.after(hit, () => {
+      this.shockwave(x, z, R * 2.3, 0.75, LIGHT.gold);
+      this.fx.burst(60, R * 2.2, 7, { x, y: 0.4, z, life: 1.2, size: 0.1, color: LIGHT.gold, fade: LIGHT.ember, gravity: 8, bounce: true });
+      this.fx.burst(34, R * 1.7, 1.6, { x, y: 0.3, z, life: 2.2, size: 0.9, grow: 2.2, color: [0.95, 0.86, 0.76], fade: [0.6, 0.7, 0.82], alpha: 0.4, matter: 1, shape: Shape.Smoke, drag: 1.5, wind: 0.5 });
+      this.debris.throw('iceChunk', 18, { x, y: 0.3, z }, R * 0.6, 5, 0.22, ICE_TINTS);
+    });
+    this.shockwave(x, z, R * 1.5, 0.9, LIGHT.ember, hit + 0.12);
+    this.scorch(x, z, R, 9, hit);
+  }
+
+  private overdrive({ x, z }: Vec2): void {
+    for (const [i, r] of [22, 17, 12].entries()) this.shockwave(x, z, r, 1.5, i ? LIGHT.ember : LIGHT.gold, i * 0.16);
+    this.fx.animate(0.8, (k) => this.fx.glow(x, 2.75, z, 8 * (0.5 + k), LIGHT.ember, (1 - k) ** 2));
+    this.fx.burst(60, 5, 6, { x, y: 3, z, life: 1.7, size: 0.1, color: LIGHT.gold, fade: LIGHT.ember, gravity: 2.5, drag: 0.7 });
+  }
+
+  // --- building blocks ---
+
+  shockwave(x: number, z: number, radius: number, life: number, c: RGB, delay = 0): void {
+    this.fx.animate(life, (k) => {
+      const e = 1 - (1 - k) ** 3;
+      this.fx.decal(Ring.Shock, x, z, radius * (0.1 + 0.9 * e), c, (1 - k) ** 1.4, 0.05 + radius * 0.035 * (1 - k), 0, 0.09);
+    }, delay);
+  }
+
+  /** Burnt ground that glows, cools to soot and fades. */
+  private scorch(x: number, z: number, radius: number, life: number, delay = 0): void {
+    this.fx.animate(life, (k) => {
+      this.fx.decal(Ring.Pool, x, z, radius * 1.5, SOOT, 0.75 * Math.min(1, (1 - k) * 3), 0, 1, 0.04);
+      if (k < 0.5) this.fx.decal(Ring.Pool, x, z, radius, LIGHT.ember, 0.9 * (1 - k * 2) ** 2);
+    }, delay);
+  }
+
+  private puffRing(at: Vec2, radius: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.3, c = Math.cos(a), s = Math.sin(a);
+      this.fx.spawn({ x: at.x + c * radius, y: 0.15, z: at.z + s * radius, vx: c * 1.7, vz: s * 1.7, vy: 0.5, life: 0.9 + Math.random() * 0.4, size: 0.3, grow: 2.2, color: SNOW, alpha: 0.55, matter: 1, shape: Shape.Smoke, drag: 2.6 });
+    }
+  }
+}
