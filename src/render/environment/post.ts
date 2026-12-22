@@ -56,7 +56,7 @@ const AIR_FRAGMENT = /* glsl */ `
 
     float heat = heatAt(world.xz);
     float shelter = smoothstep(6.0, 40.0, heat);
-    float glowing = mix(0.2, 1.0, max(uNight, uStorm * 0.75));
+    float glowing = mix(0.6, 1.0, max(uNight, uStorm * 0.75));
 
     // Everything standing in a heat zone is bathed in firelight; everything else is left to the cold.
     float low = smoothstep(9.0, 0.0, world.y);

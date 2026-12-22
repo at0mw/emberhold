@@ -139,7 +139,7 @@ const SHADE_GLSL = /* glsl */ `
 
   vec3 snow = mix(vec3(0.5, 0.6, 0.74), vec3(0.8, 0.86, 0.92), smoothstep(0.9, 2.6, h0));
   vec3 slush = mix(vec3(0.2, 0.225, 0.26), vec3(0.42, 0.46, 0.52), grain);
-  vec3 earth = mix(vec3(0.045, 0.032, 0.026), vec3(0.14, 0.098, 0.07), grain * 0.7 + texture2D(uNoise, p / 4.0).r * 0.4);
+  vec3 earth = mix(vec3(0.085, 0.056, 0.04), vec3(0.2, 0.135, 0.09), grain * 0.7 + texture2D(uNoise, p / 4.0).r * 0.4);
   earth *= 0.55 + grit * 0.9;
   slush *= 0.8 + grit * 0.4;
   float rim = smoothstep(0.02, 0.45, cover) * smoothstep(0.98, 0.5, cover);
