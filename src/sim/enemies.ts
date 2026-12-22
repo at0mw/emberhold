@@ -1,0 +1,122 @@
+import { ENEMIES } from '../shared/config';
+import type { BuildingKind, EnemyKind } from '../shared/types';
+import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
+import { chase, clearGoal, faceToward, setGoal } from './movement';
+import { DT, hurtBuilding, hurtUnit, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+
+/** How strongly each structure draws the frozen; a burning emitter counts triple. */
+const LURE: Record<BuildingKind, number> = {
+  core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
+};
+const EMITTER_LURE = 3;
+/** Distance at which prey is noticed. Breakers only care for walls and fires. */
+const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
+/** The last few alive at daybreak give up roaming and march on the Core, so no wave ends in a manhunt. */
+const STRAGGLERS = 5;
+const STRAGGLER_SIGHT = 3;
+const AGGRO_SECONDS = 3;
+const RETHINK_TICKS = 60;
+const LOOK_TICKS = 8;
+
+export function updateEnemies(w: World, tick: number) {
+  for (const e of w.state.enemies.values()) {
+    e.cooldown = Math.max(0, e.cooldown - DT);
+    e.attacking = false;
+    if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);
+    const prey = e.targetUnit === null ? undefined : w.state.units.get(e.targetUnit);
+    if (prey && !prey.sheltered && w.state.time < e.aggroUntil) hunt(w, e, prey);
+    else {
+      e.targetUnit = null;
+      besiege(w, e, tick);
+    }
+  }
+}
+
+const areStragglers = (w: World) => !w.state.weather.isNight && w.state.enemies.size <= STRAGGLERS;
+
+function lookForPrey(w: World, e: SimEnemy) {
+  const sight = areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
+  if (sight === 0) return;
+  const prey = w.unitHash.nearest(e.x, e.z, sight, (u) => !u.sheltered);
+  if (!prey) return;
+  e.targetUnit = prey.id;
+  e.aggroUntil = w.state.time + AGGRO_SECONDS;
+}
+
+function hunt(w: World, e: SimEnemy, prey: SimUnit) {
+  const { weapon } = ENEMIES[e.kind];
+  if (distance(e, prey) - e.radius - prey.radius <= weapon.range) {
+    clearGoal(e);
+    faceToward(e, prey);
+    if (strike(e, weapon.cooldown)) {
+      w.events.push({ type: 'melee', at: { x: prey.x, z: prey.z } });
+      hurtUnit(w, prey, weapon.damage);
+    }
+    return;
+  }
+  if (!smashObstacle(w, e)) chase(w, e, prey);
+}
+
+function besiege(w: World, e: SimEnemy, tick: number) {
+  let target = e.targetBuilding === null ? undefined : w.state.buildings.get(e.targetBuilding);
+  if (!target || (tick + e.id) % RETHINK_TICKS === 0) {
+    target = chooseTarget(w, e);
+    e.targetBuilding = target?.id ?? null;
+  }
+  if (!target) return;
+  if (canStrike(e, target)) {
+    clearGoal(e);
+    strikeBuilding(w, e, target);
+    return;
+  }
+  if (!smashObstacle(w, e)) setGoal(w, e, { rect: buildingRect(target) });
+}
+
+/** Attacks whatever structure stands in the way. */
+function smashObstacle(w: World, e: SimEnemy) {
+  const obstacle = e.blockedBy === null ? undefined : w.state.buildings.get(e.blockedBy);
+  if (!obstacle) return false;
+  strikeBuilding(w, e, obstacle);
+  return true;
+}
+
+function chooseTarget(w: World, e: SimEnemy): SimBuilding | undefined {
+  const onlyCore = areStragglers(w);
+  let best: SimBuilding | undefined, bestScore = 0;
+  for (const b of w.state.buildings.values()) {
+    if (onlyCore && b.kind !== 'core') continue;
+    const burning = b.operational && (b.kind === 'core' || b.kind === 'pylon');
+    const lure = LURE[b.kind] * (burning ? EMITTER_LURE : 1);
+    // Each creature weighs each building slightly differently, so packs spread out.
+    const taste = 0.8 + 0.4 * fraction(e.whim + b.id * 0.618);
+    const loyalty = b.id === e.targetBuilding ? 1.25 : 1;
+    const score = (lure * taste * loyalty) / (distance(e, buildingCentre(b)) + 8);
+    if (score > bestScore) { best = b; bestScore = score; }
+  }
+  return best;
+}
+
+const fraction = (v: number) => v - Math.floor(v);
+
+const canStrike = (e: SimEnemy, b: SimBuilding) =>
+  rectDistance(e, buildingRect(b)) - e.radius <= ENEMIES[e.kind].weapon.range;
+
+function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
+  const { weapon, siege } = ENEMIES[e.kind];
+  const centre = buildingCentre(b);
+  faceToward(e, centre);
+  if (!strike(e, weapon.cooldown)) return;
+  const rect = buildingRect(b);
+  w.events.push({
+    type: 'melee',
+    at: { x: Math.max(rect.x0, Math.min(rect.x1 + 1, e.x)), z: Math.max(rect.y0, Math.min(rect.y1 + 1, e.z)) },
+  });
+  hurtBuilding(w, b, weapon.damage * siege);
+}
+
+function strike(e: SimEnemy, cooldown: number) {
+  e.attacking = true;
+  if (e.cooldown > 0) return false;
+  e.cooldown = cooldown;
+  return true;
+}

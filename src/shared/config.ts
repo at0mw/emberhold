@@ -19,7 +19,7 @@ export const CLIMATE = {
   night: -28,
   stormDrop: 14,
   /** The world gets this much colder each day. */
-  dailyDrop: 1,
+  dailyDrop: 1.5,
   heatCap: 75,
   firstStorm: 260,
   stormInterval: 240,
@@ -29,7 +29,7 @@ export const CLIMATE = {
 
 export const WARMTH = {
   /** Warmth lost per second per °C below comfort. */
-  lossPerDegree: 0.05,
+  lossPerDegree: 0.06,
   gainPerSecond: 9,
   /** Workers drop what they are doing and head for heat below this, returning to work at `resumeAt`. */
   retreatAt: 25,
@@ -61,11 +61,11 @@ export interface BuildingDef {
 export interface Weapon { damage: number; range: number; cooldown: number; splash?: number }
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
-  core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.5 }, population: 10, trains: ['worker'], dropOff: true },
+  core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, population: 10, trains: ['worker'], dropOff: true },
   habitat: { name: 'Habitat', description: 'Insulated bunks and warm windows. Raises population by 6.', hotkey: 'Q', size: 2, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, population: 6 },
   depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: 'W', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
   greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 4 workers. Needs heat.', hotkey: 'E', size: 3, hp: 300, cost: { wood: 80, steel: 20 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 4 },
-  pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: 'R', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.22 } },
+  pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: 'R', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Barracks', description: 'Trains riflemen and pyros. Needs heat.', hotkey: 'A', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, trains: ['rifleman', 'pyro'] },
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: 'S', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
   barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen do not.', hotkey: 'D', size: 1, hp: 450, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },

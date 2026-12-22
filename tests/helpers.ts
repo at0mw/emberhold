@@ -1,0 +1,82 @@
+import { BUILDINGS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
+import type { Building, BuildingKind, GameEvent, GameState, NodeKind, ResourceNode, Unit, UnitKind, Vec2 } from '../src/shared/types';
+import type { Simulation } from '../src/shared/view';
+import { createSimulation } from '../src/sim';
+
+export const CENTRE = MAP_SIZE / 2;
+
+export interface Harness {
+  sim: Simulation;
+  /** Mutable on purpose: tests set up situations directly. */
+  state: GameState;
+  events: GameEvent[];
+  run(seconds: number, until?: () => boolean): void;
+  units(kind: UnitKind): Unit[];
+  buildings(kind: BuildingKind): Building[];
+  /** Places a building at the first legal spot around the centre and finishes it instantly. */
+  finish(kind: BuildingKind, minRadius?: number): Building;
+}
+
+export function harness(seed = 1): Harness {
+  const sim = createSimulation(seed);
+  const state = sim.state as GameState;
+  const events: GameEvent[] = [];
+  const of = <T extends { kind: string }>(items: Map<number, T>, kind: string) => [...items.values()].filter((i) => i.kind === kind);
+  return {
+    sim, state, events,
+    run(seconds, until) {
+      for (let i = 0; i < seconds * TICK_RATE && !until?.(); i++) {
+        sim.tick();
+        events.push(...sim.drainEvents());
+      }
+    },
+    units: (kind) => of(state.units, kind),
+    buildings: (kind) => of(state.buildings, kind),
+    finish(kind, minRadius = 3) {
+      const spot = findSpot(sim, kind, minRadius)!;
+      const before = new Set(state.buildings.keys());
+      const stock = { ...state.stock };
+      Object.assign(state.stock, { food: 9999, wood: 9999, coal: 9999, steel: 9999 });
+      const outcome = sim.dispatch({ type: 'build', kind, tx: spot.tx, ty: spot.ty, workerIds: [] });
+      if (!outcome.ok) throw new Error(outcome.reason);
+      Object.assign(state.stock, stock);
+      const building = [...state.buildings.values()].find((b) => !before.has(b.id))!;
+      building.progress = 1;
+      building.hp = BUILDINGS[kind].hp;
+      return building;
+    },
+  };
+}
+
+/** Closest legal position whose footprint centre is at least `minRadius` from `origin`. */
+export function findSpot(
+  sim: Simulation, kind: BuildingKind, minRadius: number, origin: Vec2 = { x: CENTRE, z: CENTRE }, gap = 0,
+): { tx: number; ty: number } | null {
+  const size = BUILDINGS[kind].size;
+  let best: { tx: number; ty: number } | null = null, bestDistance = Infinity;
+  for (let ty = 0; ty < MAP_SIZE; ty++) {
+    for (let tx = 0; tx < MAP_SIZE; tx++) {
+      const d = Math.hypot(tx + size / 2 - origin.x, ty + size / 2 - origin.z);
+      if (d < minRadius || d >= bestDistance || !sim.canPlace(kind, tx, ty).ok) continue;
+      if (gap && touchesBuilding(sim, tx, ty, size, gap)) continue;
+      best = { tx, ty };
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+
+function touchesBuilding(sim: Simulation, tx: number, ty: number, size: number, gap: number) {
+  for (const b of sim.state.buildings.values()) {
+    const s = BUILDINGS[b.kind].size;
+    if (tx < b.tx + s + gap && b.tx < tx + size + gap && ty < b.ty + s + gap && b.ty < ty + size + gap) return true;
+  }
+  return false;
+}
+
+export function nearestNode(state: Readonly<GameState>, kind: NodeKind, to: Vec2 = { x: CENTRE, z: CENTRE }): ResourceNode {
+  return [...state.nodes.values()].filter((n) => n.kind === kind)
+    .sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z))[0];
+}
+
+export const ids = (items: { id: number }[]) => items.map((i) => i.id);

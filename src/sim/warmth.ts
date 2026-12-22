@@ -1,0 +1,79 @@
+import { CLIMATE, UNITS, WARMTH } from '../shared/config';
+import { tileAt, tileCentre } from './geometry';
+import { clearGoal, setGoal } from './movement';
+import { FREEZING_THROTTLE, REGEN_DELAY, REGEN_PER_SECOND, RETREAT_RETRY_SECONDS, WARM_MARGIN } from './tuning';
+import { DT, killUnit, temperatureAt, type SimUnit, type World } from './world';
+
+export function updateWarmth(w: World) {
+  for (const u of w.state.units.values()) {
+    const chill = CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
+    if (chill <= 0) {
+      u.warmth = Math.min(100, u.warmth + WARMTH.gainPerSecond * DT);
+      if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(UNITS[u.kind].hp, u.hp + REGEN_PER_SECOND * DT);
+    } else {
+      u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * UNITS[u.kind].exposure * DT);
+    }
+    if (u.warmth > WARMTH.retreatAt) u.frozenAlerted = false;
+    if (u.warmth <= 0) freeze(w, u);
+  }
+}
+
+function freeze(w: World, u: SimUnit) {
+  if (!u.frozenAlerted && w.state.time - w.lastFreezeAlert >= FREEZING_THROTTLE) {
+    u.frozenAlerted = true;
+    w.lastFreezeAlert = w.state.time;
+    w.events.push({ type: 'freezing', unitId: u.id, at: { x: u.x, z: u.z } });
+  }
+  u.hp -= WARMTH.frostDamagePerSecond * DT;
+  if (u.hp <= 0) killUnit(w, u);
+}
+
+/**
+ * Sends a cold worker to heat, leaving its order untouched so it resumes afterwards.
+ * Returns true while the worker is busy warming up. With no heat to be had it works on: better to die trying.
+ */
+export function retreatToWarmth(w: World, u: SimUnit): boolean {
+  if (!u.retreating) {
+    if (u.warmth >= WARMTH.retreatAt || w.state.time < u.retreatRetryAt) return false;
+    u.retreating = true;
+    clearGoal(u);
+  }
+  if (u.warmth >= WARMTH.resumeAt) {
+    u.retreating = false;
+    clearGoal(u);
+    return false;
+  }
+  u.activity = 'warming';
+  u.targetId = null;
+  u.planted = false;
+
+  const goalTile = u.goal && 'point' in u.goal ? tileAt(u.goal.point.x, u.goal.point.z) : null;
+  if (goalTile !== null && isWarm(w, goalTile)) return true;
+  if (goalTile === null && isWarm(w, tileAt(u.x, u.z))) return true;
+
+  const spot = findWarmTile(w, u);
+  if (spot === null) {
+    u.retreating = false;
+    u.retreatRetryAt = w.state.time + RETREAT_RETRY_SECONDS;
+    clearGoal(u);
+    return false;
+  }
+  setGoal(w, u, { point: spot });
+  return true;
+}
+
+const isWarm = (w: World, tile: number) => temperatureAt(w, tile) >= CLIMATE.comfort;
+
+function findWarmTile(w: World, u: SimUnit) {
+  let fallback: number | null = null;
+  const cosy = w.nav.floodFind(tileAt(u.x, u.z), (t) => {
+    const temperature = temperatureAt(w, t);
+    if (fallback === null && temperature >= CLIMATE.comfort) fallback = t;
+    return temperature >= CLIMATE.comfort + WARM_MARGIN;
+  });
+  const tile = cosy ?? fallback;
+  if (tile === null) return null;
+  // Scatter within the tile so a returning crew does not converge on one point.
+  const centre = tileCentre(tile);
+  return { x: centre.x + ((u.id * 7) % 5 - 2) * 0.12, z: centre.z + ((u.id * 3) % 5 - 2) * 0.12 };
+}
