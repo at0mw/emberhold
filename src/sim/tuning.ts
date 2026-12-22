@@ -19,6 +19,8 @@ export const REGEN_DELAY = 6;
 /** Extra distance beyond weapon range at which idle or attack-moving troops engage. */
 export const ENGAGE_MARGIN = 4;
 export const LEASH = 9;
+/** How far behind a barrier defenders stand. */
+export const WALL_STANDOFF = 1.1;
 export const TURRET_TURN_SPEED = 5;
 
 export const PATH_BUDGET = 12000;

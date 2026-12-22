@@ -79,6 +79,7 @@ export interface SimBuilding extends Building {
   targetId: number | null;
   /** Builders who have worked this tick, for diminishing returns. */
   builders: number;
+  lastHurt: number;
 }
 
 export interface SimState extends GameState {
@@ -158,7 +159,7 @@ export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number
   const building: SimBuilding = {
     id: w.nextId++, kind, tx, ty, hp: BUILDINGS[kind].hp * (finished ? 1 : 0.1), progress: finished ? 1 : 0,
     operational: false, heading: 0, queue: [], trainProgress: 0, rally: null, workerIds: [],
-    cooldown: 0, targetId: null, builders: 0,
+    cooldown: 0, targetId: null, builders: 0, lastHurt: -Infinity,
   };
   w.state.buildings.set(building.id, building);
   w.nav.occupy(footprint(kind, tx, ty), building.id, kind === 'barrier' ? 'barrier' : 'building');
@@ -233,6 +234,7 @@ export function hurtEnemy(w: World, e: SimEnemy, damage: number) {
 export function hurtBuilding(w: World, b: SimBuilding, damage: number) {
   if (b.hp <= 0) return;
   b.hp -= damage;
+  b.lastHurt = w.state.time;
   const at = buildingCentre(b);
   alertAttack(w, at);
   if (b.hp > 0) return;

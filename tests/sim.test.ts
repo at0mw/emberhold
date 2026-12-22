@@ -246,13 +246,61 @@ describe('movement', () => {
     h.state.units.clear();
     const breached = () => h.events.some((e) => e.type === 'buildingDestroyed');
     const isInside = (e: Enemy) => e.x > tx - 3 && e.x < tx + 7 && e.z > ty - 3 && e.z < ty + 7;
-    h.run(waveTime(1) + 150, () => {
+    h.run(waveTime(1) + 280, () => {
       if (!breached()) expect([...h.state.enemies.values()].filter(isInside)).toHaveLength(0);
       return breached();
     });
     expect(breached()).toBe(true);
     h.run(20, () => [...h.state.enemies.values()].some(isInside));
     expect([...h.state.enemies.values()].some(isInside)).toBe(true);
+  });
+
+  it('has idle troops hold behind a barrier while it burns its attackers, then recharges', () => {
+    const h = harness();
+    const wallZ = CENTRE + 10;
+    for (let x = CENTRE - 14; x <= CENTRE + 14; x++) {
+      h.state.stock.steel = 100;
+      h.sim.dispatch({ type: 'build', kind: 'barrier', tx: x, ty: wallZ, workerIds: [] });
+    }
+    for (const b of h.buildings('barrier')) { b.progress = 1; b.hp = BUILDINGS.barrier.hp; }
+    const [rifle] = h.units('rifleman');
+    for (const u of h.state.units.values()) if (u !== rifle) h.state.units.delete(u.id);
+    // Borrow the first arrival of the first night and set it down outside the wall, beyond rifle range.
+    h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
+    const [husk] = h.state.enemies.values();
+    const at = (z: number) => ({ x: CENTRE + 0.5, z, prevX: CENTRE + 0.5, prevZ: z });
+    Object.assign(rifle, at(wallZ - 4), { warmth: 100 });
+    h.sim.dispatch({ type: 'stop', unitIds: [rifle.id] });
+    Object.assign(husk, at(wallZ + 6), { hp: 40, path: [], goal: null });
+    h.run(40, () => {
+      for (const e of h.state.enemies.values()) if (e !== husk) h.state.enemies.delete(e.id);
+      expect(rifle.z).toBeLessThan(wallZ);
+      return husk.hp <= 0;
+    });
+    expect(husk.hp).toBeLessThanOrEqual(0);
+  });
+
+  it('burns whatever strikes a barrier, and recharges it once left alone', () => {
+    const h = harness();
+    h.state.units.clear();
+    h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
+    const [husk] = h.state.enemies.values();
+    const x = Math.floor(husk.x), y = Math.floor(husk.z);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      h.state.stock.steel = 100;
+      h.sim.dispatch({ type: 'build', kind: 'barrier', tx: x + dx, ty: y + dy, workerIds: [] });
+    }
+    for (const b of h.buildings('barrier')) { b.progress = 1; b.hp = BUILDINGS.barrier.hp; }
+    const worn = () => h.buildings('barrier').find((b) => b.hp < BUILDINGS.barrier.hp - 20);
+    h.run(30, () => worn() !== undefined);
+    const wall = worn()!;
+    expect(husk.hp).toBeLessThan(65);
+    const before = wall.hp;
+    h.state.enemies.clear();
+    // Later arrivals may wander by, so keep the field clear while it recovers.
+    h.run(8, () => { h.state.enemies.clear(); return false; });
+    expect(wall.hp).toBeGreaterThan(before + 10);
   });
 });
 

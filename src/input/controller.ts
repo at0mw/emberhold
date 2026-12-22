@@ -3,7 +3,9 @@ import { BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { BuildingKind, Command, GamePort, PowerKind, UnitKind, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
+import { spareFarmers } from './boxSelect';
 import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnough, positionOf } from './entities';
+import { toScreen } from './projection';
 
 export type PingKind = 'move' | 'work' | 'attack' | 'rally';
 
@@ -42,6 +44,8 @@ export interface Controller {
   assignGroup(index: number): void;
   recallGroup(index: number, focus: boolean): void;
   cycleIdle(all: boolean): void;
+  /** Select the workers or soldiers in view, or everywhere. */
+  selectForce(force: 'worker' | 'military', everywhere: boolean, additive: boolean): void;
   focusAlertOrCore(): void;
   /** Drop dead ids from selection, groups and armed modes. */
   prune(): void;
@@ -213,6 +217,13 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       lastIdle = next.id;
       controller.select([next.id]);
       stage.focus(next);
+    },
+
+    selectForce(force, everywhere, additive) {
+      const all = [...state.units.values()].filter((unit) => (unit.kind === 'worker') === (force === 'worker'));
+      const wanted = everywhere ? all : all.filter((unit) => toScreen(stage, unit).visible);
+      if (!wanted.length) return fail(`No ${force === 'worker' ? 'workers' : 'soldiers'} ${everywhere ? 'left' : 'in view'}`);
+      controller.select((everywhere ? wanted : spareFarmers(wanted)).map((unit) => unit.id), additive);
     },
 
     focusAlertOrCore() {

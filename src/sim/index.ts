@@ -1,5 +1,6 @@
 import type { Simulation } from '../shared/view';
 import { updateClimate } from './climate';
+import { rechargeBarriers } from './barriers';
 import { updateTroops, updateTurrets } from './combat';
 import { canPlace, dispatch } from './commands';
 import { updateEnemies } from './enemies';
@@ -41,6 +42,7 @@ export function createSimulation(seed: number): Simulation {
       updateWorkers(world);
       updateTroops(world);
       updateTurrets(world);
+      rechargeBarriers(world);
       updateEnemies(world, ticks);
       moveAll(world);
       if (isCoreLost(world)) {

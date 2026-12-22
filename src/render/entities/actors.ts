@@ -34,8 +34,8 @@ export interface ActorView {
 
 interface Corpse { view: ActorView; age: number }
 
-/** Parka colours: warm and saturated so that workers pop against the snow. */
-const PARKAS = [[0.72, 0.13, 0.05], [0.8, 0.28, 0.04], [0.55, 0.07, 0.07], [0.82, 0.38, 0.06]] as const;
+/** Parka colours: bright hi-vis yellows, so workers never pass for the dark-armoured soldiers. */
+const PARKAS = [[0.95, 0.62, 0.05], [0.98, 0.7, 0.1], [0.9, 0.54, 0.04], [1, 0.76, 0.18]] as const;
 const WHITE = [1, 1, 1] as const;
 
 const ACTIONS: Record<UnitActivity, Action> = {

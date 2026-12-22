@@ -7,7 +7,7 @@ import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
 import { defaultLook, UNCUT, type Pen } from './core/parts';
 import { buildingModels } from './models/buildings';
 
-const OWN: RGB = [1.3, 0.62, 0.1], FOE: RGB = [1.3, 0.08, 0.05], NEUTRAL: RGB = [0.35, 0.85, 1.2];
+const OWN: RGB = [1.3, 0.62, 0.1], SOLDIER: RGB = [0.2, 1.15, 0.55], FOE: RGB = [1.3, 0.08, 0.05], NEUTRAL: RGB = [0.35, 0.85, 1.2];
 const HP_GOOD: RGB = [0.12, 0.62, 0.14], HP_MID: RGB = [0.85, 0.42, 0.03], HP_LOW: RGB = [0.9, 0.06, 0.03];
 const COLD: RGB = [0.08, 0.38, 0.95], WORK: RGB = [0.9, 0.4, 0.06];
 const RECENT = 4;
@@ -39,9 +39,9 @@ export class Overlay {
   }
 
   private actor(v: ActorView, session: Session, t: number): void {
-    const selected = session.selection.has(v.id), hover = session.hoverId === v.id, foe = isEnemy(v.kind);
+    const selected = session.selection.has(v.id), hover = session.hoverId === v.id || session.boxed.has(v.id), foe = isEnemy(v.kind);
     const r = actorRadius(v.kind) + 0.16, height = actorModels[v.kind].height;
-    const colour = foe ? FOE : OWN;
+    const colour = foe ? FOE : v.kind === 'worker' ? OWN : SOLDIER;
     if (selected) this.fx.decal(Ring.Solid, v.x, v.z, r + Math.sin(t * 4) * 0.015, colour, 1, 0.075, 0.9);
     if (hover) this.fx.decal(Ring.Disc, v.x, v.z, r + 0.08, colour, selected ? 0.18 : 0.38, 0, 0.5, 0.045);
     let y = height + 0.28;

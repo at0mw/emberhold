@@ -1,8 +1,8 @@
-import { ENEMIES } from '../shared/config';
+import { BARRIER, ENEMIES } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
-import { DT, hurtBuilding, hurtUnit, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { DT, hurtBuilding, hurtEnemy, hurtUnit, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
@@ -112,6 +112,7 @@ function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
     at: { x: Math.max(rect.x0, Math.min(rect.x1 + 1, e.x)), z: Math.max(rect.y0, Math.min(rect.y1 + 1, e.z)) },
   });
   hurtBuilding(w, b, weapon.damage * siege);
+  if (b.kind === 'barrier' && b.progress >= 1 && e.hp > ENEMIES[e.kind].hp * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
 }
 
 function strike(e: SimEnemy, cooldown: number) {

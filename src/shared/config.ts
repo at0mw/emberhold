@@ -68,7 +68,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: 'R', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Barracks', description: 'Trains riflemen and pyros. Needs heat.', hotkey: 'A', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, trains: ['rifleman', 'pyro'] },
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: 'S', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
-  barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen do not.', hotkey: 'D', size: 1, hp: 450, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
+  barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen burn on it. Recharges when left alone.', hotkey: 'D', size: 1, hp: 1000, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
   workshop: { name: 'Mech Workshop', description: 'Assembles Warden walkers. Needs heat.', hotkey: 'F', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, trains: ['walker'] },
 };
 
@@ -112,6 +112,12 @@ export const NODES: Record<NodeKind, { name: string; yields: ResourceKind; amoun
   wreck: { name: 'Crashed Hauler', yields: 'steel', amount: 500, radius: 0.9 },
   cache: { name: 'Supply Cache', yields: 'food', amount: 150, radius: 0.5 },
 };
+
+/**
+ * Barriers scorch whatever strikes them, down to `burnFloor` of its health: a wall softens an attack but
+ * only defenders finish it. They heal once unharmed for `rechargeDelay` seconds.
+ */
+export const BARRIER = { burn: 2, burnFloor: 0.35, rechargePerSecond: 20, rechargeDelay: 5 };
 
 export const GATHER = { carry: 10, perSecond: 1.1, farmFoodPerSecond: 0.55, repairHpPerSecond: 12 };
 /** Extra workers on one site add this fraction of a builder each. */

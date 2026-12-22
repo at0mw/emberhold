@@ -3,6 +3,7 @@ import { setListener } from '../audio';
 import type { Session } from '../shared/session';
 import type { GamePort, Vec2 } from '../shared/types';
 import type { EntityLayer, Frame, InputController, Stage } from '../shared/view';
+import { chooseSquad, unitsInRect } from './boxSelect';
 import { createCameraControl, type Pointer } from './camera';
 import { getController } from './controller';
 import { CURSORS } from './cursors';
@@ -48,18 +49,10 @@ export function createInput(
     };
   }
 
+  const squadInBox = (g: Gesture) => chooseSquad(unitsInRect(game.state, stage, boxRect(g)));
+
   function selectBox(g: Gesture, additive: boolean) {
-    const rect = boxRect(g);
-    const soldiers: number[] = [];
-    const workers: number[] = [];
-    for (const unit of game.state.units.values()) {
-      const at = toScreen(stage, unit, 0.5);
-      if (at.visible && at.x >= rect.left && at.x <= rect.left + rect.width && at.y >= rect.top && at.y <= rect.top + rect.height) {
-        (unit.kind === 'worker' ? workers : soldiers).push(unit.id);
-      }
-    }
-    // Pulling the garrison out of a busy base must not take the workforce along.
-    const ids = soldiers.length ? soldiers : workers;
+    const ids = squadInBox(g);
     if (ids.length || !additive) controller.select(ids, additive);
   }
 
@@ -188,7 +181,9 @@ export function createInput(
         if (next !== cursor) canvas.style.cursor = cursor = next;
       }
 
-      overlay.box(gesture?.type === 'box' && gesture.moved ? boxRect(gesture) : null);
+      const dragged = gesture?.type === 'box' && gesture.moved ? gesture : null;
+      session.boxed = new Set(dragged ? squadInBox(dragged) : []);
+      overlay.box(dragged && boxRect(dragged));
       overlay.hint(playing ? placement.hint() : null);
       overlay.update(frame.dt);
 

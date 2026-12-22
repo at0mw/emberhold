@@ -116,32 +116,38 @@ const worker: UnitModel = {
   },
 };
 
+/** Tall crimson back banner: the mark of a soldier, legible from the highest zoom. */
+function banner(s: Sculpt): void {
+  s.rod([-0.14, 0.3, -0.34], [-0.14, 1.36, -0.38], 0.018, C.iron).rod([-0.15, 1.34, -0.38], [0.2, 1.34, -0.38], 0.014, C.iron);
+  s.box(0.32, 0.56, 0.025, C.crimson, { x: 0.03, y: 1.05, z: -0.38, glow: 0.35 }).box(0.32, 0.06, 0.03, C.gold, { x: 0.03, y: 0.8, z: -0.38 });
+}
+
 function visorHelmet(s: Sculpt, shell: number, trim: number): void {
-  s.ball(0.225, shell, { y: 0.61, sy: 1.02 }, 1).block(0.34, 0.12, 0.12, C.iron, { y: 0.6, z: 0.16 }, 0.04).block(0.28, 0.07, 0.03, C.amber, { y: 0.6, z: 0.225, glow: 2.6 }, 0.01);
-  s.block(0.08, 0.08, 0.36, trim, { y: 0.82, z: -0.02 }, 0.025).block(0.2, 0.1, 0.12, C.steelDark, { y: 0.48, z: 0.15 }, 0.03);
+  s.ball(0.225, shell, { y: 0.61, sy: 1.02 }, 1).block(0.34, 0.12, 0.12, C.iron, { y: 0.6, z: 0.16 }, 0.04).block(0.28, 0.07, 0.03, C.crimsonGlow, { y: 0.6, z: 0.225, glow: 2.4 }, 0.01);
+  s.block(0.08, 0.08, 0.36, trim, { y: 0.82, z: -0.02 }, 0.025).block(0.2, 0.1, 0.12, C.armour, { y: 0.48, z: 0.15 }, 0.03);
 }
 
 const rifleman: UnitModel = {
   height: 1.3, strideLength: 1.25,
   parts: {
     'rifleman.leg': part((s) => {
-      s.block(0.18, 0.28, 0.2, C.steelDark, { y: -0.12 }, 0.05).block(0.19, 0.14, 0.09, C.cream, { y: -0.18, z: 0.08 }, 0.03).block(0.2, 0.15, 0.28, C.iron, { y: -0.32, z: 0.03 }, 0.05);
+      s.block(0.18, 0.28, 0.2, C.armour, { y: -0.12 }, 0.05).block(0.19, 0.14, 0.09, C.armourLight, { y: -0.18, z: 0.08 }, 0.03).block(0.2, 0.15, 0.28, C.iron, { y: -0.32, z: 0.03 }, 0.05);
     }),
     'rifleman.body': part((s) => {
-      s.block(0.38, 0.18, 0.3, C.steelDark, { y: 0.04 }, 0.06).block(0.5, 0.32, 0.36, C.cream, { y: 0.27, taper: 1.08 }, 0.09);
-      s.block(0.28, 0.12, 0.05, C.orange, { y: 0.3, z: 0.19 }, 0.02).block(0.4, 0.06, 0.32, C.orange, { y: 0.12 }, 0.02);
-      visorHelmet(s, C.cream, C.orange);
+      s.block(0.38, 0.18, 0.3, C.armour, { y: 0.04 }, 0.06).block(0.5, 0.32, 0.36, C.armourLight, { y: 0.27, taper: 1.08 }, 0.09);
+      s.block(0.28, 0.12, 0.05, C.crimson, { y: 0.3, z: 0.19 }, 0.02).block(0.4, 0.06, 0.32, C.crimson, { y: 0.12 }, 0.02);
+      visorHelmet(s, C.armourLight, C.crimson);
       // Heat pack: twin glowing cells.
-      s.block(0.36, 0.36, 0.16, C.steelDark, { y: 0.28, z: -0.24 }, 0.05);
-      s.mirror((side) => { s.block(0.22, 0.17, 0.26, C.orange, { x: side * 0.31, y: 0.38 }, 0.06); s.cyl(0.055, 0.055, 0.26, 6, C.ember, { x: side * 0.09, y: 0.3, z: -0.33, glow: 2.4 }); });
-      s.rod([-0.14, 0.42, -0.26], [-0.16, 0.95, -0.3], 0.012, C.iron);
+      s.block(0.36, 0.36, 0.16, C.armour, { y: 0.28, z: -0.24 }, 0.05);
+      s.mirror((side) => { s.block(0.22, 0.17, 0.26, C.crimson, { x: side * 0.31, y: 0.38 }, 0.06); s.cyl(0.055, 0.055, 0.26, 6, C.ember, { x: side * 0.09, y: 0.3, z: -0.33, glow: 2.4 }); });
+      banner(s);
     }),
     // Both arms and the railgun as one piece, pivoting at the shoulders.
     'rifleman.gun': part((s) => {
-      s.block(0.13, 0.14, 0.34, C.steelDark, { x: -0.24, y: -0.08, z: 0.12, rx: 0.25 }, 0.04).block(0.13, 0.14, 0.44, C.steelDark, { x: 0.12, y: -0.1, z: 0.22, ry: -0.55, rx: 0.2 }, 0.04);
-      s.block(0.11, 0.16, 0.48, C.iron, { x: -0.12, y: -0.06, z: 0.3 }, 0.03).block(0.07, 0.07, 0.72, C.steelLight, { x: -0.12, y: -0.01, z: 0.78 }, 0.02).block(0.07, 0.05, 0.62, C.steelDark, { x: -0.12, y: -0.1, z: 0.72 }, 0.015);
+      s.block(0.13, 0.14, 0.34, C.armour, { x: -0.24, y: -0.08, z: 0.12, rx: 0.25 }, 0.04).block(0.13, 0.14, 0.44, C.armour, { x: 0.12, y: -0.1, z: 0.22, ry: -0.55, rx: 0.2 }, 0.04);
+      s.block(0.11, 0.16, 0.48, C.iron, { x: -0.12, y: -0.06, z: 0.3 }, 0.03).block(0.07, 0.07, 0.72, C.steelLight, { x: -0.12, y: -0.01, z: 0.78 }, 0.02).block(0.07, 0.05, 0.62, C.armour, { x: -0.12, y: -0.1, z: 0.72 }, 0.015);
       for (let i = 0; i < 4; i++) s.box(0.1, 0.12, 0.05, C.ember, { x: -0.12, y: -0.05, z: 0.6 + i * 0.14, glow: 2 });
-      s.block(0.06, 0.09, 0.2, C.orange, { x: -0.12, y: 0.08, z: 0.24 }, 0.02).block(0.09, 0.15, 0.14, C.iron, { x: -0.12, y: -0.08, z: 0.02 }, 0.03);
+      s.block(0.06, 0.09, 0.2, C.crimson, { x: -0.12, y: 0.08, z: 0.24 }, 0.02).block(0.09, 0.15, 0.14, C.iron, { x: -0.12, y: -0.08, z: 0.02 }, 0.03);
     }),
   },
   draw(pen, { t, stride, pace, action, recoil, seed }) {
@@ -158,21 +164,22 @@ const rifleman: UnitModel = {
 const pyro: UnitModel = {
   height: 1.35, strideLength: 1.2,
   parts: {
-    'pyro.leg': part((s) => s.block(0.23, 0.3, 0.25, C.rust, { y: -0.12 }, 0.07).block(0.25, 0.16, 0.32, C.iron, { y: -0.32, z: 0.03 }, 0.06)),
+    'pyro.leg': part((s) => s.block(0.23, 0.3, 0.25, C.armour, { y: -0.12 }, 0.07).block(0.25, 0.16, 0.32, C.iron, { y: -0.32, z: 0.03 }, 0.06)),
     'pyro.body': part((s) => {
-      s.block(0.5, 0.24, 0.42, C.rust, { y: 0.06 }, 0.1).block(0.62, 0.36, 0.48, C.rust, { y: 0.3 }, 0.13).block(0.4, 0.42, 0.08, C.mustard, { y: 0.18, z: 0.24 }, 0.03);
+      s.block(0.5, 0.24, 0.42, C.armour, { y: 0.06 }, 0.1).block(0.62, 0.36, 0.48, C.armour, { y: 0.3 }, 0.13).block(0.4, 0.42, 0.08, C.mustard, { y: 0.18, z: 0.24 }, 0.03);
       s.block(0.64, 0.07, 0.5, C.iron, { y: 0.12 }, 0.03);
       // Diving-bell helmet with a glowing port.
       s.cyl(0.27, 0.3, 0.09, 10, C.brass, { y: 0.49 }).ball(0.255, C.mustard, { y: 0.66 }, 1).cyl(0.15, 0.17, 0.1, 10, C.brass, { y: 0.66, z: 0.2, rx: Math.PI / 2 }).cyl(0.115, 0.115, 0.04, 10, C.amber, { y: 0.66, z: 0.25, rx: Math.PI / 2, glow: 2.6 });
       s.box(0.24, 0.025, 0.04, C.brass, { y: 0.66, z: 0.27 }).cyl(0.06, 0.06, 0.1, 6, C.iron, { x: 0.12, y: 0.52, z: 0.23, rx: Math.PI / 2 });
+      banner(s);
       // Twin fuel tanks.
       s.mirror((side) => {
         s.cyl(0.13, 0.13, 0.5, 9, C.steelLight, { x: side * 0.15, y: 0.3, z: -0.34 }).cyl(0.05, 0.13, 0.09, 9, C.brass, { x: side * 0.15, y: 0.59, z: -0.34 }).cyl(0.138, 0.138, 0.08, 9, C.ember, { x: side * 0.15, y: 0.3, z: -0.34, glow: 2.4 });
-        s.ball(0.17, C.orange, { x: side * 0.35, y: 0.42 }, 1);
+        s.ball(0.17, C.crimson, { x: side * 0.35, y: 0.42 }, 1);
       });
     }),
     'pyro.gun': part((s) => {
-      s.block(0.17, 0.17, 0.34, C.rust, { x: -0.3, y: -0.1, z: 0.12, rx: 0.3 }, 0.05).block(0.17, 0.17, 0.42, C.rust, { x: 0.16, y: -0.12, z: 0.2, ry: -0.6, rx: 0.25 }, 0.05);
+      s.block(0.17, 0.17, 0.34, C.armour, { x: -0.3, y: -0.1, z: 0.12, rx: 0.3 }, 0.05).block(0.17, 0.17, 0.42, C.armour, { x: 0.16, y: -0.12, z: 0.2, ry: -0.6, rx: 0.25 }, 0.05);
       s.cyl(0.075, 0.075, 0.5, 8, C.iron, { x: -0.14, y: -0.12, z: 0.42, rx: Math.PI / 2 }).cyl(0.13, 0.07, 0.2, 8, C.brass, { x: -0.14, y: -0.12, z: 0.76, rx: Math.PI / 2 }).cyl(0.1, 0.1, 0.02, 8, C.ember, { x: -0.14, y: -0.12, z: 0.865, rx: Math.PI / 2, glow: 2.8 });
       s.rod([-0.14, -0.18, 0.2], [0.1, -0.2, -0.3], 0.035, C.iron);
     }),

@@ -1,8 +1,9 @@
 import { BUILDINGS, ENEMIES, UNITS, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
+import { wallAhead } from './barriers';
 import { buildingCentre, distance, turnToward } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
-import { ENGAGE_MARGIN, LEASH, TURRET_TURN_SPEED } from './tuning';
+import { ENGAGE_MARGIN, LEASH, TURRET_TURN_SPEED, WALL_STANDOFF } from './tuning';
 import { goIdle, walkTo } from './workers';
 import { DT, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -36,7 +37,10 @@ function updateTroop(w: World, u: SimUnit, weapon: Weapon) {
   if (order.type !== 'idle') return;
   const enemy = acquire(w, u, weapon, order.post);
   if (enemy) {
-    engage(w, u, enemy, weapon);
+    const outOfReach = distance(u, enemy) > weapon.range + enemy.radius;
+    const wall = outOfReach ? wallAhead(w, u, enemy) : null;
+    if (wall) manWall(w, u, enemy, wall);
+    else engage(w, u, enemy, weapon);
     return;
   }
   u.targetId = null;
@@ -48,6 +52,20 @@ function updateTroop(w: World, u: SimUnit, weapon: Weapon) {
   } else if (!u.goal) {
     u.activity = 'idle';
   }
+}
+
+/** Idle troops step up to a barrier and wait for the enemy to come to it, rather than give the wall away. */
+function manWall(w: World, u: SimUnit, enemy: SimEnemy, wall: Vec2) {
+  u.activity = 'attacking';
+  u.targetId = enemy.id;
+  const gap = distance(u, wall);
+  if (gap > WALL_STANDOFF + 0.4) {
+    const k = (gap - WALL_STANDOFF) / gap;
+    setGoal(w, u, { point: { x: u.x + (wall.x - u.x) * k, z: u.z + (wall.z - u.z) * k } });
+    return;
+  }
+  clearGoal(u);
+  faceToward(u, enemy);
 }
 
 /** Keeps the current target while it stays near `anchor`, otherwise picks the closest one. */

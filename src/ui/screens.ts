@@ -10,6 +10,7 @@ const TITLE_TURN_PER_SECOND = 0.025;
 const CONTROLS: [string, string][] = [
   ['Left click / drag', 'Select one / a group'],
   ['Double click', 'Select all of that kind'],
+  ['V  ·  B', 'Workers  ·  soldiers in view, twice for all'],
   ['Right click', 'Move, gather, build, attack, rally'],
   ['G then click', 'Attack-move'],
   ['H', 'Halt'],

@@ -11,6 +11,7 @@ const HELD_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '
 export function bindHotkeys(controller: Controller, held: Set<string>): void {
   const { session } = controller;
   const lastTap = { index: -1, at: 0 };
+  const lastForce = { letter: '', at: 0 };
 
   function onKeyDown(event: KeyboardEvent) {
     const { code, key, shiftKey, repeat } = event;
@@ -52,6 +53,13 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
 
     const letter = key.toUpperCase();
     if (repeat && !shiftKey) return;
+    if (letter === 'V' || letter === 'B') {
+      if (repeat) return;
+      const now = performance.now();
+      const again = lastForce.letter === letter && now - lastForce.at < DOUBLE_TAP_MS;
+      Object.assign(lastForce, { letter, at: now });
+      return controller.selectForce(letter === 'V' ? 'worker' : 'military', again, shiftKey);
+    }
     if (letter === 'P') { session.paused = true; return; }
     if (letter === 'M') { setMuted(!isMuted()); return; }
     for (const power of Object.keys(POWERS) as PowerKind[]) {

@@ -6,6 +6,8 @@ export const C = {
   // hold: cladding
   timber: 0x8f5a38, timberDark: 0x5b3826, timberLight: 0xb98352, plank: 0xa56e45,
   rust: 0xa3432c, brick: 0x8a3b2a, orange: 0xd9702b, mustard: 0xdba034, cream: 0xe6d6b8, canvas: 0xb79f78,
+  // soldiers: near-black armour under crimson banners
+  armour: 0x2b323d, armourLight: 0x485261, crimson: 0xc01f2a, crimsonGlow: 0xff2a30,
   // light (used with glow)
   amber: 0xffa23c, ember: 0xff6a1c, lamp: 0xffc46b, gold: 0xffdd9a,
   // wilderness
