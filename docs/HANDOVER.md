@@ -29,8 +29,9 @@ The owner wants to play once **all** the plans are built, not after each stage.
 2. **Stage two: living woods** (PLAN rounds three and four). Done: regrowth, replanting, felling areas, the Arboretum and Synthesiser, and woods that people and raiders can walk through and hide in. Rules in `src/sim/woods.ts` and `src/sim/domes.ts`, numbers in `WOODS` and `ARBORETUM`.
 3. **Stage three: what lies below** (PLAN round five). Quests, collapsing burrows, and facing whatever sends the raiders.
 4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
-5. **Stage five: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
-6. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
+5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
+6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
+7. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made
 - Half the point is a beautiful hold that looks after itself in a harsh world, like RimWorld. There is no ten-night mode, and only losing the hold ends a game.
@@ -63,7 +64,7 @@ After stage two, against the version before it with the same bots and seeds:
 | Alive at day 20, 30 games each: grower / small hold / explorer | 29 / 28 / 28 | 25 / 30 / 27 |
 | Alive at day 45, grower, 16 games | 13 | 13 |
 | Alive after the first two weeks, 28 games | 28 | 28 |
-| Average tick in a crowded battle | 0.88 ms | 0.87 ms |
+| Average tick in a crowded battle, 6 runs each | 0.87 ms | 0.80 ms |
 
 ## Not tuned or not checked
 - **Running out of steel for good is what sinks most holds that stall**, before stage two and after. If the nearest wrecks are used up before a Depot stands beside one, nobody walks to those further out, steel stays at nothing and wood piles up in thousands. 5 of 12 holds left to themselves in peace ended that way (4 of 12 before). First thing for the balance pass.

@@ -145,3 +145,21 @@ Asked for by the owner: more kinds of wall, with solid walls apart from thermal 
 - **Damage you can see.** Health shows as cracks and gaps as well as a bar. Walls do not mend themselves; builders see to them, worst first.
 - **Never a way to win by sitting still.** Raiders go for gates and weak spots, and breakers for walls. A small hold behind a ring of walls must still have to grow, so this is measured against the walled-in style in `docs/HANDOVER.md`.
 - **To settle with the owner:** which kinds, and whether people can stand guard on top.
+
+## Round eight: hard nights, and mornings after (later)
+From the owner, playing with cannons and walls: raids are still a bit easy, and when a defence does fail nothing stops the fall. It is on or off. The aim is the ground in between: nights that hurt, and holds that limp on and recover.
+
+- **Dawn ends the raid.** Today a raid lasts until its last raider is dead, whatever the hour. Instead, sunlight burns the frozen and the husks run for the nearest burrow, fast, dying on the way if they are slow. Losing the wall then means holding on until morning, not losing everything. Breakers and champions may stand the light a little longer.
+- **Harder nights to match.** Dawn alone would make raids easier. So more of them come, sooner after dusk, and they go for weak spots rather than the guns: gates, dark corners, whatever stands outside the light. Cannons and walls should be a good answer, never the whole one.
+- **The long dark.** A night is short, under a minute of a two and a half minute day. Ordinary nights keep that length: they get harder, not longer (agreed with the owner). Rare storms, forecast a day ahead, black out the sun and stretch the night, and the raid with it. Those are the nights to prepare for.
+- **A breach sets you back first.** Raiders who break in wreck and steal rather than march straight on the Core: a dark house, a burned dome, supplies carried off. Losing the whole hold stays possible, as the worst case: when nobody stops them and the Core itself falls.
+- **Stores that hold things.** Today supplies are one number that belongs to nowhere, so there is nothing to steal. Storehouses, grown out of the Depot, will hold them for real: each has room for so much, shows how full it is, and where it stands matters.
+  - Raiders make for them, take what they can carry and run for a burrow. Bring one down on the way and it drops the load, to be fetched back. What reaches the burrow is gone.
+  - A storehouse that falls spills part of what was in it. The rest is lost.
+  - So stores want walls, light and guards of their own, and a choice: all in one strong place, or spread about.
+  - The Core keeps a small reserve that cannot be stolen, enough coal and food to get through a night, so that one raid never freezes everybody. The owner may prefer that nothing is safe.
+  - No new chores: villagers fill the nearest store with room by themselves, and the top bar still shows the total.
+- **A morning after.** After a bad night comes a calmer day or two to mend and tend the wounded. `breather` in `src/sim/waves.ts` does some of this already; it must be shown to the player, and enough to matter.
+- **Told fairly.** How long until dawn is always on screen in a raid, and the story book remembers who held on.
+- **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
+- **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
