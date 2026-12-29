@@ -1,47 +1,63 @@
 import { playSfx } from '../audio';
 import { BUILDINGS, UNITS } from '../shared/config';
-import type { Vec2 } from '../shared/types';
+import type { Building, GameState, Vec2 } from '../shared/types';
 import type { Controller } from './controller';
-import { findEntity, positionOf } from './entities';
+import { findEntity, positionOf, type Entity } from './entities';
+import { habitatAt } from './people';
 
-export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'rally' | 'none';
+export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'none';
+
+/** Someone seen through a melted roof stands for their house, unless they need help themselves. */
+function resolve(state: Readonly<GameState>, targetId: number | null): { target: Entity | null; home: Building | null } {
+  const target = findEntity(state, targetId);
+  if (target?.type === 'unit' && target.value.activity === 'downed') return { target, home: null };
+  const home = habitatAt(state, targetId, null);
+  return { target: home ? { type: 'building', value: home } : target, home };
+}
 
 /** What a right click on `targetId` would do. Drives both the order and the cursor that promises it. */
 export function intentFor(controller: Controller, targetId: number | null): Intent {
   const { state } = controller.game;
   const workers = controller.selectedUnits('worker');
   const military = controller.selectedUnits('military').length > 0;
-  const target = findEntity(state, targetId);
+  const { target, home } = resolve(state, targetId);
   if (workers.length || military) {
     if (target?.type === 'enemy') return military ? 'attack' : 'move';
     if (target?.type === 'node' && workers.length) return 'gather';
+    if (target?.type === 'unit' && target.value.activity === 'downed') return 'tend';
     if (target?.type === 'building' && workers.length) {
       const { kind, hp, progress } = target.value;
       const def = BUILDINGS[kind];
       const carrying = def.dropOff && workers.some((id) => state.units.get(id)!.carrying);
       if (progress < 1 || hp < def.hp || def.farmSlots || carrying) return 'build';
     }
+    if (home && home.progress >= 1) return 'home';
     return 'move';
   }
-  const trains = controller.selectedBuildings().some((id) => BUILDINGS[state.buildings.get(id)!.kind].trains);
-  return trains ? 'rally' : 'none';
+  return 'none';
 }
 
 /** The contextual right click, from the world or the minimap (which has no target). */
 export function giveOrder(controller: Controller, targetId: number | null, ground: Vec2 | null): void {
   const { game: { state }, feedback } = controller;
   const intent = intentFor(controller, targetId);
-  const target = findEntity(state, targetId);
+  const { target, home } = resolve(state, targetId);
   const point = target ? positionOf(target) : ground;
   if (!point || intent === 'none') return;
 
-  if (intent === 'rally') {
-    let set = false;
-    for (const buildingId of controller.selectedBuildings()) {
-      if (!BUILDINGS[state.buildings.get(buildingId)!.kind].trains) continue;
-      set = controller.send({ type: 'rally', buildingId, x: point.x, z: point.z }) || set;
-    }
-    if (set) { feedback.ping(point, 'rally'); playSfx('move'); }
+  if (intent === 'tend' && target?.type === 'unit') {
+    const unitIds = controller.selectedUnits();
+    // Standing beside them is enough to help, should the direct order be refused.
+    if (!controller.game.dispatch({ type: 'interact', unitIds, targetId: target.value.id }).ok) controller.send({ type: 'move', unitIds, ...point });
+    feedback.ping(point, 'work');
+    playSfx('move');
+    return;
+  }
+  if (intent === 'home' && home) {
+    // Those who live here go in; anyone else moves in, as far as there are beds.
+    const residents = controller.selectedUnits().filter((id) => home.residentIds.includes(id));
+    if (!residents.length) { controller.assignHome(controller.selectedUnits(), home); return; }
+    if (controller.send({ type: 'interact', unitIds: residents, targetId: home.id })) { feedback.ping(point, 'work'); playSfx('move'); }
     return;
   }
 
@@ -57,7 +73,7 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
   }
   // The capable half of a mixed selection does the job; the rest walks along.
   const [able, others] = intent === 'attack' ? [military, workers] : [workers, military];
-  if (!controller.send({ type: 'interact', unitIds: able, targetId: targetId! })) return;
+  if (!controller.send({ type: 'interact', unitIds: able, targetId: target!.value.id })) return;
   if (others.length && intent !== 'attack') controller.send({ type: 'move', unitIds: others, x: point.x, z: point.z });
   feedback.ping(point, intent === 'attack' ? 'attack' : 'work');
   playSfx(intent === 'attack' ? 'attack' : 'gather');

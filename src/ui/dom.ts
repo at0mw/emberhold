@@ -1,5 +1,5 @@
 type Child = Node | string | null | undefined | false;
-type Props = Partial<{ class: string; id: string; type: string; title: string; label: string; role: string; live: string; hidden: boolean; onclick: (event: MouseEvent) => void }>;
+type Props = Partial<{ class: string; id: string; type: string; title: string; label: string; role: string; live: string; describe: string; hidden: boolean; onclick: (event: MouseEvent) => void }>;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -9,6 +9,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
   if (props.label) node.setAttribute('aria-label', props.label);
   if (props.role) node.setAttribute('role', props.role);
   if (props.live) node.setAttribute('aria-live', props.live);
+  if (props.describe) node.setAttribute('aria-description', props.describe);
   if (props.hidden) node.hidden = true;
   if (props.onclick) node.addEventListener('click', props.onclick as EventListener);
   node.append(...children.filter((child): child is Node | string => Boolean(child)));
@@ -49,6 +50,12 @@ export function setClass(node: Element, name: string): (on: boolean) => void {
 export function setHidden(node: HTMLElement): (hidden: boolean) => void {
   let last: boolean | null = null;
   return (hidden) => { if (hidden !== last) node.hidden = last = hidden; };
+}
+
+/** Rebuilds a node's children only when `key` changes. */
+export function setContent(node: Element): (key: string, build: () => (Node | string)[]) => void {
+  let last: string | null = null;
+  return (key, build) => { if (key !== last) { last = key; node.replaceChildren(...build()); } };
 }
 
 export const clock = (seconds: number) => {

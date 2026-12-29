@@ -1,7 +1,9 @@
+import { UNITS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { GameEvent, GamePort } from '../shared/types';
 import type { AudioLayer, Frame } from '../shared/view';
 import { createAmbience } from './ambience';
+import { isMilestone } from '../ui/milestones';
 import { armOnGesture, getEngine, isMuted, setMuted } from './engine';
 import { createMusic } from './music';
 import { playSfx } from './sfx';
@@ -18,14 +20,21 @@ function playEvent(event: GameEvent): void {
     }
     case 'melee': playSfx('melee', event.at); break;
     case 'death': {
-      const ours = event.entity === 'worker' || event.entity === 'rifleman' || event.entity === 'pyro' || event.entity === 'walker';
-      if (ours) playSfx('unitDeath'); else playSfx('enemyDeath', event.at);
+      if (event.entity in UNITS) playSfx('mourn'); else playSfx('enemyDeath', event.at);
       break;
     }
     case 'buildingPlaced': playSfx('place', event.at); break;
     case 'buildingComplete': playSfx('complete'); break;
     case 'buildingDestroyed': playSfx('collapse', event.at); break;
-    case 'trained': playSfx('trained'); break;
+    case 'equipped': playSfx('equipped', event.at); break;
+    case 'arrived': playSfx('arrived'); break;
+    case 'paired': playSfx('paired'); break;
+    case 'born': playSfx('born'); break;
+    case 'grownUp': playSfx('arrived'); break;
+    case 'downed': playSfx('downed'); break;
+    case 'revived': playSfx('revived'); break;
+    // Most levels pass quietly; the toast marks the ones worth hearing about.
+    case 'skillUp': if (isMilestone(event.level)) playSfx('skillUp'); break;
     case 'waveIncoming': playSfx('horn'); break;
     case 'waveCleared': playSfx('cleared'); break;
     case 'stormWarning': playSfx('storm'); break;

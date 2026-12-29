@@ -17,6 +17,8 @@
 :where(.hud button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; pointer-events: auto; }
 .hud button:disabled { cursor: default; }
 .hud button:focus-visible, .hud input:focus-visible { outline: 2px solid var(--amber-soft); outline-offset: 2px; }
+/* Dark, thin scrollbars wherever anything scrolls. */
+.hud * { scrollbar-width: thin; scrollbar-color: rgb(255 196 107 / 0.45) transparent; }
 .icon { width: 1.5em; height: 1.5em; display: block; flex: none; }
 .icon .d { fill: currentColor; }
 .icon .s { fill: currentColor; opacity: 0.5; }

@@ -10,7 +10,7 @@
 .title h1 .ember .icon { width: 0.46em; height: 0.46em; filter: drop-shadow(0 0 0.08em #ffb347); }
 .title h1 .ember .k { fill: #ff8a2a; }
 @keyframes ember { 40% { box-shadow: 0 0 0.45em 0.09em rgb(255 150 55 / 0.95), 0 0 1.7em 0.4em rgb(255 110 25 / 0.55), inset 0 0 0.25em #ffe0a0; } 62% { box-shadow: 0 0 0.32em 0.05em rgb(255 130 40 / 0.8), 0 0 1.2em 0.22em rgb(255 110 25 / 0.4), inset 0 0 0.2em #ffce7d; } }
-.ending h1 { font: 600 clamp(3.5rem, 8vw, 9rem)/1 var(--display); color: #ffdca3; text-shadow: 0 0 0.4em rgb(255 130 40 / 0.7); }
+.ending h1 { font: 600 clamp(2.6rem, min(6.4vw, 11vh), 8rem)/1 var(--display); color: #ffdca3; text-shadow: 0 0 0.4em rgb(255 130 40 / 0.7); }
 .title-block > p { font-size: 1.6em; margin-top: 0.5em; text-shadow: 0 1px 0.6em #04101c; }
 .title-actions { display: flex; justify-content: center; align-items: center; gap: 1em; margin-top: 2.6em; }
 .title.is-reading .title-block { transform: translateY(-17vh); }
@@ -38,13 +38,13 @@
 .controls dt { font: 700 1.06em/1.25 var(--display); color: var(--amber-soft); }
 .controls dd { color: #c3d1dc; }
 
-.modal { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; background: radial-gradient(ellipse at center, rgb(5 13 23 / 0.62), rgb(4 9 16 / 0.88)); animation: appear 0.2s; }
+.modal { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; pointer-events: auto; background: radial-gradient(ellipse at center, rgb(5 13 23 / 0.62), rgb(4 9 16 / 0.88)); animation: appear 0.2s; }
 @keyframes appear { from { opacity: 0; } }
 .sheet { --cut: 1.4em; display: flex; max-width: 94vw; max-height: 94vh; background: linear-gradient(175deg, #1a2c3f, #0b1725 40%, #070f19); }
 .sheet h2 { font: 600 2.6em/1 var(--display); margin-bottom: 0.15em; }
 .sheet h3 { font: 700 1.3em/1.2 var(--display); margin-bottom: 0.4em; }
 .sheet-side { width: 22em; padding: 2em; display: flex; flex-direction: column; gap: 0.75em; }
-.sheet-main { width: 40em; padding: 2em; overflow: auto; background: rgb(2 8 15 / 0.4); }
+.sheet-main { width: 40em; padding: 2em; overflow: auto; mask-image: linear-gradient(#000 calc(100% - 2.2em), transparent); background: rgb(2 8 15 / 0.4); }
 .setting, .toggle { display: flex; align-items: center; justify-content: space-between; gap: 1em; width: 100%; min-height: 2em; }
 .setting input { appearance: none; -webkit-appearance: none; width: 11em; height: 0.4em; margin: 0; cursor: pointer; background: linear-gradient(90deg, var(--amber) calc(var(--level) * 100%), rgb(159 214 255 / 0.2) 0); }
 .setting input::-webkit-slider-thumb { -webkit-appearance: none; width: 0.9em; height: 1.4em; background: #fff0d6; border: 0; box-shadow: 0 0 0.8em rgb(255 150 50 / 0.7); }
@@ -60,10 +60,40 @@
 .modal--end { animation: appear 2.4s; }
 .modal--end.is-won { background: radial-gradient(ellipse at 50% 100%, rgb(255 150 60 / 0.5), rgb(12 18 30 / 0.85) 65%); }
 .modal--end.is-lost { background: radial-gradient(ellipse at center, rgb(22 50 78 / 0.72), rgb(3 9 17 / 0.95) 75%); }
-.ending { text-align: center; }
+.ending { display: flex; flex-direction: column; align-items: center; max-height: 100%; padding: 1.6em 1em; text-align: center; }
 .is-lost .ending h1 { color: #d9edfb; text-shadow: 0 0 0.4em rgb(90 160 225 / 0.6); }
-.ending > p { font-size: 1.4em; margin: 0.5em 0 1.8em; }
-.ending dl { display: grid; grid-template-columns: repeat(3, 13em); gap: 1.5em 1em; margin-bottom: 2.6em; }
+.ending > p { font-size: 1.4em; margin: 0.4em 0 1em; }
+.ending dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6em 2.4em; margin-bottom: 1.6em; }
 .ending dt { color: var(--muted); }
-.ending dd { font: 700 2.1em/1.2 var(--display); }
+.ending dd { font: 700 1.8em/1.2 var(--display); }
+.ending > :not(.rolls) { flex: none; }
+.rolls { display: flex; justify-content: center; gap: 1.2em; min-height: 0; margin-bottom: 1.6em; }
+.roll { display: flex; flex-direction: column; min-height: 6em; min-width: 18em; max-width: 44em; padding: 0.9em 1.1em; text-align: left; background: rgb(4 11 19 / 0.6); border-top: 2px solid var(--amber); }
+.roll--fallen { border-color: var(--ice-deep); }
+.roll h2 { font: 700 1.3em/1.2 var(--display); margin-bottom: 0.5em; }
+.roll > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 0.5em 1em; min-height: 0; max-height: 20em; overflow-y: auto; }
+.roll figure { display: flex; align-items: center; gap: 0.7em; margin: 0; }
+.roll .face { width: 3.4em; height: 3.4em; }
+.roll--fallen .face { filter: grayscale(0.85) brightness(0.85); }
+.roll figcaption { display: grid; line-height: 1.25; }
+.roll figcaption small { color: var(--muted); }
 @media (max-width: 1100px) { .sheet-main { width: 32em; } .title-how .controls { columns: 2; } }
+.title-how { max-height: 46vh; overflow-y: auto; }
+/* Small windows and embeds: tighten, then stack into one scrolling column. */
+@media (max-height: 620px) {
+  .sheet h2 { font-size: 2em; }
+  .sheet-side { width: 19em; padding: 1.2em 1.4em; gap: 0.4em; overflow-y: auto; }
+  .sheet-main { padding: 1.2em 1.4em 2em; }
+  .sheet .cta { font-size: 1.25em; }
+  .sheet .ghost { padding: 0.5em 1em; }
+  .setting, .toggle { min-height: 1.8em; }
+  .setting input { width: 9em; }
+  .ending { padding: 0.8em 1em; }
+  .ending dl, .rolls { margin-bottom: 0.9em; }
+  .ending .cta { font-size: 1.25em; }
+}
+@media (max-width: 760px) {
+  .sheet { flex-direction: column; width: 92vw; overflow-y: auto; }
+  .sheet-side, .sheet-main { width: 100%; overflow: visible; flex: none; mask-image: none; }
+  .rolls { flex-direction: column; overflow-y: auto; }
+}

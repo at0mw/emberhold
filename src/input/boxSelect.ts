@@ -1,5 +1,6 @@
 import type { GameState, Unit } from '../shared/types';
 import type { Stage } from '../shared/view';
+import { canAct, isSoldier } from './people';
 import { toScreen } from './projection';
 
 export interface Rect { left: number; top: number; width: number; height: number }
@@ -23,13 +24,14 @@ export function unitsInRect(state: Readonly<GameState>, stage: Stage, rect: Rect
 
 /** Whom a box over a mixed crowd means: whichever of workers or soldiers it holds more of. */
 export function chooseSquad(units: readonly Unit[]): number[] {
-  const workers = spareFarmers(units.filter((unit) => unit.kind === 'worker'));
-  const soldiers = units.filter((unit) => unit.kind !== 'worker');
+  const able = units.filter(canAct);
+  const workers = spareSettled(able.filter((unit) => unit.kind === 'worker'));
+  const soldiers = able.filter(isSoldier);
   return (soldiers.length > workers.length ? soldiers : workers).map((unit) => unit.id);
 }
 
-/** Leaves people tending domes at their work unless they are the only ones there. */
-export function spareFarmers(workers: readonly Unit[]): readonly Unit[] {
-  const free = workers.filter((unit) => unit.activity !== 'farming');
+/** Leaves people tending domes or asleep at home where they are, unless they are the only ones there. */
+export function spareSettled(workers: readonly Unit[]): readonly Unit[] {
+  const free = workers.filter((unit) => unit.activity !== 'farming' && unit.activity !== 'resting');
   return free.length ? free : workers;
 }

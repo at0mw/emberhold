@@ -1,10 +1,37 @@
-import { POWERS, TIERS } from '../shared/config';
+import { POD_TEXT } from '../input/commands';
+import { missingFor } from '../input/entities';
+import { POD, POWERS, TIERS } from '../shared/config';
 import type { PowerKind } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { button, h, setClass, setText, setVar } from './dom';
 import { icon } from './icons';
 
-export function createPowers({ state, session, controller, tooltips }: HudContext): Component {
+/** Orbit answers from the same rail as the Core's own powers. */
+function createPodButton({ state, controller, tooltips }: HudContext) {
+  const left = h('b');
+  const node = button({ class: 'power power--pod', label: 'Call a pod', onclick: () => controller.callPod() }, h('span', { class: 'power-face' }, icon('pod')), left, h('kbd', {}, 'O'));
+  tooltips.attach(node, () => {
+    const { offer, incoming, cooldown } = state.pod;
+    if (offer) return { title: 'Three are waiting', hotkey: 'O', body: 'Choose who comes down. There is no hurry.' };
+    if (incoming) return { title: `${incoming.candidate.person.first} is on the way`, body: `Landing in ${Math.ceil(incoming.eta)}s, near the Core.` };
+    return { title: 'Call a pod', hotkey: 'O', body: POD_TEXT, cost: POD.cost, missing: missingFor(state.stock, POD.cost), facts: [`${POD.cooldown}s cooldown`], warning: cooldown > 0 ? `Ready in ${Math.ceil(cooldown)}s` : null };
+  });
+  const setLeft = setText(left);
+  const setSweep = setVar(node, '--sweep');
+  const flags = { poor: setClass(node, 'is-poor'), cooling: setClass(node, 'is-cooling'), active: setClass(node, 'is-active') };
+  const update = () => {
+    const { offer, incoming, cooldown } = state.pod;
+    setSweep(offer ? 0 : incoming ? incoming.eta / POD.eta : Math.min(1, cooldown / POD.cooldown));
+    setLeft(offer ? '' : incoming ? Math.ceil(incoming.eta) : cooldown > 0 ? Math.ceil(cooldown) : '');
+    flags.active(offer !== null || incoming !== null);
+    flags.cooling(!offer && !incoming && cooldown > 0);
+    flags.poor(!offer && !incoming && missingFor(state.stock, POD.cost).length > 0);
+  };
+  return { node, update };
+}
+
+export function createPowers(context: HudContext): Component {
+  const { state, session, controller, tooltips } = context;
   const powers = (Object.keys(POWERS) as PowerKind[]).map((kind) => {
     const def = POWERS[kind];
     const left = h('b');
@@ -28,8 +55,9 @@ export function createPowers({ state, session, controller, tooltips }: HudContex
     };
     return { node, update };
   });
+  powers.unshift(createPodButton(context));
   return {
-    element: h('section', { class: 'powers', label: 'Core powers' }, ...powers.map(({ node }) => node)),
+    element: h('section', { class: 'powers', label: 'Orbit and Core powers' }, ...powers.map(({ node }) => node)),
     update() { for (const { update } of powers) update(); },
   };
 }

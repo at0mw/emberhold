@@ -1,19 +1,23 @@
 import { playSfx } from '../audio';
 import { BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
-import type { BuildingKind, Command, GamePort, PowerKind, UnitKind, Vec2 } from '../shared/types';
+import type { Building, BuildingKind, Command, GamePort, Outfit, PowerKind, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
-import { spareFarmers } from './boxSelect';
+import { spareSettled } from './boxSelect';
 import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnough, positionOf } from './entities';
+import { canAct, freeBeds, isSoldier } from './people';
 import { toScreen } from './projection';
 
-export type PingKind = 'move' | 'work' | 'attack' | 'rally';
+export type PingKind = 'move' | 'work' | 'attack';
 
 /** Implemented by the pointer overlay; the controller only announces. */
 export interface Feedback {
   fail(reason: string): void;
   ping(point: Vec2, kind: PingKind): void;
 }
+
+/** Choosing a person from a list: for a bed in `buildingId`, or to take `outfit` there. */
+export interface Picking { buildingId: number; outfit?: Outfit }
 
 /** Everything the player can do, shared by the keyboard, the mouse and the HUD buttons. */
 export interface Controller {
@@ -24,17 +28,34 @@ export interface Controller {
   attackMoveArmed: boolean;
   /** Building awaiting a second confirmation, if any. */
   demolishArmed: number | null;
+  /** Waiting for a click on a habitat for the selected people to live in. */
+  assigningHome: boolean;
+  picking: Picking | null;
+  rosterOpen: boolean;
+  /** Whether the passengers on offer are spread out or tucked away for later. */
+  offerOpen: boolean;
   readonly groups: ReadonlyMap<number, ReadonlySet<number>>;
   lastAlert: { point: Vec2; at: number } | null;
   /** True while orders and hotkeys should reach the world. */
   isPlaying(): boolean;
   send(command: Command): boolean;
   select(ids: Iterable<number>, additive?: boolean): void;
+  /** Select someone and look at them. */
+  visit(id: number): void;
+  /** Selected people who can take orders. */
   selectedUnits(filter?: 'worker' | 'military'): number[];
   selectedBuildings(): number[];
   beginPlacing(kind: BuildingKind): void;
   usePower(power: PowerKind): void;
-  train(unit: UnitKind, count: number): void;
+  equip(outfit: Outfit, unitIds?: number[], buildingId?: number): void;
+  goHome(): void;
+  armAssignHome(): void;
+  assignHome(unitIds: number[], home: Building | null): boolean;
+  /** Open the list of people, or close it if already open for the same thing. */
+  pick(picking: Picking): void;
+  /** Call a pod, or bring back the passengers already on offer. */
+  callPod(): void;
+  toggleCurfew(): void;
   upgradeTier(): void;
   stop(): void;
   armAttackMove(): void;
@@ -72,9 +93,13 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     feedback: { fail: () => {}, ping: () => {} },
     attackMoveArmed: false,
     demolishArmed: null,
+    assigningHome: false,
+    picking: null,
+    rosterOpen: false,
+    offerOpen: true,
     lastAlert: null,
 
-    isPlaying: () => session.started && !session.paused && state.status === 'playing',
+    isPlaying: () => session.started && !session.paused && state.status === 'playing' && !state.founding,
 
     send(command) {
       const result = game.dispatch(command);
@@ -96,15 +121,24 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       }
       controller.demolishArmed = null;
       controller.attackMoveArmed = false;
+      controller.assigningHome = false;
+      controller.picking = null;
       session.placing = null;
       if (incoming.length) playSfx('select');
+    },
+
+    visit(id) {
+      const entity = findEntity(state, id);
+      if (!entity) return;
+      controller.select([id]);
+      stage.focus(positionOf(entity));
     },
 
     selectedUnits(filter) {
       const ids: number[] = [];
       for (const id of session.selection) {
         const unit = state.units.get(id);
-        if (unit && (!filter || (unit.kind === 'worker') === (filter === 'worker'))) ids.push(id);
+        if (unit && canAct(unit) && (!filter || isSoldier(unit) === (filter === 'military'))) ids.push(id);
       }
       return ids;
     },
@@ -134,25 +168,60 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       } else controller.send({ type: 'power', power, x: stage.target.x, z: stage.target.z });
     },
 
-    train(unit, count) {
-      const primary = state.buildings.get(controller.selectedBuildings()[0]);
-      if (!primary) return;
-      let trained = 0;
-      for (let i = 0; i < count; i++) {
-        const [best] = controller.selectedBuildings()
-          .map((id) => state.buildings.get(id)!)
-          .filter((building) => building.kind === primary.kind && building.progress >= 1)
-          .sort((a, b) => Number(b.operational) - Number(a.operational) || a.queue.length - b.queue.length);
-        if (!best) return fail('Still under construction');
-        const result = game.dispatch({ type: 'train', buildingId: best.id, unit });
-        if (!result.ok) {
-          // A partly filled batch is a success; only a completely refused one needs explaining.
-          if (!trained) fail(result.reason);
-          break;
-        }
-        trained++;
+    equip(outfit, unitIds = controller.selectedUnits().filter((id) => state.units.get(id)!.kind !== outfit), buildingId) {
+      if (unitIds.length && controller.send({ type: 'equip', unitIds, outfit, buildingId })) playSfx('gather');
+    },
+
+    goHome() {
+      const homes = new Map<number, number[]>();
+      for (const id of controller.selectedUnits()) {
+        const { homeId } = state.units.get(id)!.person;
+        if (homeId !== null) homes.set(homeId, [...(homes.get(homeId) ?? []), id]);
       }
-      if (trained) playSfx('click');
+      if (!homes.size) return fail('No home yet. Assign one first');
+      let sent = false;
+      for (const [targetId, unitIds] of homes) sent = controller.send({ type: 'interact', unitIds, targetId }) || sent;
+      if (sent) playSfx('move');
+    },
+
+    armAssignHome() {
+      if (!controller.selectedUnits().length) return;
+      const habitats = [...state.buildings.values()].filter((building) => BUILDINGS[building.kind].beds);
+      if (!habitats.length) return fail('Build a habitat first');
+      controller.cancelMode();
+      controller.assigningHome = true;
+      playSfx('click');
+    },
+
+    assignHome(unitIds, home) {
+      const newcomers = home ? unitIds.filter((id) => !home.residentIds.includes(id)) : unitIds;
+      if (home && !newcomers.length) { fail('Already living here'); return false; }
+      if (home && freeBeds(home) <= 0) { fail('Every bed here is taken'); return false; }
+      if (!controller.send({ type: 'assignHome', unitIds: newcomers, buildingId: home?.id ?? null })) return false;
+      if (home) controller.feedback.ping(buildingCentre(home), 'work');
+      playSfx('home');
+      return true;
+    },
+
+    pick(picking) {
+      const same = controller.picking?.buildingId === picking.buildingId && controller.picking.outfit === picking.outfit;
+      controller.cancelMode();
+      controller.picking = same ? null : picking;
+      playSfx(same ? 'click' : 'open');
+    },
+
+    callPod() {
+      const { offer, incoming, cooldown } = state.pod;
+      if (offer) { controller.offerOpen = !controller.offerOpen; playSfx('click'); return; }
+      if (incoming) return fail('A pod is on its way');
+      if (cooldown > 0) return fail(`Orbit is out of reach for ${Math.ceil(cooldown)}s`);
+      if (!controller.send({ type: 'callPod' })) return;
+      controller.offerOpen = true;
+      playSfx('open');
+    },
+
+    toggleCurfew() {
+      if (controller.send({ type: 'curfew', on: !state.curfew })) playSfx('click');
     },
 
     upgradeTier() {
@@ -187,11 +256,13 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     cancelMode() {
-      const active = session.placing || session.targeting || controller.attackMoveArmed || controller.demolishArmed !== null;
+      const active = session.placing || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.demolishArmed !== null;
       session.placing = null;
       session.targeting = null;
       controller.attackMoveArmed = false;
       controller.demolishArmed = null;
+      controller.assigningHome = false;
+      controller.picking = null;
       return Boolean(active);
     },
 
@@ -211,7 +282,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
 
     cycleIdle(all) {
       const idle = idleWorkers(state);
-      if (!idle.length) return fail('No idle workers');
+      if (!idle.length) return fail('Nobody is idle');
       if (all) return controller.select(idle.map((unit) => unit.id));
       const next = idle.find((unit) => unit.id > lastIdle) ?? idle[0];
       lastIdle = next.id;
@@ -220,10 +291,10 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     selectForce(force, everywhere, additive) {
-      const all = [...state.units.values()].filter((unit) => (unit.kind === 'worker') === (force === 'worker'));
+      const all = [...state.units.values()].filter((unit) => canAct(unit) && isSoldier(unit) === (force === 'military'));
       const wanted = everywhere ? all : all.filter((unit) => toScreen(stage, unit).visible);
-      if (!wanted.length) return fail(`No ${force === 'worker' ? 'workers' : 'soldiers'} ${everywhere ? 'left' : 'in view'}`);
-      controller.select((everywhere ? wanted : spareFarmers(wanted)).map((unit) => unit.id), additive);
+      if (!wanted.length) return fail(`No ${force === 'worker' ? 'villagers' : 'soldiers'} ${everywhere ? 'left' : 'in view'}`);
+      controller.select((everywhere ? wanted : spareSettled(wanted)).map((unit) => unit.id), additive);
     },
 
     focusAlertOrCore() {
@@ -246,6 +317,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       const { demolishArmed } = controller;
       if (demolishArmed !== null && !session.selection.has(demolishArmed)) controller.demolishArmed = null;
       if (controller.attackMoveArmed && !controller.selectedUnits('military').length) controller.attackMoveArmed = false;
+      if (controller.assigningHome && !controller.selectedUnits().length) controller.assigningHome = false;
+      if (controller.picking && !session.selection.has(controller.picking.buildingId)) controller.picking = null;
       if (session.placing && !controller.selectedUnits('worker').length) session.placing = null;
     },
   };

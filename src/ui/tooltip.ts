@@ -48,6 +48,12 @@ export function createTooltips(root: HTMLElement) {
   function position(anchor: HTMLElement) {
     const a = anchor.getBoundingClientRect();
     const { width, height } = tip.getBoundingClientRect();
+    // Beside a list, so the rows above and below stay readable.
+    const list = anchor.closest('.roster')?.getBoundingClientRect();
+    if (list) {
+      tip.style.transform = `translate(${Math.round(list.left - width - 8)}px, ${Math.round(Math.min(a.top, innerHeight - height - 8))}px)`;
+      return;
+    }
     const above = a.top - height - 10;
     const x = Math.min(Math.max(8, a.left + a.width / 2 - width / 2), innerWidth - width - 8);
     tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(above > 8 ? above : a.bottom + 10)}px)`;

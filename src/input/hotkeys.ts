@@ -61,6 +61,9 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       return controller.selectForce(letter === 'V' ? 'worker' : 'military', again, shiftKey);
     }
     if (letter === 'P') { session.paused = true; return; }
+    if (letter === 'N') { controller.rosterOpen = !controller.rosterOpen; return; }
+    if (letter === 'O') return controller.callPod();
+    if (letter === 'L') return controller.toggleCurfew();
     if (letter === 'M') { setMuted(!isMuted()); return; }
     for (const power of Object.keys(POWERS) as PowerKind[]) {
       if (POWERS[power].hotkey === letter) return controller.usePower(power);

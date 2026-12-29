@@ -1,8 +1,9 @@
 import { getEngine, type Engine } from './engine';
 
 export type SfxName =
-  | 'click' | 'open' | 'select' | 'move' | 'gather' | 'attack' | 'error' | 'place' | 'complete' | 'trained'
-  | 'rifle' | 'turret' | 'cannon' | 'flame' | 'melee' | 'enemyDeath' | 'unitDeath' | 'collapse'
+  | 'click' | 'open' | 'select' | 'move' | 'gather' | 'attack' | 'error' | 'place' | 'complete' | 'equipped' | 'home'
+  | 'arrived' | 'paired' | 'born' | 'downed' | 'revived' | 'mourn' | 'skillUp'
+  | 'rifle' | 'turret' | 'cannon' | 'flame' | 'melee' | 'enemyDeath' | 'collapse'
   | 'horn' | 'dawn' | 'storm' | 'alarm' | 'coalOut' | 'tierUp' | 'overdrive' | 'flare' | 'freezing'
   | 'cleared' | 'won' | 'lost' | 'ignite';
 
@@ -10,8 +11,8 @@ interface Voice { engine: Engine; out: AudioNode; at: number }
 
 /** Minimum gap between repeats, so forty rifles sound like a volley and not a buzz. */
 const GAP: Partial<Record<SfxName, number>> = {
-  rifle: 0.07, turret: 0.09, cannon: 0.12, flame: 0.14, melee: 0.11, enemyDeath: 0.09, unitDeath: 0.2,
-  collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, trained: 0.3, place: 0.06, select: 0.05, error: 0.15,
+  rifle: 0.07, turret: 0.09, cannon: 0.12, flame: 0.14, melee: 0.11, enemyDeath: 0.09, mourn: 2, downed: 1.5, arrived: 1.5, skillUp: 1,
+  collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, equipped: 0.3, place: 0.06, select: 0.05, error: 0.15,
 };
 
 /** Small interface sounds need lifting to sit clear of the wind. */
@@ -81,6 +82,13 @@ function chime(v: Voice, frequency: number, gain: number, delay = 0, length = 0.
   tone(v, { from: frequency * 3.98, gain: gain * 0.08, length: length * 0.2, delay });
 }
 
+/** The people's motif: soft struck notes over a held fifth. */
+function hearth(v: Voice, notes: number[], step: number) {
+  notes.forEach((f, i) => chime(v, f, i === notes.length - 1 ? 0.1 : 0.075, i * step, i === notes.length - 1 ? 2 : 1));
+  const length = notes.length * step + 1.6;
+  for (const f of [174.6, 261.6]) tone(v, { type: 'triangle', from: f, gain: 0.05, attack: 0.25, length });
+}
+
 /** A distant war horn: stacked detuned saws opening through a low filter. */
 function horn(v: Voice, root: number, length: number, gain: number, delay = 0) {
   const { ctx } = v.engine;
@@ -120,7 +128,24 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
   error: { wet: 0, play: (v) => { tone(v, { type: 'square', from: 165, gain: 0.07, length: 0.1, cutoff: 700 }); tone(v, { type: 'square', from: 139, gain: 0.07, length: 0.16, delay: 0.09, cutoff: 600 }); } },
   place: { wet: 0.15, play: (v) => { tone(v, { from: 130, to: 52, gain: 0.4, length: 0.22 }); noise(v, { filter: 'lowpass', from: 1300, to: 200, gain: 0.22, length: 0.18 }); noise(v, { filter: 'bandpass', from: 2600, q: 6, gain: 0.14, length: 0.05, delay: 0.09 }); } },
   complete: { wet: 0.35, play: (v) => { noise(v, { filter: 'bandpass', from: 500, to: 1800, gain: 0.08, length: 0.4, attack: 0.15 }); chime(v, 293.7, 0.13, 0.08); chime(v, 440, 0.11, 0.18); chime(v, 587.3, 0.1, 0.28, 1.1); } },
-  trained: { wet: 0.2, play: (v) => { noise(v, { filter: 'highpass', from: 1800, to: 5000, gain: 0.06, length: 0.22, attack: 0.05 }); chime(v, 392, 0.09, 0.05, 0.4); chime(v, 523.3, 0.08, 0.13, 0.5); } },
+  equipped: { wet: 0.2, play: (v) => { noise(v, { filter: 'highpass', from: 1800, to: 5000, gain: 0.06, length: 0.22, attack: 0.05 }); chime(v, 392, 0.09, 0.05, 0.4); chime(v, 523.3, 0.08, 0.13, 0.5); } },
+  home: { wet: 0.3, play: (v) => { chime(v, 349.2, 0.08, 0, 0.6); chime(v, 440, 0.08, 0.1, 0.9); } },
+  skillUp: { wet: 0.35, play: (v) => { chime(v, 587.3, 0.05, 0, 0.6); chime(v, 880, 0.05, 0.1, 1); } },
+
+  // People share one warm phrase, F major against the score's D minor: longer for greater news.
+  arrived: { wet: 0.55, play: (v) => { hearth(v, [349.2, 440, 523.3], 0.17); } },
+  paired: { wet: 0.6, play: (v) => { hearth(v, [349.2, 440, 523.3, 440, 698.5], 0.2); } },
+  born: { wet: 0.7, play: (v) => { hearth(v, [523.3, 587.3, 698.5, 880, 1046.5], 0.24); } },
+  revived: { wet: 0.5, play: (v) => { hearth(v, [293.7, 349.2, 440], 0.13); } },
+  // Two heartbeats under a rising call: unlike any other alarm, and never mistaken for the horn.
+  downed: { wet: 0.3, play: (v) => {
+    for (const d of [0, 0.62]) { tone(v, { from: 78, to: 42, gain: 0.6, length: 0.2, delay: d }); tone(v, { from: 70, to: 40, gain: 0.42, length: 0.22, delay: d + 0.2 }); }
+    for (const d of [0.05, 0.67]) { tone(v, { type: 'triangle', from: 587.3, to: 784, gain: 0.17, attack: 0.03, length: 0.34, delay: d }); tone(v, { type: 'sawtooth', from: 293.7, to: 392, gain: 0.05, attack: 0.03, length: 0.34, delay: d, cutoff: 1600 }); }
+  } },
+  mourn: { wet: 0.9, play: (v) => {
+    [[293.7, 0], [261.6, 0.9], [220, 1.8], [174.6, 2.9]].forEach(([f, d]) => { tone(v, { type: 'triangle', from: f, gain: 0.085, attack: 0.12, length: 2.6, delay: d }); chime(v, f * 2, 0.018, d + 0.05, 2); });
+    tone(v, { from: 73.4, gain: 0.13, attack: 0.8, length: 5.2 });
+  } },
 
   rifle: { wet: 0.12, play: (v) => { const p = vary(0.12); noise(v, { filter: 'bandpass', from: 2800 * p, to: 700, q: 0.7, gain: 0.26, length: 0.09 }); tone(v, { type: 'sawtooth', from: 1300 * p, to: 180, gain: 0.07, length: 0.08, cutoff: 3000 }); } },
   turret: { wet: 0.12, play: (v) => { const p = vary(0.07); tone(v, { from: 180 * p, to: 48, gain: 0.4, length: 0.13 }); noise(v, { filter: 'lowpass', from: 3200 * p, to: 400, gain: 0.24, length: 0.1 }); } },
@@ -128,7 +153,6 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
   flame: { wet: 0.05, play: (v) => { noise(v, { filter: 'bandpass', from: 420, to: 1150 * vary(0.2), q: 0.5, gain: 0.2, attack: 0.08, length: 0.36 }); noise(v, { filter: 'lowpass', from: 260, gain: 0.3, attack: 0.05, length: 0.32, brown: true }); } },
   melee: { wet: 0.06, play: (v) => { tone(v, { from: 145 * vary(0.2), to: 58, gain: 0.26, length: 0.1 }); noise(v, { filter: 'bandpass', from: 1500 * vary(0.3), q: 2, gain: 0.18, length: 0.07 }); } },
   enemyDeath: { wet: 0.25, play: (v) => { for (let i = 0; i < 3; i++) noise(v, { filter: 'bandpass', from: 3400 * vary(0.4), q: 9, gain: 0.3, length: 0.07, delay: i * 0.035 }); tone(v, { type: 'sawtooth', from: 185 * vary(0.2), to: 62, gain: 0.09, length: 0.4, cutoff: 520 }); } },
-  unitDeath: { wet: 0.4, play: (v) => { tone(v, { from: 220, to: 104, gain: 0.2, length: 0.6 }); tone(v, { type: 'triangle', from: 233, to: 98, gain: 0.08, length: 0.7 }); } },
   collapse: { wet: 0.4, play: (v) => { tone(v, { from: 85, to: 26, gain: 0.7, length: 0.9 }); noise(v, { filter: 'lowpass', from: 1700, to: 70, gain: 0.55, length: 1.2 }); for (let i = 0; i < 5; i++) noise(v, { filter: 'bandpass', from: 900 * vary(0.5), q: 4, gain: 0.22, length: 0.09, delay: 0.12 + i * 0.12 * vary(0.4) }); } },
 
   horn: { wet: 0.6, play: (v) => { horn(v, 73.4, 3, 0.17); horn(v, 87.3, 3.6, 0.17, 2.3); } },

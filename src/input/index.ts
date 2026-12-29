@@ -11,6 +11,7 @@ import { findEntity } from './entities';
 import { bindHotkeys } from './hotkeys';
 import { attackMove, giveOrder, intentFor } from './orders';
 import { createOverlay } from './overlay';
+import { canAct, freeBeds, habitatAt, nameList } from './people';
 import { createPlacement } from './placement';
 import { cameraAxes, toNdc, toScreen } from './projection';
 
@@ -63,10 +64,11 @@ export function createInput(
     const again = target !== null && lastClick.id === id && now - lastClick.at < DOUBLE_CLICK_MS;
     lastClick = { at: now, id: id ?? -1 };
     if (!target || id === null) { if (!shift) controller.select([]); return; }
+    if (again && target.type === 'unit' && !canAct(target.value)) { stage.focus(target.value); return; }
     if (again && (target.type === 'unit' || target.type === 'building')) {
       const { kind } = target.value;
       const all = target.type === 'unit'
-        ? [...game.state.units.values()].filter((u) => u.kind === kind && toScreen(stage, u).visible)
+        ? [...game.state.units.values()].filter((u) => u.kind === kind && canAct(u) && toScreen(stage, u).visible)
         : [...game.state.buildings.values()].filter((b) => b.kind === kind && toScreen(stage, { x: b.tx + 0.5, z: b.ty + 0.5 }).visible);
       controller.select(all.map((entity) => entity.id), shift);
       return;
@@ -104,6 +106,10 @@ export function createInput(
         controller.feedback.ping(ground, 'attack');
         session.targeting = null;
       }
+    } else if (controller.assigningHome) {
+      const home = habitatAt(game.state, pickUnder(), groundUnder());
+      if (!home) controller.feedback.fail('Click a habitat. Escape cancels');
+      else if (controller.assignHome(controller.selectedUnits(), home)) controller.assigningHome = false;
     } else if (controller.attackMoveArmed) {
       attackMove(controller, pickUnder(), groundUnder());
     } else begin('box');
@@ -154,12 +160,27 @@ export function createInput(
     if (!controller.isPlaying()) return CURSORS.idle;
     if (gesture?.type === 'pan' || gesture?.type === 'rotate') return CURSORS.drag;
     if (controller.attackMoveArmed) return CURSORS.attack;
+    if (controller.assigningHome) return CURSORS.home;
     if (session.targeting) return CURSORS.target;
     if (session.placing) return CURSORS.build;
     const intent = intentFor(controller, session.hoverId);
-    if (intent === 'gather' || intent === 'build' || intent === 'attack') return CURSORS[intent];
-    if (intent === 'rally' && session.hoverId === null) return CURSORS.rally;
+    if (intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
     return session.hoverId === null ? CURSORS.idle : CURSORS.hover;
+  }
+
+  /** What clicking a habitat would mean for the people selected. */
+  function homeHint(): { text: string; bad: boolean } | null {
+    if (!pointer.overWorld || session.placing || gesture) return null;
+    const { state } = game;
+    const home = habitatAt(state, session.hoverId, null);
+    const people = controller.selectedUnits();
+    if (!controller.assigningHome && (!home || intentFor(controller, session.hoverId) !== 'home')) return null;
+    const who = nameList(people.map((id) => state.units.get(id)!.person));
+    if (!home) return { text: `Click a habitat for ${who}. Escape cancels`, bad: false };
+    if (people.some((id) => home.residentIds.includes(id))) return { text: controller.assigningHome ? 'Already home' : 'Right-click to go home', bad: false };
+    const free = freeBeds(home);
+    if (free <= 0) return { text: 'Every bed here is taken', bad: true };
+    return { text: `${controller.assigningHome ? 'Move' : 'Right-click to move'} ${who} in. ${free} of ${home.residentIds.length + free} beds free`, bad: false };
   }
 
   return {
@@ -184,7 +205,7 @@ export function createInput(
       const dragged = gesture?.type === 'box' && gesture.moved ? gesture : null;
       session.boxed = new Set(dragged ? squadInBox(dragged) : []);
       overlay.box(dragged && boxRect(dragged));
-      overlay.hint(playing ? placement.hint() : null);
+      overlay.hint(playing ? placement.hint() ?? homeHint() : null);
       overlay.update(frame.dt);
 
       const { rx, rz } = cameraAxes(stage);

@@ -51,10 +51,10 @@ export function createCommandGrid({ session, controller, tooltips }: HudContext)
       if (elapsed < REFRESH_SECONDS && current === selection) return;
       elapsed = 0;
       selection = current;
-      const commands = commandsFor(controller);
+      const commands = commandsFor(controller).filter((command) => command.slot !== null);
       hide(commands.length === 0);
       // Only as many rows as are in use: the world matters more than an empty grid.
-      const used = Math.ceil((Math.max(-1, ...commands.map((command) => command.slot)) + 1) / COLUMNS) * COLUMNS;
+      const used = Math.ceil((Math.max(-1, ...commands.map((command) => command.slot!)) + 1) / COLUMNS) * COLUMNS;
       slots.forEach((slot, i) => slot.collapse(i >= used));
       slots.forEach((slot, i) => slot.show(commands.find((command) => command.slot === i) ?? null));
     },

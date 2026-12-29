@@ -1,5 +1,6 @@
-import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, UNITS } from '../shared/config';
+import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES } from '../shared/config';
 import type { Building, Cost, Enemy, GameState, ResourceKind, ResourceNode, Stockpile, Unit, Vec2 } from '../shared/types';
+import { fullHealth, fullName } from './people';
 
 export type Entity =
   | { type: 'unit'; value: Unit }
@@ -33,7 +34,7 @@ export function buildingCentre(building: Building): Vec2 {
 
 export function maxHp(entity: Entity): number {
   switch (entity.type) {
-    case 'unit': return UNITS[entity.value.kind].hp;
+    case 'unit': return fullHealth(entity.value);
     case 'building': return BUILDINGS[entity.value.kind].hp;
     case 'enemy': return ENEMIES[entity.value.kind].hp;
     case 'node': return entity.value.maxAmount;
@@ -42,7 +43,7 @@ export function maxHp(entity: Entity): number {
 
 export function nameOf(entity: Entity): string {
   switch (entity.type) {
-    case 'unit': return UNITS[entity.value.kind].name;
+    case 'unit': return fullName(entity.value.person);
     case 'building': return BUILDINGS[entity.value.kind].name;
     case 'enemy': return ENEMIES[entity.value.kind].name;
     case 'node': return NODES[entity.value.kind].name;

@@ -119,14 +119,14 @@ export function createMinimap({ state, session, stage, controller, beacons }: Hu
     }
     ctx.restore();
 
-    for (const u of state.units.values()) dot(u.x, u.z, 1.3 * unit, session.selection.has(u.id) ? '#ffffff' : u.kind === 'worker' ? '#ffd27d' : '#8df0c2');
+    for (const u of state.units.values()) dot(u.x, u.z, 1.3 * unit, session.selection.has(u.id) ? '#ffffff' : u.activity === 'downed' ? '#ff5b42' : u.kind === 'worker' ? '#ffd27d' : u.kind === 'child' ? '#ffb3d1' : '#8df0c2');
     for (const enemy of state.enemies.values()) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * unit, '#ff4b36');
 
     for (const beacon of beacons) {
       if (beacon.kind === 'wave') continue;
       const [sx, sy] = project(beacon.point.x, beacon.point.z);
       const pulse = (now * 1.4) % 1;
-      ctx.strokeStyle = beacon.kind === 'attack' ? `rgba(255,75,54,${1 - pulse})` : `rgba(150,215,255,${1 - pulse})`;
+      ctx.strokeStyle = `rgba(${beacon.kind === 'cold' ? '150,215,255' : beacon.kind === 'pod' ? '255,214,140' : '255,75,54'},${1 - pulse})`;
       ctx.lineWidth = 2 * unit;
       ctx.beginPath();
       ctx.arc(sx, sy, (3 + pulse * 14) * unit, 0, Math.PI * 2);

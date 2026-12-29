@@ -1,0 +1,143 @@
+import { FAMILY, NODES, SKILLS, TRAITS } from '../shared/config';
+import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
+import { fullHealth, isSoldier } from '../input/people';
+import { h, setText, setVar } from './dom';
+import { icon } from './icons';
+import { createFace, face } from './portrait';
+import type { Tooltips } from './tooltip';
+
+export const SKILL_KINDS = Object.keys(SKILLS) as SkillKind[];
+export const LOW_WARMTH = 35;
+const LOW_HEALTH = 0.4;
+
+const ACTIVITY_ICON: Record<UnitActivity, string> = {
+  idle: 'idle', moving: 'walk', gathering: 'labour', hauling: 'walk', building: 'hammer', farming: 'greenhouse', attacking: 'attack',
+  warming: 'heat', resting: 'bed', arming: 'barracks', tending: 'help', playing: 'play', downed: 'warn',
+};
+export const ACTIVITY: Record<UnitActivity, string> = {
+  idle: 'Waiting for something to do', moving: 'On the move', gathering: 'Gathering', hauling: 'Hauling', building: 'Building',
+  farming: 'Tending the dome', attacking: 'Fighting', warming: 'Warming up by the heat', resting: 'Resting at home', arming: 'Changing outfit',
+  tending: 'Saving a life', playing: 'Playing', downed: 'Down, and bleeding warmth',
+};
+
+export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
+  const node = unit.activity === 'gathering' ? state.nodes.get(unit.targetId ?? -1) : undefined;
+  if (node) return NODES[node.kind].yields;
+  return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
+}
+
+/** The most pressing thing about someone, if anything is. */
+export function troubleOf(unit: Unit): { icon: string; text: string; urgent: boolean } | null {
+  if (unit.activity === 'downed') return { icon: 'warn', text: `Down. ${Math.ceil(unit.downed ?? 0)}s to save them`, urgent: true };
+  if (unit.warmth < LOW_WARMTH) return { icon: 'snow', text: unit.warmth <= 0 ? 'Freezing to death' : 'Freezing', urgent: unit.warmth <= 0 };
+  if (unit.hp / fullHealth(unit) < LOW_HEALTH) return { icon: 'help', text: 'Badly hurt', urgent: false };
+  if (unit.person.homeId === null) return { icon: 'homeless', text: 'No home', urgent: false };
+  return null;
+}
+
+export function createSkills(person: Person, tooltips: Tooltips) {
+  const rows = SKILL_KINDS.map((kind) => {
+    const level = h('b');
+    const node = h('div', { class: 'skill' }, h('span', {}, SKILLS[kind].name), h('i'), level);
+    const setLevel = setText(level);
+    const setFill = setVar(node, '--level');
+    tooltips.attach(node, () => ({ title: SKILLS[kind].name, body: SKILLS[kind].description, facts: ['3 is ordinary, 10 is a master', 'Grows with practice'] }));
+    const update = ({ skills }: Person) => {
+      // The bar is the exact level, so practice shows as it creeps towards the next whole number.
+      setLevel(Math.floor(skills[kind]));
+      setFill(skills[kind] / 10);
+      node.classList.toggle('is-strong', skills[kind] >= 6);
+    };
+    update(person);
+    return { node, update };
+  });
+  return { node: h('div', { class: 'skills' }, ...rows.map(({ node }) => node)), update: (now: Person) => { for (const { update } of rows) update(now); } };
+}
+
+export function traitChips(traits: readonly TraitKind[], tooltips: Tooltips): HTMLElement {
+  return h('div', { class: 'traits' }, ...traits.map((trait) => {
+    const { name, description, good } = TRAITS[trait];
+    const node = h('span', { class: `trait ${good ? 'is-good' : 'is-bad'}` }, name);
+    tooltips.attach(node, () => ({ title: name, body: description }));
+    return node;
+  }));
+}
+
+/** The whole of a stranger on one card, for choosing between them. */
+export function introduction(person: Person, tooltips: Tooltips): HTMLElement[] {
+  return [
+    h('div', { class: 'intro' }, face(person, 'worker'), h('div', {}, h('h3', {}, person.first, ' ', h('span', {}, person.last)), h('p', {}, person.story))),
+    createSkills(person, tooltips).node, traitChips(person.traits, tooltips),
+  ];
+}
+
+/** The same card for those who cannot hover or see it. */
+export const describePerson = (person: Person) =>
+  [person.story, ...SKILL_KINDS.map((kind) => `${SKILLS[kind].name} ${Math.floor(person.skills[kind])}`), ...person.traits.map((trait) => `${TRAITS[trait].name}: ${TRAITS[trait].description}`)].join('. ');
+
+/** Someone's face as a button that leads to them. */
+export function createPersonLink(label: string, onclick: (event: MouseEvent) => void) {
+  const frame = createFace();
+  const node = h('button', { class: 'person-link', label, onclick }, frame.node);
+  node.type = 'button';
+  node.addEventListener('mousedown', (event) => event.preventDefault());
+  return { node, set: (unit: Unit) => frame.set(unit.person, unit.kind) };
+}
+
+export const childrenOf = (state: Readonly<GameState>, id: number) => [...state.units.values()].filter((unit) => unit.person.parentIds.includes(id));
+
+/** How a household is getting on, in a sentence. */
+export function householdStory(residents: readonly Unit[], state: Readonly<GameState>, free: number): string {
+  if (!residents.length) return 'Nobody lives here yet';
+  const parent = residents.find((unit) => residents.some((other) => other.id === unit.person.partnerId));
+  if (!parent) return residents.filter((unit) => unit.kind !== 'child').length > 1 ? 'Housemates. Time may make more of it' : `${residents[0].person.first} has the place to themselves`;
+  const partner = residents.find((unit) => unit.id === parent.person.partnerId)!;
+  const couple = `${parent.person.first} and ${partner.person.first} are a couple`;
+  if (parent.person.sex === partner.person.sex) return couple;
+  const children = childrenOf(state, parent.id).length;
+  if (children >= FAMILY.maxChildren) return `${couple}, with a full house`;
+  if (!free) return `${couple}. A free bed would make room for a child`;
+  if (state.stock.food < FAMILY.childFood) return `${couple}. More food would let them raise a child`;
+  return `${couple}, hoping for ${children ? 'another' : 'a'} child`;
+}
+
+export interface TeamReport { best: Record<SkillKind, Person | null>; strong: SkillKind[]; warnings: string[] }
+
+const CAPABLE = 3.5;
+const STRONG = 6;
+const LACKING: Record<SkillKind, string> = {
+  shooting: 'Nobody here is much of a shot. Nights will be long',
+  building: 'No real builder, so everything goes up slowly',
+  farming: 'No one with a feel for growing food',
+  labour: 'Nobody is used to hard labour',
+};
+
+export function teamReport(people: readonly Person[]): TeamReport {
+  const best = Object.fromEntries(SKILL_KINDS.map((kind) => [kind, people.reduce<Person | null>((top, p) => (!top || p.skills[kind] > top.skills[kind] ? p : top), null)])) as TeamReport['best'];
+  const level = (kind: SkillKind) => best[kind]?.skills[kind] ?? 0;
+  const warnings = (['shooting', 'building', 'farming', 'labour'] as const).filter((kind) => level(kind) < CAPABLE).map((kind) => LACKING[kind]);
+  if (new Set(people.map((person) => person.sex)).size < 2) warnings.push('Without both a woman and a man, no children until orbit sends someone');
+  return { best, strong: SKILL_KINDS.filter((kind) => level(kind) >= STRONG), warnings };
+}
+
+/** The most rounded group: every skill covered, a couple possible, good company. */
+export function suggestTeam<T extends { person: Person }>(pool: readonly T[], size: number): T[] {
+  let winner: T[] = [];
+  let top = -Infinity;
+  const score = (team: T[]) => {
+    const people = team.map(({ person }) => person);
+    const { best, warnings } = teamReport(people);
+    const cover = SKILL_KINDS.reduce((sum, kind) => sum + Math.min(8, best[kind]!.skills[kind]) * 2, 0);
+    const depth = people.reduce((sum, p) => sum + SKILL_KINDS.reduce((all, kind) => all + p.skills[kind], 0) * 0.25 + p.traits.reduce((all, t) => all + (TRAITS[t].good ? 1.2 : -1.2), 0), 0);
+    return cover + depth - warnings.length * 12;
+  };
+  const search = (from: number, team: T[]) => {
+    if (team.length === size) { const value = score(team); if (value > top) { top = value; winner = team; } return; }
+    for (let i = from; i <= pool.length - (size - team.length); i++) search(i + 1, [...team, pool[i]]);
+  };
+  search(0, []);
+  return winner;
+}
+
+export const groupOf = (unit: Unit) => (unit.kind === 'child' ? 'children' : isSoldier(unit) ? 'soldiers' : 'villagers');
+export const skillIcon = (kind: SkillKind) => icon(({ labour: 'labour', building: 'hammer', farming: 'greenhouse', shooting: 'rifleman' } as const)[kind]);

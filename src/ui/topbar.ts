@@ -54,41 +54,57 @@ const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(Math.rou
 
 export function createStatus({ state, session, controller, tooltips }: HudContext): Component {
   const people = h('b');
-  const population = h('div', { class: 'stat', label: 'Population' }, icon('population'), people);
+  const beds = h('b');
+  const population = button({ class: 'stat stat--button', label: 'People and beds', onclick: () => { controller.rosterOpen = !controller.rosterOpen; } }, icon('population'), people, h('span', { class: 'stat-beds' }, icon('bed'), beds));
   const idleCount = h('b');
-  const idle = button({ class: 'stat stat--button', label: 'Next idle worker', onclick: (event) => controller.cycleIdle(event.shiftKey) }, icon('idle'), idleCount);
+  const idle = button({ class: 'stat stat--button', label: 'Next idle villager', onclick: (event) => controller.cycleIdle(event.shiftKey) }, icon('idle'), idleCount);
   const speedText = h('b');
   const speed = button({
     class: 'stat stat--button', label: 'Game speed',
     onclick: () => { session.speed = (session.speed % 3 + 1) as 1 | 2 | 3; },
   }, speedText);
   const heat = button({ class: 'stat stat--button', label: 'Heat overlay', onclick: () => { session.heatOverlay = !session.heatOverlay; } }, icon('heat'));
+  const curfew = button({ class: 'stat stat--button', role: 'switch', label: 'Curfew', onclick: () => controller.toggleCurfew() }, icon('moon'));
   const menu = button({ class: 'stat stat--button', label: 'Menu', onclick: () => { session.paused = true; } }, icon('menu'));
 
   tooltips.attach(population, () => ({
-    title: 'Population', body: 'Build habitats inside the warm zone to house more.',
-    warning: state.population >= state.populationCap ? 'No beds left' : null,
+    title: 'People and beds', hotkey: 'N', body: 'Opens the roster. Habitats in the warm zone give everyone a bed, and couples room for children.',
+    warning: homeless() ? `${homeless()} without a home` : null,
   }));
-  tooltips.attach(idle, () => ({ title: 'Idle workers', hotkey: '.', body: 'Jump to the next idle worker. Shift selects them all.' }));
+  tooltips.attach(idle, () => ({ title: 'Idle villagers', hotkey: '.', body: 'Jump to the next one with nothing to do. Shift selects them all.' }));
   tooltips.attach(speed, () => ({ title: 'Game speed', hotkey: '+ / −', body: 'Click to cycle.' }));
   tooltips.attach(heat, () => ({ title: 'Heat overlay', hotkey: 'Tab', body: 'See exactly where it is warm enough to live.' }));
+  tooltips.attach(curfew, () => ({
+    title: state.curfew ? 'Curfew is on' : 'Curfew is off', hotkey: 'L',
+    body: state.curfew ? 'Villagers walk home at dusk and sleep until dawn. Anyone given an order that night keeps to it, and soldiers stay on watch.'
+      : 'Villagers work through the night, whatever the cold. Turn it on to send them home at dusk.',
+  }));
   tooltips.attach(menu, () => ({ title: 'Menu', hotkey: 'Esc' }));
 
+  const homeless = () => [...state.units.values()].filter((unit) => unit.person.homeId === null).length;
   const setPeople = setText(people);
+  const setBeds = setText(beds);
   const setIdle = setText(idleCount);
   const setSpeed = setText(speedText);
   const full = setClass(population, 'is-low');
   const anyIdle = setClass(idle, 'is-calling');
   const fast = setClass(speed, 'is-on');
   const overlay = setClass(heat, 'is-on');
+  const nightly = setClass(curfew, 'is-on');
+  const roster = setClass(population, 'is-on');
+  let curfewOn: boolean | null = null;
   return {
-    element: h('section', { class: 'panel status', label: 'Hold status' }, population, idle, speed, heat, menu),
+    element: h('section', { class: 'panel status', label: 'Hold status' }, population, idle, curfew, heat, speed, menu),
     update() {
       const waiting = idleWorkers(state).length;
-      setPeople(`${state.population}/${state.populationCap}`);
+      setPeople(state.population);
+      setBeds(state.beds);
+      if (state.curfew !== curfewOn) curfew.setAttribute('aria-checked', String(curfewOn = state.curfew));
+      nightly(state.curfew);
+      roster(controller.rosterOpen);
       setIdle(waiting);
       setSpeed(`${session.speed}×`);
-      full(state.population >= state.populationCap);
+      full(state.population > state.beds);
       anyIdle(waiting > 0);
       fast(session.speed > 1);
       overlay(session.heatOverlay);

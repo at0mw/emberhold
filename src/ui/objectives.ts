@@ -1,5 +1,6 @@
 import { buildingCentre, findCore } from '../input/entities';
-import { NODES, START_RIFLEMEN, START_WORKERS } from '../shared/config';
+import { isSoldier } from '../input/people';
+import { NODES } from '../shared/config';
 import type { BuildingKind, GameState, Vec2 } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { button, h, setHidden, setText } from './dom';
@@ -46,29 +47,27 @@ function nearestCoal(state: State): Vec2 | null {
 const coreView = (state: State) => { const core = findCore(state); return core && buildingCentre(core); };
 
 const OBJECTIVES: Objective[] = [
+  { title: 'Choose your founders', how: 'Five people, and one fire to keep them by.', done: (state) => state.founding === null },
   {
-    title: 'Feed the fire', how: 'Drag a box over two or three workers, then right-click a coal seam.',
+    title: 'Feed the fire', how: 'Drag a box over two or three people, then right-click a coal seam.',
     done: (state) => minersOnCoal(state) >= 2, where: nearestCoal,
   },
   {
     title: 'Grow food under glass',
-    how: (state) => (founded(state, 'greenhouse') ? 'Your workers are raising the dome. They will farm it once it is lit.' : 'Select a worker, press E and place a dome on ground the Core keeps warm. Tab shows the heat.'),
+    how: (state) => (founded(state, 'greenhouse') ? 'The dome is going up. Its builders will farm it once it is lit.' : 'Select a villager, press E and place a dome on ground the Core keeps warm. Tab shows the heat.'),
     done: (state) => built(state, 'greenhouse'), where: coreView,
   },
   {
-    title: 'Make room for more', how: 'Select a worker, press Q and build a habitat in the warmth. It houses six.',
-    done: (state) => built(state, 'habitat'), where: coreView,
+    title: 'Give them a home',
+    how: (state) => (built(state, 'habitat') ? 'People move in on their own. Select someone and press J to choose who lives where.' : 'Select a villager, press Q and build a habitat in the warmth. It sleeps four, and couples may raise children.'),
+    done: (state) => [...state.units.values()].some((unit) => unit.person.homeId !== null), where: coreView,
   },
   {
-    title: 'Call more hands', how: 'Click the Ember Core and press Q to train workers. Shift queues five.',
-    done: (state) => state.population > START_WORKERS + START_RIFLEMEN, where: coreView,
+    title: 'Arm someone', how: 'Click the Ember Core and press Q, then choose your best shot. Or select a person and press T.',
+    done: (state) => [...state.units.values()].some(isSoldier), where: coreView,
   },
   {
-    title: 'Prepare for the dark', how: 'Build a barracks (A) or an autocannon (S), facing the red arrow on the map.',
-    done: (state) => built(state, 'barracks', 'turret'), where: coreView,
-  },
-  {
-    title: 'Survive the first night', how: 'Hold soldiers on warm ground. The cold slows your people; the heat slows the frozen.',
+    title: 'Survive the first night', how: 'Keep soldiers on warm ground. If someone falls, right-click them with anyone else to save them.',
     done: (state) => state.wave.number > 1,
   },
 ];

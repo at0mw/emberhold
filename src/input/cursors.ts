@@ -16,7 +16,8 @@ export const CURSORS = {
   build: cursor(badge('<path d="M17 29l7-7M22 17l6 6-2.500 2.500-6-6z"/>', '#ffc46b'), 4, 3, 'pointer'),
   attack: cursor(reticle('#ff6a4d'), 16, 16, 'crosshair'),
   target: cursor(reticle('#ffd58a'), 16, 16, 'crosshair'),
-  rally: cursor(badge('<path d="M19 30V17M19 17l8 3-8 3.500"/>', '#8fd0ff'), 4, 3, 'pointer'),
+  tend: cursor(badge('<path d="M23 17v11M17.500 22.500h11"/>', '#ff9b80'), 4, 3, 'pointer'),
+  home: cursor(badge('<path d="M16 23l6.500-6 6.500 6M18.500 22v7h8v-7"/>', '#ffc46b'), 4, 3, 'pointer'),
   drag: 'grabbing',
   none: 'none',
 } as const;

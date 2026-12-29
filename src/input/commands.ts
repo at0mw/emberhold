@@ -1,13 +1,14 @@
-import { BUILDINGS, TIERS, UNITS } from '../shared/config';
-import type { BuildingKind, Cost, ResourceKind, Tier, UnitKind } from '../shared/types';
+import { BUILDINGS, POD, TIERS, UNITS } from '../shared/config';
+import type { BuildingKind, Cost, Outfit, ResourceKind, Tier } from '../shared/types';
 import type { Controller } from './controller';
-import { missingFor } from './entities';
+import { costEntries, missingFor } from './entities';
+import { canAct, freeBeds, isSoldier, outfitPlaces } from './people';
 
 /** One button of the command grid. The same list answers hotkeys, so the two can never disagree. */
 export interface CommandSpec {
   id: string;
-  /** Position in the 4 x 3 grid. */
-  slot: number;
+  /** Position in the 4 x 3 grid, or null for what is done to people, shown in their own panel. */
+  slot: number | null;
   hotkey: string;
   icon: string;
   label: string;
@@ -24,12 +25,15 @@ export interface CommandSpec {
 
 export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop'];
 
+export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
+const ARMS = [['rifleman', 'T'], ['pyro', 'Y'], ['walker', 'U']] as const;
+
 const tierLock = (required: Tier, current: Tier) => (required > current ? `Requires the ${TIERS[required as 2 | 3].name}` : null);
 
 function buildingFacts(kind: BuildingKind): string[] {
   const def = BUILDINGS[kind];
   const facts = [`${def.hp} hp`];
-  if (def.population) facts.push(`+${def.population} population`);
+  if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${def.heat.radius}`, `${Math.round(def.heat.coalPerSecond * 60)} coal/min`);
   if (def.weapon) facts.push(`${Math.round(def.weapon.damage / def.weapon.cooldown)} dps`, `Range ${def.weapon.range}`);
   if (def.needsHeat) facts.push('Needs heat');
@@ -37,9 +41,9 @@ function buildingFacts(kind: BuildingKind): string[] {
   return facts;
 }
 
-function unitFacts(kind: UnitKind): string[] {
+export function outfitFacts(kind: Outfit): string[] {
   const def = UNITS[kind];
-  const facts = [`${def.hp} hp`, `${def.population} population`, `${def.trainTime}s`];
+  const facts = [`${def.hp} hp`, `${def.trainTime}s to change`];
   if (def.weapon) facts.push(`${Math.round(def.weapon.damage / def.weapon.cooldown)} dps`, `Range ${def.weapon.range}`);
   facts.push(def.exposure === 0 ? 'Immune to cold' : def.exposure < 1 ? `${Math.round((1 - def.exposure) * 100)}% insulated` : 'Vulnerable to cold');
   return facts;
@@ -76,22 +80,38 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       run: () => controller.stop(),
     });
   }
-  if (workers || military) return commands;
+  if (workers || military) return [...commands, ...peopleCommands(controller)];
 
   const building = state.buildings.get(controller.selectedBuildings()[0]);
   if (!building) return commands;
   const def = BUILDINGS[building.kind];
   const unfinished = building.progress < 1 ? 'Still under construction' : null;
 
-  def.trains?.forEach((kind, slot) => {
-    const unit = UNITS[kind];
+  def.outfits?.filter((outfit) => outfit !== 'worker').forEach((outfit, slot) => {
+    const unit = UNITS[outfit];
     commands.push({
-      id: `train:${kind}`, slot, hotkey: unit.hotkey, icon: kind, label: `Train ${unit.name}`,
-      description: `${unit.description} Shift trains five.`, facts: unitFacts(kind), cost: unit.cost,
-      missing: missingFor(state.stock, unit.cost), locked: unfinished ?? tierLock(unit.tier, state.tier), active: false,
-      run: (shift) => controller.train(kind, shift ? 5 : 1),
+      id: `arm:${outfit}`, slot, hotkey: unit.hotkey, icon: outfit, label: `Arm a ${unit.name}`,
+      description: `${unit.description} Choose who takes it.`, facts: outfitFacts(outfit), cost: unit.cost,
+      missing: missingFor(state.stock, unit.cost), locked: unfinished ?? tierLock(unit.tier, state.tier),
+      active: controller.picking?.outfit === outfit, run: () => controller.pick({ buildingId: building.id, outfit }),
     });
   });
+  if (def.beds) {
+    commands.push({
+      id: 'residents', slot: 0, hotkey: 'Q', icon: 'home', label: 'Assign a home', description: 'Choose who sleeps here.', facts: [], missing: [],
+      locked: unfinished ?? (freeBeds(building) > 0 ? null : 'Every bed is taken'), active: controller.picking !== null,
+      run: () => controller.pick({ buildingId: building.id }),
+    });
+  }
+  if (building.kind === 'core') {
+    const { cooldown, offer, incoming } = state.pod;
+    commands.push({
+      id: 'pod', slot: 4, hotkey: 'O', icon: 'pod', label: offer ? 'Choose a passenger' : 'Call a pod', description: POD_TEXT, facts: [],
+      cost: offer ? undefined : POD.cost, missing: offer ? [] : missingFor(state.stock, POD.cost),
+      locked: offer ? null : incoming ? 'A pod is on its way' : cooldown > 0 ? `Ready in ${Math.ceil(cooldown)}s` : null,
+      active: offer !== null, run: () => controller.callPod(),
+    });
+  }
 
   if (building.kind === 'core' && state.tier < 3) {
     const next = (state.tier + 1) as 2 | 3;
@@ -114,6 +134,42 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       facts: [], missing: [], locked: null, active: armed, tone: 'danger', run: () => controller.requestDemolish(),
     });
   }
+  return commands;
+}
+
+/** Changing outfit and going home: whatever makes sense for everyone selected. */
+function peopleCommands(controller: Controller): CommandSpec[] {
+  const { game: { state } } = controller;
+  const people = [...controller.session.selection].map((id) => state.units.get(id)).filter((unit) => unit !== undefined).filter(canAct);
+  const commands: CommandSpec[] = [];
+  const base = { slot: null, missing: [], locked: null, active: false };
+
+  for (const [outfit, hotkey] of ARMS) {
+    const takers = people.filter((unit) => unit.kind !== outfit).length;
+    if (!takers) continue;
+    const def = UNITS[outfit];
+    const cost = Object.fromEntries(costEntries(def.cost).map(([kind, amount]) => [kind, amount * takers])) as Cost;
+    const place = [...state.buildings.values()].some((b) => b.progress >= 1 && BUILDINGS[b.kind].outfits?.includes(outfit));
+    commands.push({
+      ...base, id: `equip:${outfit}`, hotkey, icon: outfit, label: outfit === 'walker' ? 'Walker' : def.name, description: `${def.description} Changes at the ${outfitPlaces(outfit)}.`,
+      facts: outfitFacts(outfit), cost, missing: missingFor(state.stock, cost),
+      locked: tierLock(def.tier, state.tier) ?? (place ? null : `Needs a finished ${outfitPlaces(outfit)}`),
+      run: () => controller.equip(outfit),
+    });
+  }
+  if (people.some(isSoldier)) {
+    commands.push({
+      ...base, id: 'equip:worker', hotkey: 'I', icon: 'worker', label: 'Stand down', facts: [],
+      description: 'Hand the gear back for a refund and return to ordinary work.', run: () => controller.equip('worker'),
+    });
+  }
+  commands.push({
+    ...base, id: 'goHome', hotkey: 'C', icon: 'home', label: 'Go home', facts: [], description: 'Walk home and rest in the warm until told otherwise.',
+    locked: people.some((unit) => unit.person.homeId !== null) ? null : 'No home yet. Assign one first', run: () => controller.goHome(),
+  }, {
+    ...base, id: 'assignHome', hotkey: 'J', icon: 'key', label: 'Assign home', facts: [], active: controller.assigningHome,
+    description: 'Then click a habitat. Partners and their children move together when there is room.', run: () => controller.armAssignHome(),
+  });
   return commands;
 }
 

@@ -1,25 +1,34 @@
 import { getVolume, isMuted, playSfx, setMuted, setVolume } from '../audio';
 import { preferences } from '../input/preferences';
 import { FINAL_WAVE, TIERS } from '../shared/config';
+import type { Person, UnitKind } from '../shared/types';
+import { fullName } from '../input/people';
 import type { Component, HudContext } from './context';
 import { button, clock, h, reducedMotion, setClass, setHidden } from './dom';
 import { icon } from './icons';
+import { epitaph } from './memorial';
+import { face } from './portrait';
 
 const TITLE_TURN_PER_SECOND = 0.025;
 
 const CONTROLS: [string, string][] = [
   ['Left click / drag', 'Select one / a group'],
   ['Double click', 'Select all of that kind'],
-  ['V  ·  B', 'Workers  ·  soldiers in view, twice for all'],
-  ['Right click', 'Move, gather, build, attack, rally'],
+  ['V  ·  B', 'Villagers  ·  soldiers in view, twice for all'],
+  ['Right click', 'Move, gather, build, attack, go home, help someone down'],
   ['G then click', 'Attack-move'],
   ['H', 'Halt'],
-  ['Q W E R A S D F', 'Commands of the selection'],
-  ['Shift', 'Keep building, train five, add to selection'],
+  ['Q W E R A S D F', 'Build, or use the selected building'],
+  ['T  Y  U  ·  I', 'Arm: rifle, pyro, walker  ·  stand down'],
+  ['J  ·  C', 'Assign home  ·  go home'],
+  ['N', 'Everyone in the hold'],
+  ['O', 'Call a pod, or see who is waiting'],
+  ['L', 'Curfew'],
+  ['Shift', 'Keep building, add to selection'],
   ['Z  X', 'Core powers'],
   ['Ctrl or Cmd + 1-9', 'Set group (Alt works too)'],
   ['1-9', 'Recall group, twice to jump'],
-  ['Period', 'Next idle worker'],
+  ['Period', 'Next idle villager'],
   ['Space', 'Last alert, then the Core'],
   ['Arrows, screen edge, middle drag', 'Move the view'],
   ['Wheel or pinch', 'Zoom'],
@@ -171,12 +180,17 @@ export function createEndScreen({ state, actions }: HudContext): Component {
       ['Nights survived', `${nights} of ${FINAL_WAVE}`], ['Time held', clock(state.time)], ['Frozen destroyed', String(state.kills)],
       ['People lost', String(state.lost)], ['Largest population', String(peak)], ['Age reached', state.tier === 1 ? 'Ember Age' : TIERS[state.tier].name],
     ];
+    const roll = (title: string, people: { person: Person; kind: UnitKind; note: string }[], className: string) => people.length > 0 && h('section', { class: `roll ${className}` },
+      h('h2', {}, title), h('div', {}, ...people.map(({ person, kind, note }) => h('figure', {}, face(person, kind), h('figcaption', {}, h('b', {}, fullName(person)), h('small', {}, note))))));
+    const living = [...state.units.values()].map(({ person, kind }) => ({ person, kind, note: kind === 'child' ? 'Growing up in the warm' : person.kills ? `${person.kills} frozen destroyed` : `Here since day ${person.since}` }));
+    const fallen = state.fallen.map((lost) => ({ person: lost.person, kind: lost.outfit, note: epitaph(lost) }));
     const again = button({ class: 'cta', onclick: () => actions.restart() }, icon('overdrive'), won ? 'Light another' : 'Try again');
     element.classList.add(won ? 'is-won' : 'is-lost');
     element.replaceChildren(h('div', { class: 'ending' },
       h('h1', {}, won ? 'The sun returns' : 'The fire is out'),
       h('p', {}, won ? 'Ten nights, and the hold still glows.' : 'Snow covers the hold. Someone will find the embers.'),
-      h('dl', {}, ...stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))), again));
+      h('dl', {}, ...stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))),
+      h('div', { class: 'rolls' }, roll(won ? 'They saw the dawn' : 'Still breathing', living, 'roll--living'), roll('We remember', fallen, 'roll--fallen')), again));
     hide(false);
     again.focus({ preventScroll: true });
   }
