@@ -163,3 +163,15 @@ From the owner, playing with cannons and walls: raids are still a bit easy, and 
 - **Told fairly.** How long until dawn is always on screen in a raid, and the story book remembers who held on.
 - **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
 - **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
+
+## Round nine: more ages (later)
+From the owner: the hold needs more tiers to advance through. Today there are three, Ember, Furnace and Fusion, and the last can be reached long before a long game is over. After about day 40 stores pile up with little to spend them on; more ages would give them a purpose.
+
+First thoughts, none of them settled:
+
+- **Each age earns its place.** It opens something the player can see and wants: buildings, a new look for the hold, roads, a power or a soldier. Never just bigger numbers.
+- **Room for growth.** Later ages can ask for more than goods, such as people, skill or something brought back from the wilds.
+- **What stands on the last age today:** the Great Hearth, the Synthesiser and the Hollow King all need the Fusion Age. Decide for each whether it stays there or moves up.
+- **Threats keep step.** Raids and winters must still matter in later ages, without punishing anyone for advancing or for staying put.
+- **Fits with the rest.** Walls also come by age, so settle the list of ages before or together with them.
+- **To settle with the owner:** how many ages and their names, whether new ones come after Fusion or also in between, and what each one opens.

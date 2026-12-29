@@ -32,7 +32,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
-7. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
+7. **Stage seven: more ages** (PLAN round nine). Asked for by the owner: more tiers to advance through than the three there are. How many and what each opens is still to be settled, best before walls are built, since walls come by age. Its place in the order is not decided.
+8. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made
 - Half the point is a beautiful hold that looks after itself in a harsh world, like RimWorld. There is no ten-night mode, and only losing the hold ends a game.
