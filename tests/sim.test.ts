@@ -113,8 +113,8 @@ describe('command validation', () => {
   it('explains every refusal', () => {
     const h = harness();
     const { sim } = h;
-    const worker = h.units('worker')[0].id;
     const rifle = armed(h).id;
+    const worker = h.units('worker')[0].id;
     Object.assign(h.state.stock, START_STOCK);
     const pine = nearestNode(h.state, 'pine');
     const core = h.buildings('core')[0];
