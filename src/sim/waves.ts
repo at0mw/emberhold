@@ -1,9 +1,19 @@
 import { DAY_LENGTH, ENEMIES, FINAL_WAVE, NIGHT_START } from '../shared/config';
 import type { EnemyKind, Vec2 } from '../shared/types';
 import { tileAt, tileCentre } from './geometry';
+import { countRaiders } from './packs';
 import { spawnEnemy, type World } from './world';
 
 interface Spawn { at: number; kind: EnemyKind; entry: Vec2 }
+
+/** Plain data, so that it can be saved. */
+export interface WaveSchedule {
+  /** Waves begun so far. */
+  started: number;
+  pending: Spawn[];
+  /** Where the next one will come from. */
+  upcoming: Vec2[];
+}
 
 /** Waves begin at nightfall of the matching day. */
 export const waveTime = (n: number) => (n - 1 + NIGHT_START) * DAY_LENGTH;
@@ -20,58 +30,54 @@ export function waveComposition(n: number): Record<EnemyKind, number> {
 
 const entryCount = (n: number) => (n <= 2 ? 1 : n <= 4 ? 2 : n <= 7 ? 3 : 4);
 
-export interface WaveDirector { update(): void }
+export function prepareWaves(w: World) {
+  w.waves.upcoming = pickEntries(w, 1);
+  updateWaves(w);
+}
 
-export function createWaveDirector(w: World): WaveDirector {
-  const { state, rng, events } = w;
-  let started = 0;
-  let pending: Spawn[] = [];
-  let upcoming = pickEntries(w, 1);
+export function updateWaves(w: World) {
+  const { state, waves, events } = w;
+  const { wave } = state;
+  if (waves.started < FINAL_WAVE && state.time >= waveTime(waves.started + 1)) startWave(w);
+  while (waves.pending.length > 0 && waves.pending[0].at <= state.time) spawn(w, waves.pending.shift()!);
 
-  function start() {
-    started++;
-    const entries = upcoming;
-    pending = schedule(started, entries);
-    upcoming = started < FINAL_WAVE ? pickEntries(w, started + 1) : [];
-    state.wave.active = true;
-    state.wave.entries = entries;
-    events.push({ type: 'waveIncoming', number: started, entries: entries.map((e) => ({ ...e })) });
+  wave.enemiesRemaining = waves.pending.length + countRaiders(w);
+  if (wave.active && wave.enemiesRemaining === 0) {
+    wave.active = false;
+    events.push({ type: 'waveCleared', number: waves.started });
   }
-
-  function schedule(n: number, entries: Vec2[]): Spawn[] {
-    const spawns: Spawn[] = [];
-    const duration = 5 + n * 1.6;
-    const counts = waveComposition(n);
-    for (const kind of Object.keys(counts) as EnemyKind[]) {
-      for (let i = 0; i < counts[kind]; i++) {
-        const at = state.time + ((i + rng.next()) / counts[kind]) * duration;
-        spawns.push({ at, kind, entry: entries[(i + (kind === 'husk' ? 0 : 1)) % entries.length] });
-      }
-    }
-    return spawns.sort((a, b) => a.at - b.at);
+  wave.number = wave.active ? waves.started : Math.min(FINAL_WAVE, waves.started + 1);
+  wave.timeUntil = waves.started < FINAL_WAVE ? waveTime(waves.started + 1) - state.time : 0;
+  // Scouts report the next approach at dawn.
+  if (!wave.active) wave.entries = state.weather.day > waves.started ? waves.upcoming : [];
+  if (waves.started === FINAL_WAVE && !wave.active) {
+    state.status = 'won';
+    events.push({ type: 'gameOver', won: true });
   }
+}
 
-  function update() {
-    if (started < FINAL_WAVE && state.time >= waveTime(started + 1)) start();
-    while (pending.length > 0 && pending[0].at <= state.time) spawn(w, pending.shift()!);
+function startWave(w: World) {
+  const { state, waves } = w;
+  waves.started++;
+  const entries = waves.upcoming;
+  waves.pending = schedule(w, waves.started, entries);
+  waves.upcoming = waves.started < FINAL_WAVE ? pickEntries(w, waves.started + 1) : [];
+  state.wave.active = true;
+  state.wave.entries = entries;
+  w.events.push({ type: 'waveIncoming', number: waves.started, entries: entries.map((e) => ({ ...e })) });
+}
 
-    const { wave } = state;
-    wave.enemiesRemaining = pending.length + state.enemies.size;
-    if (wave.active && wave.enemiesRemaining === 0) {
-      wave.active = false;
-      events.push({ type: 'waveCleared', number: started });
-    }
-    wave.number = wave.active ? started : Math.min(FINAL_WAVE, started + 1);
-    wave.timeUntil = started < FINAL_WAVE ? waveTime(started + 1) - state.time : 0;
-    // Scouts report the next approach at dawn.
-    if (!wave.active) wave.entries = state.weather.day > started ? upcoming : [];
-    if (started === FINAL_WAVE && !wave.active) {
-      state.status = 'won';
-      events.push({ type: 'gameOver', won: true });
+function schedule(w: World, n: number, entries: Vec2[]): Spawn[] {
+  const spawns: Spawn[] = [];
+  const duration = 5 + n * 1.6;
+  const counts = waveComposition(n);
+  for (const kind of Object.keys(counts) as EnemyKind[]) {
+    for (let i = 0; i < counts[kind]; i++) {
+      const at = w.state.time + ((i + w.rng.next()) / counts[kind]) * duration;
+      spawns.push({ at, kind, entry: entries[(i + (kind === 'husk' ? 0 : 1)) % entries.length] });
     }
   }
-
-  return { update };
+  return spawns.sort((a, b) => a.at - b.at);
 }
 
 function pickEntries(w: World, n: number): Vec2[] {
@@ -79,8 +85,9 @@ function pickEntries(w: World, n: number): Vec2[] {
   return Array.from({ length: entryCount(n) }, () => lanes.splice(w.rng.int(lanes.length), 1)[0]);
 }
 
+/** Always on ground from which the hold can be walked to. */
 function spawn(w: World, { kind, entry }: Spawn) {
-  const x = entry.x + w.rng.range(-2, 2), z = entry.z + w.rng.range(-2, 2);
-  const tile = w.nav.isFreeAt('enemy', x, z) ? null : w.nav.nearestFree('enemy', x, z);
-  spawnEnemy(w, kind, tile === null || tile === tileAt(x, z) ? { x, z } : tileCentre(tile));
+  const at = { x: entry.x + w.rng.range(-2, 2), z: entry.z + w.rng.range(-2, 2) };
+  const tile = w.nav.nearestFree('unit', at.x, at.z);
+  spawnEnemy(w, kind, tile === null || tile === tileAt(at.x, at.z) ? at : tileCentre(tile));
 }

@@ -4,7 +4,7 @@ import type { Candidate, GameState, Person, TraitKind } from '../src/shared/type
 import { createSimulation } from '../src/sim';
 import { createWorld } from '../src/sim/world';
 import { createChild, createFounders, createPassengers } from '../src/sim/people/generate';
-import { chooseFounders, harness, ids } from './helpers';
+import { CENTRE, chooseFounders, harness, ids } from './helpers';
 
 const OPPOSITES: [TraitKind, TraitKind][] = [['hardy', 'frail'], ['thickBlooded', 'coldSensitive'], ['cheerful', 'gloomy']];
 const nameOf = (p: Person) => `${p.first} ${p.last}`;
@@ -74,7 +74,7 @@ describe('founding', () => {
     expect(JSON.stringify({ ...sim.state, heat: 0 })).toBe(before);
     expect(sim.state.units.size).toBe(0);
     const pool = sim.state.founding!;
-    const settle = (candidateIds: number[]) => sim.dispatch({ type: 'settle', candidateIds }).ok;
+    const settle = (candidateIds: number[]) => sim.dispatch({ type: 'settle', candidateIds, guardId: null }).ok;
     expect(sim.dispatch({ type: 'callPod' }).ok).toBe(false);
     expect(settle(ids([...pool]).slice(0, 4))).toBe(false);
     expect(settle([pool[0].id, pool[0].id, pool[1].id, pool[2].id, pool[3].id])).toBe(false);
@@ -86,7 +86,7 @@ describe('founding', () => {
     expect([...sim.state.units.keys()].sort()).toEqual([...chosen].sort());
     for (const u of sim.state.units.values()) {
       expect(u.kind).toBe('worker');
-      expect(Math.hypot(u.x - 48, u.z - 48)).toBeLessThan(6);
+      expect(Math.hypot(u.x - CENTRE, u.z - CENTRE)).toBeLessThan(6);
     }
     expect(sim.state.population).toBe(FOUNDERS);
     expect(sim.state.stock).toEqual(START_STOCK);

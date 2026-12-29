@@ -3,6 +3,8 @@ export interface Rng {
   next(): number;
   range(min: number, max: number): number;
   int(maxExclusive: number): number;
+  /** Seed for a generator that would carry on from here. */
+  state(): number;
 }
 
 export function createRng(seed: number): Rng {
@@ -17,5 +19,6 @@ export function createRng(seed: number): Rng {
     next,
     range: (min, max) => min + (max - min) * next(),
     int: (max) => Math.floor(next() * max),
+    state: () => a >>> 0,
   };
 }

@@ -1,7 +1,8 @@
 import { DAY_LENGTH, FAMILY, MAX_POPULATION } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { buildingCentre, distance, doorstep, tileAt } from './geometry';
+import { buildingCentre, distance, doorstep } from './geometry';
 import { homeOf, makeRoom, rest, wake } from './homes';
+import { isPleasant, parkSpot } from './leisure';
 import { remember } from './morale';
 import { setGoal } from './movement';
 import { createChild } from './people/generate';
@@ -11,6 +12,8 @@ import { addPerson, changeKind, DT, isWarmAt, type SimUnit, type World } from '.
 /** Children keep indoors while anything frozen is this close. */
 const EARSHOT = 18;
 const PLAY_RADIUS = 3.5;
+/** How often children pick the park over their own front yard. */
+const PARK_SHARE = 0.7;
 
 /** Warm, fed couples under one roof have a child now and then. `seconds` have passed since the last call. */
 export function updateFamilies(w: World, seconds: number) {
@@ -56,7 +59,7 @@ export function updateChild(w: World, u: SimUnit, tick: number) {
     growUp(w, u);
     return;
   }
-  if (w.state.weather.isNight || !isWarmAt(w, u.x, u.z) || w.enemyHash.nearest(u.x, u.z, EARSHOT)) {
+  if (w.state.weather.isNight || !isWarmAt(w, u.x, u.z) || w.enemyHash.nearest(u.x, u.z, EARSHOT, (e) => !e.dormant)) {
     rest(w, u, tick);
     return;
   }
@@ -83,8 +86,9 @@ function growUp(w: World, u: SimUnit) {
 function playSpot(w: World, u: SimUnit): Vec2 | null {
   const home = homeOf(w, u);
   const yard = home ? doorstep(home) : { x: u.x, z: u.z };
+  const park = w.peopleRng.next() < PARK_SHARE ? parkSpot(w, yard) : null;
+  if (park) return park;
   const angle = w.peopleRng.range(0, Math.PI * 2), reach = w.peopleRng.range(0.5, PLAY_RADIUS);
   const spot = { x: yard.x + Math.sin(angle) * reach, z: yard.z + Math.cos(angle) * reach };
-  const reachable = w.nav.isFreeAt('unit', spot.x, spot.z) && w.nav.nearestFree('unit', spot.x, spot.z, tileAt(yard.x, yard.z)) === tileAt(spot.x, spot.z);
-  return reachable && isWarmAt(w, spot.x, spot.z) && distance(u, spot) > 0.5 ? spot : null;
+  return isPleasant(w, yard, spot) && distance(u, spot) > 0.5 ? spot : null;
 }

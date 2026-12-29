@@ -1,14 +1,16 @@
 import { BUILDINGS, ENEMIES, MAP_SIZE, NODES, START_STOCK, TICK_RATE, UNITS } from '../shared/config';
 import type {
   Building, BuildingKind, Cost, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
-  ResourceNode, Unit, UnitKind, Vec2,
+  Plan, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
 } from '../shared/types';
-import { buildingRect, buildingCentre, footprint, nodeRect, tileAt, type TileRect } from './geometry';
+import type { Surroundings } from './comfort';
+import { buildingRect, buildingCentre, eachTile, footprint, nodeRect, planRect, siteRect, tileAt, type TileRect } from './geometry';
 import { NavGrid, type Side } from './nav';
 import { maxHp, walkingSpeed } from './people/skills';
 import { createRng, type Rng } from './rng';
 import { SpatialHash } from './spatial';
 import { UNDER_ATTACK_THROTTLE } from './tuning';
+import type { WaveSchedule } from './waves';
 
 export const DT = 1 / TICK_RATE;
 
@@ -50,6 +52,7 @@ export type Order =
   | { type: 'gather'; nodeId: number | null; kind: NodeKind; near: Vec2; hauling: boolean }
   | { type: 'build'; buildingId: number }
   | { type: 'farm'; buildingId: number }
+  | { type: 'search'; siteId: number }
   /** Sent home by the player; lasts until the dawn after `day`. */
   | { type: 'rest'; day: number }
   | { type: 'equip'; outfit: Outfit; buildingId: number };
@@ -77,6 +80,8 @@ export interface SimUnit extends Unit, Mover {
   /** Home being headed for or stayed in, and the HOME_SLOTS.floor spot claimed there. */
   shelterId: number | null;
   floorSlot: number | null;
+  /** FARM_SLOTS index held in the dome they are working in. */
+  farmSlot: number | null;
   /** Whether homes may be found for them, were picked by the player, or were turned down. */
   housing: 'auto' | 'chosen' | 'none';
   cooldown: number;
@@ -96,8 +101,12 @@ export interface SimUnit extends Unit, Mover {
   children: number;
   /** Mothers: seconds towards the next child. */
   expecting: number;
-  /** Children: when to run off somewhere else. */
+  /** Children and people off duty: when to wander off somewhere else. */
   playAt: number;
+  /** Landed with their rifle, so there is nothing to refund for it. */
+  freeKit: boolean;
+  /** Tile they last looked around from. */
+  lookedFrom: number;
 }
 
 export interface SimEnemy extends Enemy, Mover {
@@ -109,6 +118,8 @@ export interface SimEnemy extends Enemy, Mover {
   aggroUntil: number;
   /** Personal preference multiplier seed, so a pack spreads over several targets. */
   whim: number;
+  /** The sleeping pack it belongs to and where it sleeps; null for those that come in waves. */
+  lair: { packId: number; at: Vec2 } | null;
 }
 
 export interface SimBuilding extends Building {
@@ -120,14 +131,30 @@ export interface SimBuilding extends Building {
   lastHurt: number;
 }
 
+export interface SimSite extends Site {
+  /** What will be found there. */
+  contents: Partial<Stockpile>;
+  /** People who have searched this tick, for diminishing returns. */
+  searchers: number;
+}
+
+export interface SimPlan extends Plan {
+  /** Place in the queue: lower was approved earlier. */
+  queued: number;
+}
+
 export interface SimState extends GameState {
   units: Map<number, SimUnit>;
   enemies: Map<number, SimEnemy>;
   buildings: Map<number, SimBuilding>;
+  sites: Map<number, SimSite>;
+  plans: Map<number, SimPlan>;
 }
 
 export interface World {
   state: SimState;
+  /** Ticks since the founding. */
+  tick: number;
   rng: Rng;
   /** Separate stream, so rerolling founders does not change the map or the waves. */
   peopleRng: Rng;
@@ -140,12 +167,19 @@ export interface World {
   unitHash: SpatialHash<SimUnit>;
   enemyHash: SpatialHash<SimEnemy>;
   pathQueue: Mover[];
-  /** Points at the map edge joined to the core by a clear lane. */
+  /** Where waves gather, each joined to the core by a clear lane. */
   lanes: Vec2[];
+  waves: WaveSchedule;
   /** False while the fires are out for want of coal. */
   fuelled: boolean;
   hungry: boolean;
   heatDirty: boolean;
+  /** Highest value in the heat map, to tell quickly whether anywhere can be warm. */
+  hottest: number;
+  /** Worked out per tile on demand; emptied whenever anything that gives comfort changes. */
+  comfort: Map<number, Surroundings>;
+  /** Plan ids by tile. */
+  planned: Map<number, number>;
   nextId: number;
   lastAttackAlert: number;
   lastFreezeAlert: number;
@@ -158,14 +192,16 @@ export function createWorld(seed: number): World {
       stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
+      explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
+      sites: new Map(), plans: new Map(),
       weather: { timeOfDay: 0, day: 1, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
       wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0 },
       powers: { overdrive: { cooldown: 0, active: 0 }, flare: { cooldown: 0, active: 0 } },
       kills: 0, lost: 0,
     },
-    rng: createRng(seed), peopleRng: createRng(seed ^ 0x5eed1e), taken: new Set(), closeness: new Map(), nav: new NavGrid(), events: [],
-    unitHash: new SpatialHash(), enemyHash: new SpatialHash(), pathQueue: [], lanes: [],
-    fuelled: true, hungry: false, heatDirty: true, nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
+    tick: 0, rng: createRng(seed), peopleRng: createRng(seed ^ 0x5eed1e), taken: new Set(), closeness: new Map(), nav: new NavGrid(), events: [],
+    unitHash: new SpatialHash(), enemyHash: new SpatialHash(), pathQueue: [], lanes: [], waves: { started: 0, pending: [], upcoming: [] },
+    fuelled: true, hungry: false, heatDirty: true, hottest: 0, comfort: new Map(), planned: new Map(), nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
   };
 }
 
@@ -181,10 +217,11 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     ...createMover('unit', at, maxHp(person, kind), UNITS[kind].radius, walkingSpeed(person, kind)),
     id, kind, person, insideId: null, downed: null, warmth: 100, activity: 'idle', carrying: null, targetId: null,
     order: { type: 'idle', post: { x: at.x, z: at.z } }, orderedAt: -Infinity, formerJob: null,
-    retreating: false, retreatRetryAt: 0, tending: null, resting: false, sheltered: false, shelterId: null, floorSlot: null,
+    retreating: false, retreatRetryAt: 0, tending: null, resting: false, sheltered: false, shelterId: null, floorSlot: null, farmSlot: null,
     housing: 'auto', cooldown: 0, lastHurt: -Infinity, frozenAlerted: false,
     downedBy: 'killed', tended: 0, attendedAt: -Infinity, weakUntil: 0, safeUntil: 0,
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
+    freeKit: false, lookedFrom: -1,
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;
@@ -207,7 +244,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2): SimEnemy {
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
     ...createMover('enemy', at, def.hp, def.radius, def.speed),
-    id: w.nextId++, kind, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    id: w.nextId++, kind, dormant: false, lair: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);
@@ -222,8 +259,11 @@ export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number
     cooldown: 0, targetId: null, builders: 0, lastHurt: -Infinity,
   };
   w.state.buildings.set(building.id, building);
-  w.nav.occupy(footprint(kind, tx, ty), building.id, kind === 'barrier' ? 'barrier' : 'building');
+  const rect = footprint(kind, tx, ty);
+  w.nav.occupy(rect, building.id, kind === 'barrier' ? 'barrier' : 'building');
+  dropPlansOn(w, rect);
   w.heatDirty = true;
+  w.comfort.clear();
   return building;
 }
 
@@ -237,16 +277,16 @@ export function removeBuilding(w: World, b: SimBuilding) {
   w.state.buildings.delete(b.id);
   w.nav.release(buildingRect(b));
   w.heatDirty = true;
+  w.comfort.clear();
 }
 
 /** Steps out of whatever home or dome a person is in or heading for. */
 export function leaveShelter(u: SimUnit) {
   u.sheltered = false;
-  u.insideId = u.shelterId = u.floorSlot = null;
+  u.insideId = u.shelterId = u.floorSlot = u.farmSlot = null;
 }
 
-export function addNode(w: World, kind: NodeKind, x: number, z: number): ResourceNode {
-  const amount = NODES[kind].amount;
+export function addNode(w: World, kind: NodeKind, x: number, z: number, amount = NODES[kind].amount): ResourceNode {
   const node = { id: w.nextId++, kind, x, z, amount, maxAmount: amount };
   w.state.nodes.set(node.id, node);
   w.nav.occupy(nodeRect(node), node.id, 'node');
@@ -256,6 +296,33 @@ export function addNode(w: World, kind: NodeKind, x: number, z: number): Resourc
 export function removeNode(w: World, node: ResourceNode) {
   w.state.nodes.delete(node.id);
   w.nav.release(nodeRect(node));
+  w.comfort.clear();
+}
+
+export function addSite(w: World, site: Pick<SimSite, 'kind' | 'x' | 'z' | 'contents' | 'person'>): SimSite {
+  const added: SimSite = { id: w.nextId++, ...site, found: false, progress: 0, loot: null, searchers: 0 };
+  w.state.sites.set(added.id, added);
+  w.nav.occupy(siteRect(added), added.id, 'node');
+  return added;
+}
+
+export function addPlan(w: World, kind: Plan['kind'], tx: number, ty: number) {
+  const plan: SimPlan = { id: w.nextId++, kind, tx, ty, approved: false, queued: 0 };
+  w.state.plans.set(plan.id, plan);
+  eachTile(planRect(plan), (t) => { w.planned.set(t, plan.id); });
+}
+
+export function removePlan(w: World, plan: SimPlan) {
+  w.state.plans.delete(plan.id);
+  eachTile(planRect(plan), (t) => { w.planned.delete(t); });
+}
+
+/** Plans give way to whatever is really there. */
+export function dropPlansOn(w: World, rect: TileRect) {
+  eachTile(rect, (t) => {
+    const plan = w.state.plans.get(w.planned.get(t) ?? -1);
+    if (plan) removePlan(w, plan);
+  });
 }
 
 export const temperatureAt = (w: World, tile: number) => w.state.weather.ambient + w.state.heat[tile];
@@ -275,18 +342,6 @@ export function alertAttack(w: World, at: Vec2) {
   if (w.state.time - w.lastAttackAlert < UNDER_ATTACK_THROTTLE) return;
   w.lastAttackAlert = w.state.time;
   w.events.push({ type: 'underAttack', at });
-}
-
-/** Returns whether this finished it. */
-export function hurtEnemy(w: World, e: SimEnemy, damage: number): boolean {
-  if (e.hp <= 0) return false;
-  e.hp -= damage;
-  if (e.hp > 0) return false;
-  e.hp = 0;
-  w.state.enemies.delete(e.id);
-  w.state.kills++;
-  w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z } });
-  return true;
 }
 
 export function hurtBuilding(w: World, b: SimBuilding, damage: number) {

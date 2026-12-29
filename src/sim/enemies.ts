@@ -3,15 +3,19 @@ import type { BuildingKind, EnemyKind } from '../shared/types';
 import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
-import { DT, hurtBuilding, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { returnToLair, ROAM, stir, wakePack } from './packs';
+import { DT, hurtBuilding, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
+  park: 0.35, tree: 0.15,
 };
 const EMITTER_LURE = 3;
 /** Distance at which prey is noticed. Breakers only care for walls and fires. */
 const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
+/** Creatures of the wilds hunt people and nothing else. */
+const WILD_SIGHT = 9;
 /** The last few alive at daybreak give up roaming and march on the Core, so no wave ends in a manhunt. */
 const STRAGGLERS = 5;
 const STRAGGLER_SIGHT = 3;
@@ -23,6 +27,10 @@ const LOOK_TICKS = 8;
 
 export function updateEnemies(w: World, tick: number) {
   for (const e of w.state.enemies.values()) {
+    if (e.dormant) {
+      if ((tick + e.id) % LOOK_TICKS === 0) stir(w, e, isPrey);
+      continue;
+    }
     e.cooldown = Math.max(0, e.cooldown - DT);
     e.attacking = false;
     if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);
@@ -30,7 +38,8 @@ export function updateEnemies(w: World, tick: number) {
     if (prey && isPrey(prey) && w.state.time < e.aggroUntil) hunt(w, e, prey);
     else {
       e.targetUnit = null;
-      besiege(w, e, tick);
+      if (e.lair) returnToLair(w, e);
+      else besiege(w, e, tick);
     }
   }
 }
@@ -38,10 +47,11 @@ export function updateEnemies(w: World, tick: number) {
 /** The frozen take no notice of children, the fallen or anyone behind a door. */
 const isPrey = (u: SimUnit) => u.kind !== 'child' && u.downed === null && !u.sheltered;
 
-const areStragglers = (w: World) => !w.state.weather.isNight && w.state.enemies.size <= STRAGGLERS;
+const areStragglers = (w: World) => !w.state.weather.isNight && w.state.wave.enemiesRemaining <= STRAGGLERS;
 
 function lookForPrey(w: World, e: SimEnemy) {
-  const sight = areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
+  if (e.lair && distance(e, e.lair.at) > ROAM) return;
+  const sight = e.lair ? WILD_SIGHT : areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
   if (sight === 0) return;
   const prey = w.unitHash.nearest(e.x, e.z, sight, isPrey);
   if (!prey) return;
@@ -106,6 +116,19 @@ const fraction = (v: number) => v - Math.floor(v);
 
 const canStrike = (e: SimEnemy, b: SimBuilding) =>
   rectDistance(e, buildingRect(b)) - e.radius <= ENEMIES[e.kind].weapon.range;
+
+/** Hurting a sleeper wakes its whole pack, all of it after `by`. Returns whether this finished it. */
+export function hurtEnemy(w: World, e: SimEnemy, damage: number, by: SimUnit | null = null): boolean {
+  if (e.hp <= 0) return false;
+  if (e.dormant) wakePack(w, e, by);
+  e.hp -= damage;
+  if (e.hp > 0) return false;
+  e.hp = 0;
+  w.state.enemies.delete(e.id);
+  w.state.kills++;
+  w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z } });
+  return true;
+}
 
 function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
   const { weapon, siege } = ENEMIES[e.kind];

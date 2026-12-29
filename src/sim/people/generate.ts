@@ -134,9 +134,9 @@ export function createChild(w: World, mother: Person, father: Person, parentIds:
 }
 
 function birthStory(w: World, mother: Person, father: Person) {
-  const { weather, enemies } = w.state;
+  const { weather, wave } = w.state;
   const parents = `${mother.first} and ${father.first}`;
-  if (enemies.size > 0) return `Born to ${parents} on night ${weather.day} with the frozen at the walls, and out-shouted them.`;
+  if (wave.active) return `Born to ${parents} on night ${weather.day} with the frozen at the walls, and out-shouted them.`;
   if (weather.storm > 0.3) return `Born to ${parents} in the blizzard of day ${weather.day}, and unimpressed by weather ever since.`;
   return pick(w.peopleRng, [
     `Born to ${parents} on day ${weather.day}, and passed around the whole hold before breakfast.`,

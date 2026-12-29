@@ -1,9 +1,12 @@
-import { BUILDINGS, EXTRA_BUILDER, GATHER, NODES, UNITS } from '../shared/config';
+import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
-import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt } from './geometry';
+import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
+import { isExplored } from './exploration';
+import { reachDoor } from './homes';
+import { idleAway } from './leisure';
 import { approach, clearGoal, faceToward, setGoal } from './movement';
 import { practise, workFactor } from './people/skills';
-import { DEPOT_GATHER_RADIUS, NODE_SEARCH_RADIUS } from './tuning';
+import { DEPOT_GATHER_RADIUS, NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED } from './tuning';
 import { DT, leaveShelter, removeNode, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
 type OrderOf<T extends Order['type']> = Extract<Order, { type: T }>;
@@ -54,6 +57,7 @@ export function updateWorker(w: World, u: SimUnit) {
     default:
       u.activity = 'idle';
       u.targetId = null;
+      idleAway(w, u);
   }
 }
 
@@ -133,7 +137,7 @@ function nearestBuilding(w: World, from: Vec2, accept: (b: SimBuilding) => boole
   return best;
 }
 
-/** Nearest reachable deposit of a kind (or any kind), preferring ones that are not already crowded. */
+/** Nearest known, reachable deposit of a kind (or any kind), preferring ones that are not already crowded. */
 export function findNode(
   w: World, u: SimUnit, kind: NodeKind | null, near: Vec2, radius: number, exclude?: number,
 ): ResourceNode | null {
@@ -147,7 +151,7 @@ export function findNode(
     if (node.id === exclude || (kind && node.kind !== kind)) continue;
     const d = distance(node, near);
     const score = d + (crowd.get(node.id) ?? 0) * (node.kind === 'pine' ? 1.5 : 0.3);
-    if (d > radius || score >= bestScore || !w.nav.canReachRect(from, nodeRect(node))) continue;
+    if (d > radius || score >= bestScore || !isExplored(w, node) || !w.nav.canReachRect(from, nodeRect(node))) continue;
     best = node;
     bestScore = score;
   }
@@ -185,11 +189,18 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   b.progress = 1;
   if (def.hp - b.hp < 0.01) b.hp = def.hp;
   if (def.heat) w.heatDirty = true;
+  w.comfort.clear();
   w.events.push({ type: 'buildingComplete', kind: b.kind, at: buildingCentre(b) });
 }
 
-/** Builders of a dome tend it, builders of a depot supply it, others look for more to build. */
+/** Sites nobody is seeing to come first. Then builders of a dome tend it, builders of a depot supply it, others look for more to build. */
 function afterBuilding(w: World, u: SimUnit, b: SimBuilding) {
+  const attended = new Set([...w.state.units.values()].map(({ order }) => (order.type === 'build' ? order.buildingId : null)));
+  const waiting = nearestSite(w, u, (site) => !attended.has(site.id));
+  if (waiting) {
+    setOrder(u, { type: 'build', buildingId: waiting.id });
+    return;
+  }
   if (b.kind === 'greenhouse' && freeFarmSlots(w, b) > 0) {
     setOrder(u, { type: 'farm', buildingId: b.id });
     return;
@@ -204,10 +215,13 @@ function afterBuilding(w: World, u: SimUnit, b: SimBuilding) {
   nextSite(w, u);
 }
 
-function nextSite(w: World, u: SimUnit, exclude?: number) {
+function nearestSite(w: World, u: SimUnit, accept: (b: SimBuilding) => boolean) {
   const from = tileAt(u.x, u.z);
-  const site = nearestBuilding(w, u, (b) =>
-    b.progress < 1 && b.id !== exclude && w.nav.canReachRect(from, buildingRect(b)), 40);
+  return nearestBuilding(w, u, (b) => b.progress < 1 && accept(b) && w.nav.canReachRect(from, buildingRect(b)), SITE_SEARCH_RADIUS);
+}
+
+function nextSite(w: World, u: SimUnit, exclude?: number) {
+  const site = nearestSite(w, u, (b) => b.id !== exclude);
   if (site) setOrder(u, { type: 'build', buildingId: site.id });
   else finishJob(u);
 }
@@ -228,24 +242,36 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   u.targetId = b.id;
   if (!u.sheltered) {
     u.activity = 'moving';
-    if (!approach(w, u, buildingRect(b))) return;
+    if (!reachDoor(w, u, b)) return;
+    const slot = freeFarmSlot(w, b);
+    if (slot === null) return;
+    clearGoal(u);
     u.sheltered = true;
     u.planted = false;
+    u.farmSlot = slot;
     b.workerIds.push(u.id);
-    setGoal(w, u, { point: farmSpot(w, b, u) });
   }
   u.activity = 'farming';
-  if (u.goal && 'point' in u.goal && distance(u, u.goal.point) < 0.05) clearGoal(u);
+  standAtSlot(w, u, b);
   if (!b.operational) return;
   w.state.stock.food += GATHER.farmFoodPerSecond * workFactor(u, 'farming') * DT;
   practise(w, u, 'farming', DT);
 }
 
-/** The planting bed furthest from the others tending this dome. */
-function farmSpot(w: World, b: SimBuilding, u: SimUnit): Vec2 {
-  const centre = buildingCentre(b);
-  const others = b.workerIds.map((id) => w.state.units.get(id)).filter((o): o is SimUnit => !!o && o !== u);
-  const claimed = others.map((o) => (o.goal && 'point' in o.goal ? o.goal.point : o));
-  const beds = [[-0.7, -0.7], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7]].map(([x, z]) => ({ x: centre.x + x, z: centre.z + z }));
-  return beds.find((bed) => claimed.every((p) => distance(p, bed) > UNITS.worker.radius)) ?? centre;
+/** A place among the beds is kept for as long as its farmer stays in the dome. */
+function freeFarmSlot(w: World, b: SimBuilding): number | null {
+  const taken = new Set(b.workerIds.map((id) => w.state.units.get(id)?.farmSlot));
+  const slot = FARM_SLOTS.findIndex((_, i) => !taken.has(i));
+  return slot < 0 ? null : slot;
+}
+
+function standAtSlot(w: World, u: SimUnit, b: SimBuilding) {
+  const centre = buildingCentre(b), slot = FARM_SLOTS[u.farmSlot!];
+  const spot = { x: centre.x + slot.x, z: centre.z + slot.z };
+  if (distance(u, spot) > 1e-3) {
+    setGoal(w, u, { point: spot });
+    return;
+  }
+  clearGoal(u);
+  u.heading = turnToward(u.heading, slot.heading, TURN_SPEED * DT);
 }

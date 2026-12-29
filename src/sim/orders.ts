@@ -1,15 +1,19 @@
 import { BUILDINGS } from '../shared/config';
 import { bedside, startTending } from './casualties';
+import { isExplored, UNSEEN } from './exploration';
 import { buildingCentre, buildingRect, nodeRect, tileAt } from './geometry';
 import { assignHome, fitsIndoors, freeBeds, homeOf, isHome } from './homes';
+import { orderSearch } from './sites';
 import { freeFarmSlots, gatherOrder, setOrder } from './workers';
 import type { SimBuilding, SimUnit, World } from './world';
 
 /** Gives a unit the natural order for an entity. Returns null on success or a player-facing reason. */
 export function orderInteract(w: World, u: SimUnit, targetId: number): string | null {
-  const { units, enemies, nodes, buildings } = w.state;
+  const { units, enemies, nodes, buildings, sites } = w.state;
   const isWorker = u.kind === 'worker';
-  if (enemies.has(targetId)) {
+  const enemy = enemies.get(targetId);
+  if (enemy) {
+    if (!isExplored(w, enemy)) return UNSEEN;
     if (isWorker) return 'Workers do not fight';
     setOrder(u, { type: 'attack', enemyId: targetId });
     return null;
@@ -26,11 +30,14 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
   }
   const node = nodes.get(targetId);
   if (node) {
+    if (!isExplored(w, node)) return UNSEEN;
     if (!isWorker) return 'Only workers can gather';
     if (!w.nav.canReachRect(from, nodeRect(node))) return 'Workers cannot reach that';
     setOrder(u, gatherOrder(node));
     return null;
   }
+  const site = sites.get(targetId);
+  if (site) return orderSearch(w, u, site);
   const building = buildings.get(targetId);
   if (!building) return 'That target is gone';
   if (!w.nav.canReachRect(from, buildingRect(building))) return 'Cannot reach that';

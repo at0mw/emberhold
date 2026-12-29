@@ -1,5 +1,5 @@
 import { BUILDINGS, MAP_SIZE } from '../shared/config';
-import type { Building, BuildingKind, NodeKind, Vec2 } from '../shared/types';
+import type { Building, BuildingKind, NodeKind, Plan, Vec2 } from '../shared/types';
 
 /** Inclusive tile bounds. */
 export interface TileRect { x0: number; y0: number; x1: number; y1: number }
@@ -16,7 +16,7 @@ export const footprint = (kind: BuildingKind, tx: number, ty: number): TileRect 
   return { x0: tx, y0: ty, x1: tx + size - 1, y1: ty + size - 1 };
 };
 export const buildingRect = (b: Building) => footprint(b.kind, b.tx, b.ty);
-export const buildingCentre = (b: Building): Vec2 => {
+export const buildingCentre = (b: Pick<Building, 'kind' | 'tx' | 'ty'>): Vec2 => {
   const half = BUILDINGS[b.kind].size / 2;
   return { x: b.tx + half, z: b.ty + half };
 };
@@ -31,6 +31,13 @@ export const nodeRect = (n: { kind: NodeKind; x: number; z: number }): TileRect 
   const tx = Math.floor(n.x), ty = Math.floor(n.z);
   return { x0: tx, y0: ty, x1: tx, y1: ty };
 };
+
+/** Sites are centred on a tile corner and fill 2x2 tiles, like large deposits. */
+export const siteRect = ({ x, z }: Vec2): TileRect => ({ x0: x - 1, y0: z - 1, x1: x, y1: z });
+export const planRect = ({ kind, tx, ty }: Pick<Plan, 'kind' | 'tx' | 'ty'>): TileRect =>
+  (kind === 'paving' ? { x0: tx, y0: ty, x1: tx, y1: ty } : footprint(kind, tx, ty));
+
+export const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 
 export function eachTile(r: TileRect, visit: (tile: number) => void) {
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) visit(tileIndex(x, y));

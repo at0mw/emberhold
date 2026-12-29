@@ -1,6 +1,7 @@
-import { BUILDINGS, CLIMATE, MAP_SIZE, OVERDRIVE, TIERS } from '../shared/config';
-import type { Building } from '../shared/types';
-import { buildingCentre, buildingRect, eachTile, tileIndex } from './geometry';
+import { BUILDINGS, CLIMATE, MAP_SIZE, OVERDRIVE, TIERS, WILDS } from '../shared/config';
+import type { Building, Vec2 } from '../shared/types';
+import { buildingCentre, buildingRect, CENTRE, distance, eachTile, tileCentre, tileIndex } from './geometry';
+import { isRelit } from './sites';
 import { MIN_RELIGHT_COAL, RELIGHT_SECONDS } from './tuning';
 import { DT, temperatureAt, type World } from './world';
 
@@ -45,27 +46,40 @@ function coalDemand(w: World) {
   return total * (w.state.powers.overdrive.active > 0 ? OVERDRIVE.coalMultiplier : 1);
 }
 
+/** What the land itself takes away: nothing near the hold, more the deeper into the wilds. */
+const WILD_COLD = Float32Array.from({ length: MAP_SIZE * MAP_SIZE }, (_, t) =>
+  0 - Math.max(0, Math.min(WILDS.coldest, (distance(tileCentre(t), CENTRE) - WILDS.coldFrom) * WILDS.coldPerTile)));
+
 function rebuildHeatMap(w: World) {
-  const { heat } = w.state;
-  heat.fill(0);
-  for (const b of w.state.buildings.values()) {
-    const emitter = emitterOutput(w, b);
-    if (!emitter) continue;
-    const { x, z } = buildingCentre(b);
-    const { output, radius } = emitter;
-    const x0 = Math.max(0, Math.floor(x - radius)), x1 = Math.min(MAP_SIZE - 1, Math.floor(x + radius));
-    const y0 = Math.max(0, Math.floor(z - radius)), y1 = Math.min(MAP_SIZE - 1, Math.floor(z + radius));
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        const t2 = ((tx + 0.5 - x) ** 2 + (ty + 0.5 - z) ** 2) / (radius * radius);
-        if (t2 >= 1) continue;
-        const i = tileIndex(tx, ty);
-        heat[i] = Math.min(CLIMATE.heatCap, heat[i] + output * (1 - t2));
-      }
-    }
-  }
+  recomputeHeat(w);
   w.heatDirty = false;
   w.state.heatVersion++;
+}
+
+export function recomputeHeat(w: World) {
+  w.state.heat.set(WILD_COLD);
+  w.hottest = 0;
+  for (const b of w.state.buildings.values()) {
+    const emitter = emitterOutput(w, b);
+    if (emitter) radiate(w, buildingCentre(b), emitter.output, emitter.radius);
+  }
+  const { heat, radius } = WILDS.shelterHeat;
+  for (const site of w.state.sites.values()) if (isRelit(site)) radiate(w, site, heat, radius);
+}
+
+function radiate(w: World, { x, z }: Vec2, output: number, radius: number) {
+  const { heat } = w.state;
+  const x0 = Math.max(0, Math.floor(x - radius)), x1 = Math.min(MAP_SIZE - 1, Math.floor(x + radius));
+  const y0 = Math.max(0, Math.floor(z - radius)), y1 = Math.min(MAP_SIZE - 1, Math.floor(z + radius));
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const t2 = ((tx + 0.5 - x) ** 2 + (ty + 0.5 - z) ** 2) / (radius * radius);
+      if (t2 >= 1) continue;
+      const i = tileIndex(tx, ty);
+      heat[i] = Math.min(CLIMATE.heatCap, heat[i] + output * (1 - t2));
+      w.hottest = Math.max(w.hottest, heat[i]);
+    }
+  }
 }
 
 function isOperational(w: World, b: Building) {

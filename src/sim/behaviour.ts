@@ -2,10 +2,12 @@ import { DAY_LENGTH, NIGHT_START, UNITS } from '../shared/config';
 import { sendHelp, tend, updateDowned } from './casualties';
 import { updateTroop } from './combat';
 import { updateChild, updateFamilies } from './family';
-import { fitsIndoors, rest, updateHousing, wake } from './homes';
+import { CENTRE } from './geometry';
+import { fitsIndoors, rest, restByStove, updateHousing, wake } from './homes';
 import { MORALE_INTERVAL, updateMorale } from './morale';
 import { queueForOutfit, updateOutfitters } from './outfits';
 import { updateCourtship } from './romance';
+import { search, shelterCloser } from './sites';
 import { FOOD_PER_PERSON_PER_DAY } from './tuning';
 import { retreatToWarmth } from './warmth';
 import { goIdle, updateDomes, updateWorker } from './workers';
@@ -24,6 +26,7 @@ export function updatePeople(w: World, tick: number) {
   }
   if (tick % HELP_TICKS === 0) sendHelp(w);
   for (const b of state.buildings.values()) b.builders = 0;
+  for (const site of state.sites.values()) site.searchers = 0;
   for (const u of state.units.values()) {
     if ((tick + u.id) % (MORALE_INTERVAL * TICKS_PER_SECOND) === 0) updateMorale(w, u);
     if (u.downed !== null) continue;
@@ -61,15 +64,24 @@ function updateAdult(w: World, u: SimUnit, tick: number) {
     return;
   }
   if (isArmed) updateTroop(w, u, tick);
-  else if (u.order.type === 'rest' || isCurfewed(w, u)) rest(w, u, tick);
+  else if (u.order.type === 'rest') rest(w, u, tick);
+  else if (isCurfewed(w, u)) turnIn(w, u, tick);
   else {
     wake(u);
-    updateWorker(w, u);
+    if (u.order.type === 'search') search(w, u, u.order.siteId);
+    else updateWorker(w, u);
   }
 }
 
+/** Home for the night, unless they are out in the wilds and a relit shelter is nearer. */
+function turnIn(w: World, u: SimUnit, tick: number) {
+  const stove = u.insideId === null ? shelterCloser(w, u, CENTRE) : null;
+  if (stove) restByStove(w, u, stove);
+  else rest(w, u, tick);
+}
+
 /** Nobody sleeps while the fires are out: someone has to dig. */
-function isCurfewed(w: World, u: SimUnit) {
+export function isCurfewed(w: World, u: SimUnit) {
   const { curfew, weather } = w.state;
   return curfew && weather.isNight && w.fuelled && fitsIndoors(u)
     && u.orderedAt < (weather.day - 1 + NIGHT_START) * DAY_LENGTH;

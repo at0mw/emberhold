@@ -1,4 +1,5 @@
 import { TIERS } from '../shared/config';
+import { refreshPaving } from './paving';
 import { DT, type World } from './world';
 
 export function advanceTier(w: World) {
@@ -10,5 +11,6 @@ export function advanceTier(w: World) {
   state.tier = next;
   state.tierProgress = null;
   w.heatDirty = true;
+  refreshPaving(w);
   w.events.push({ type: 'tierUp', tier: next });
 }

@@ -6,10 +6,16 @@ const WIDTH = Math.ceil(MAP_SIZE / CELL);
 /** Uniform grid for neighbour queries, rebuilt every tick. */
 export class SpatialHash<T extends { x: number; z: number; hp: number }> {
   private readonly cells: T[][] = Array.from({ length: WIDTH * WIDTH }, () => []);
+  /** Cells holding anything: on so large a map, all but a few are empty. */
+  private readonly used: T[][] = [];
 
   rebuild(items: Iterable<T>) {
-    for (const cell of this.cells) cell.length = 0;
-    for (const item of items) this.cells[clampCell(item.z) * WIDTH + clampCell(item.x)].push(item);
+    for (const cell of this.used) cell.length = 0;
+    this.used.length = 0;
+    for (const item of items) {
+      const cell = this.cells[clampCell(item.z) * WIDTH + clampCell(item.x)];
+      if (cell.push(item) === 1) this.used.push(cell);
+    }
   }
 
   /** Visits living items whose cell overlaps the square of half-size `radius`; callers do the exact test. */

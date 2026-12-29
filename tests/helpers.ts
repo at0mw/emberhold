@@ -2,6 +2,7 @@ import { BUILDINGS, FOUNDERS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
 import type { Building, BuildingKind, Candidate, GameEvent, GameState, NodeKind, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
 import type { Simulation } from '../src/shared/view';
 import { createSimulation } from '../src/sim';
+import type { SimEnemy } from '../src/sim/world';
 
 export const CENTRE = MAP_SIZE / 2;
 
@@ -32,11 +33,18 @@ export function chooseFounders(pool: readonly Candidate[]): number[] {
   return chosen.map((c) => c.id);
 }
 
-/** A game with founders already settled, unless asked otherwise. */
-export function harness(seed = 1, settled = true): Harness {
+/** A game with founders already settled, unless asked otherwise. `guarded` lands the best shot with a rifle. */
+export function harness(seed = 1, settled = true, guarded = false): Harness {
   const sim = createSimulation(seed);
+  if (settled) {
+    const candidateIds = chooseFounders(sim.state.founding!);
+    sim.dispatch({ type: 'settle', candidateIds, guardId: guarded ? candidateIds[0] : null });
+  }
+  return attach(sim);
+}
+
+export function attach(sim: Simulation): Harness {
   const state = sim.state as GameState;
-  if (settled) sim.dispatch({ type: 'settle', candidateIds: chooseFounders(state.founding!) });
   const events: GameEvent[] = [];
   const of = <T extends { kind: string }>(items: Map<number, T>, kind: string) => [...items.values()].filter((i) => i.kind === kind);
   return {
@@ -65,14 +73,17 @@ export function harness(seed = 1, settled = true): Harness {
   };
 }
 
+/** Nothing is ever looked for further away than this. */
+const SEARCH = 32;
+
 /** Closest legal position whose footprint centre is at least `minRadius` from `origin`. */
 export function findSpot(
   sim: Simulation, kind: BuildingKind, minRadius: number, origin: Vec2 = { x: CENTRE, z: CENTRE }, gap = 0,
 ): { tx: number; ty: number } | null {
   const size = BUILDINGS[kind].size;
   let best: { tx: number; ty: number } | null = null, bestDistance = Infinity;
-  for (let ty = 0; ty < MAP_SIZE; ty++) {
-    for (let tx = 0; tx < MAP_SIZE; tx++) {
+  for (let ty = Math.floor(origin.z) - SEARCH; ty <= origin.z + SEARCH; ty++) {
+    for (let tx = Math.floor(origin.x) - SEARCH; tx <= origin.x + SEARCH; tx++) {
       const d = Math.hypot(tx + size / 2 - origin.x, ty + size / 2 - origin.z);
       if (d < minRadius || d >= bestDistance || !sim.canPlace(kind, tx, ty).ok) continue;
       if (gap && touchesBuilding(sim, tx, ty, size, gap)) continue;
@@ -95,5 +106,8 @@ export function nearestNode(state: Readonly<GameState>, kind: NodeKind, to: Vec2
   return [...state.nodes.values()].filter((n) => n.kind === kind)
     .sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z))[0];
 }
+
+/** Those that came with a wave, not the sleepers of the wilds. */
+export const raiders = (state: Readonly<GameState>) => [...state.enemies.values()].filter((e) => !(e as SimEnemy).lair) as SimEnemy[];
 
 export const ids = (items: { id: number }[]) => items.map((i) => i.id);

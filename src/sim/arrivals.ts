@@ -1,11 +1,10 @@
-import { FOUNDERS, MAP_SIZE, MAX_POPULATION, POD } from '../shared/config';
+import { FOUNDERS, MAX_POPULATION, POD } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { tileCentre } from './geometry';
+import { CENTRE, tileCentre } from './geometry';
 import { remember } from './morale';
 import { createFounders, createPassengers, forget } from './people/generate';
 import { addPerson, credit, DT, fullName, missingResource, type World } from './world';
 
-const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 const LANDING_RADIUS = { min: 5, max: 7 };
 
 export function rerollFounders(w: World) {
@@ -13,16 +12,19 @@ export function rerollFounders(w: World) {
   w.state.founding = createFounders(w);
 }
 
-/** Starts the game with the chosen founders. Returns null on success or a player-facing reason. */
-export function settle(w: World, ids: number[]): string | null {
+/** Starts the game with the chosen founders, one of whom may land with a rifle in hand. Returns null on success or a player-facing reason. */
+export function settle(w: World, ids: number[], guardId: number | null): string | null {
   const { founding } = w.state;
   if (!founding) return 'The hold is already founded';
   const chosen = founding.filter((c) => ids.includes(c.id));
   if (chosen.length !== FOUNDERS || ids.length !== FOUNDERS) return `Choose exactly ${FOUNDERS} founders`;
+  if (guardId !== null && !ids.includes(guardId)) return 'The guard must be one of the founders';
   w.state.founding = null;
   chosen.forEach(({ id, person }, i) => {
     const angle = ((i - (FOUNDERS - 1) / 2) / FOUNDERS) * 1.6;
-    const u = addPerson(w, person, 'worker', { x: CENTRE.x + Math.sin(angle) * 4.2, z: CENTRE.z + Math.cos(angle) * 4.2 }, id);
+    const isGuard = id === guardId;
+    const u = addPerson(w, person, isGuard ? 'rifleman' : 'worker', { x: CENTRE.x + Math.sin(angle) * 4.2, z: CENTRE.z + Math.cos(angle) * 4.2 }, id);
+    u.freeKit = isGuard;
     remember(w, u, 'We made it down in one piece. Mostly.', 12, 1.5);
   });
   return null;

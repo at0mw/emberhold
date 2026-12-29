@@ -5,7 +5,7 @@ import { homeOf, moveOut } from './homes';
 import { mourn, remember } from './morale';
 import { approach, clearGoal, faceToward } from './movement';
 import { bringCloser } from './romance';
-import { DANGER_RADIUS, EJECT_HEALTH, EJECT_SAFE_SECONDS, HELP_RADIUS, MOURNING_DAYS } from './tuning';
+import { DANGER_RADIUS, EJECT_HEALTH, EJECT_SAFE_SECONDS, HELP_RADIUS, HOME_HELP_RADIUS, MOURNING_DAYS } from './tuning';
 import { maxHp } from './people/skills';
 import { goIdle } from './workers';
 import { alertAttack, changeKind, DT, fullName, isAdult, isWarmAt, leaveShelter, type SimUnit, type World } from './world';
@@ -122,7 +122,7 @@ function canHelp(w: World, u: SimUnit, patient: SimUnit) {
   if (!isAdult(u) || u.downed !== null || u.tending || u.retreating || u.kind === 'walker' || u.warmth < 40) return false;
   if (u.order.type === 'equip' || u.activity === 'attacking' || inDanger(w, u)) return false;
   const free = u.order.type === 'idle' || u.activity === 'resting';
-  const reach = Math.min(free ? Infinity : HELP_RADIUS, u.speed * patient.downed! * 0.7);
+  const reach = Math.min(free ? HOME_HELP_RADIUS : HELP_RADIUS, u.speed * patient.downed! * 0.7);
   return distance(u, patient) <= reach;
 }
 

@@ -1,5 +1,7 @@
 import { DAY_LENGTH, MORALE, WARMTH } from '../shared/config';
 import type { Person } from '../shared/types';
+import { surroundings, type ComfortSource } from './comfort';
+import { buildingCentre } from './geometry';
 import { homeOf } from './homes';
 import { MORALE_DRIFT } from './tuning';
 import type { SimUnit, World } from './world';
@@ -9,6 +11,13 @@ type Thought = Person['thoughts'][number];
 /** Seconds between updates of one person's morale. */
 export const MORALE_INTERVAL = 1;
 const MAX_THOUGHTS = 4;
+/** How much of the comfort around their home, and around wherever they are, people feel. */
+const COMFORT_FELT = { home: 0.6, here: 0.4 };
+const PLEASURES: Record<ComfortSource, string[]> = {
+  park: ['I took my boots off in the park. Only for a second.', 'Someone saved me a seat by the ferns.', 'There is a green bit now. I walk past it on purpose.'],
+  tree: ['The lights in our tree were on when I got up.', 'I counted the lanterns twice. All still glowing.', 'It smells of pine and warm wax out there.'],
+  paving: ['No more mud on my boots.', 'I can hear people coming home now. Proper footsteps.', 'I walked the whole street without falling over.'],
+};
 
 const has = (u: SimUnit, trait: Person['traits'][number]) => u.person.traits.includes(trait);
 
@@ -70,6 +79,11 @@ function circumstances(w: World, u: SimUnit): Thought[] {
   if (!home) feel(-10, 'I sleep by the Core with my boots on.', 'A door of my own would be nice. Or a wall.', 'My pillow is a sack of bolts.');
   else if (!home.operational) feel(-12, 'There is ice on the inside of our window.', 'The heating is off and so is the milk.', 'I wore every sock I own to bed.');
   else feel(8, 'Warm bed, warm floor, warm feet.', 'The windows glow when I walk home.', 'Our door sticks, but it is our door.');
+
+  const around = surroundings(w, u), atHome = home && surroundings(w, buildingCentre(home));
+  const pleasure = around.comfort * COMFORT_FELT.here + (atHome?.comfort ?? 0) * COMFORT_FELT.home;
+  const source = atHome?.best ?? around.best;
+  if (source) feel(pleasure, ...PLEASURES[source]);
 
   const partner = p.partnerId === null ? undefined : units.get(p.partnerId);
   if (partner) {

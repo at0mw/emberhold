@@ -7,6 +7,8 @@ export const WORK_REACH = 0.6;
 export const WORK_REACH_CROWDED = 1.4;
 export const NODE_SEARCH_RADIUS = 18;
 export const DEPOT_GATHER_RADIUS = 12;
+/** How far builders go looking for the next thing to build. */
+export const SITE_SEARCH_RADIUS = 40;
 
 /** Retreating workers prefer tiles this many °C above comfort so dusk does not chase them out again. */
 export const WARM_MARGIN = 4;
@@ -22,7 +24,7 @@ export const LEASH = 9;
 export const WALL_STANDOFF = 1.1;
 export const TURRET_TURN_SPEED = 5;
 
-export const PATH_BUDGET = 12000;
+export const PATH_BUDGET = 5000;
 export const EVICT_SPEED = 8;
 export const TURN_SPEED = 12;
 
@@ -42,6 +44,8 @@ export const MORALE_DRIFT = 1.5;
 export const DANGER_RADIUS = 5;
 /** How far someone already busy will break off to help a person who is down. */
 export const HELP_RADIUS = 18;
+/** How far someone free will go of their own accord: anywhere around the hold, but not out into the wilds. */
+export const HOME_HELP_RADIUS = 46;
 export const EJECT_HEALTH = 0.4;
 export const EJECT_SAFE_SECONDS = 3;
 

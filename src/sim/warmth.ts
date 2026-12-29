@@ -67,7 +67,9 @@ export function retreatToWarmth(w: World, u: SimUnit): boolean {
 
 const isWarm = (w: World, tile: number) => temperatureAt(w, tile) >= CLIMATE.comfort;
 
+/** The nearest warm ground on foot, whether that is home or a relit shelter. */
 function findWarmTile(w: World, u: SimUnit) {
+  if (w.state.weather.ambient + w.hottest < CLIMATE.comfort) return null;
   let fallback: number | null = null;
   const cosy = w.nav.floodFind(tileAt(u.x, u.z), (t) => {
     const temperature = temperatureAt(w, t);

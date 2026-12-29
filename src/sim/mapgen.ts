@@ -1,19 +1,23 @@
-import { BUILDINGS, MAP_SIZE } from '../shared/config';
+import { BUILDINGS, MAP_SIZE, NODES, WAVE_RADIUS, WILDS } from '../shared/config';
 import type { NodeKind, Vec2 } from '../shared/types';
-import { distance, inBounds, isLargeNode, tileIndex } from './geometry';
+import { reveal } from './exploration';
+import { CENTRE, distance, inBounds, isLargeNode, nodeRect, siteRect, tileAt, tileIndex, type TileRect } from './geometry';
 import type { Rng } from './rng';
-import { addBuilding, addNode, type World } from './world';
+import { placeSites, scatterSleepers, SITE_CLEARING } from './wildgen';
+import { addBuilding, addNode, removeNode, type World } from './world';
 
-const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 const LANES = 8;
 const LANE_HALF_WIDTH = 2.6;
 /** Lanes narrow near the hold, where they converge on the starting groves. */
 const INNER_LANE_HALF_WIDTH = 1.3;
 const CLEARING = 9;
-/** Wild forest starts beyond this; the starting groves are placed by hand. */
-const WILDS = 16;
+/** Woods grow beyond this; the starting groves are placed by hand. */
+const WOODS = 16;
+/** Everything a hold needs lies within this; beyond it are the wilds. */
+const HOME_AREA = 50;
 const STARTING_PINES = 50;
-const FOREST_SHARE = 0.16;
+const WOODS_SHARE = 0.16;
+const FOREST_SHARE = 0.13;
 
 const polar = (angle: number, radius: number): Vec2 => ({
   x: CENTRE.x + Math.sin(angle) * radius, z: CENTRE.z + Math.cos(angle) * radius,
@@ -28,39 +32,53 @@ export function generateMap(w: World) {
   /** Straight corridors that trees must keep clear of: approach lanes and routes to deposits. */
   const corridors = w.lanes.map((edge) => ({ from: CENTRE, to: edge, halfWidth: LANE_HALF_WIDTH }));
 
-  const deposits = placeDeposits(w);
-  for (const to of deposits) corridors.push({ from: CENTRE, to, halfWidth: 1.2 });
+  const near = placeDeposits(w);
+  for (const to of near) corridors.push({ from: CENTRE, to, halfWidth: 1.2 });
+  const deposits = [...near, ...placeRichDeposits(w, near)];
+  const sites = placeSites(w, deposits);
   const isClear = (p: Vec2) => deposits.every((d) => distance(p, d) > 2.4)
-    && corridors.every((c) => segmentDistance(p, c.from, c.to) > (distance(p, CENTRE) < WILDS ? Math.min(c.halfWidth, INNER_LANE_HALF_WIDTH) : c.halfWidth));
+    && sites.every((s) => distance(p, s) > SITE_CLEARING[s.kind])
+    && corridors.every((c) => segmentDistance(p, c.from, c.to) > (distance(p, CENTRE) < WOODS ? Math.min(c.halfWidth, INNER_LANE_HALF_WIDTH) : c.halfWidth));
 
   plantForests(w, isClear);
+  openWays(w, [
+    ...[...w.state.nodes.values()].filter((n) => n.kind !== 'pine').map(nodeRect),
+    ...sites.map(siteRect), ...w.lanes.map((lane) => ({ x0: Math.floor(lane.x), y0: Math.floor(lane.z), x1: Math.floor(lane.x), y1: Math.floor(lane.z) })),
+  ]);
+  scatterSleepers(w);
+  reveal(w, CENTRE, WILDS.homeRadius);
 }
 
 function createLanes(rng: Rng): Vec2[] {
   const offset = rng.range(0, Math.PI * 2);
   return Array.from({ length: LANES }, (_, i) => {
     const angle = offset + ((i + rng.range(-0.2, 0.2)) / LANES) * Math.PI * 2;
-    const reach = (MAP_SIZE / 2 - 1.5) / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)));
-    return polar(angle, reach);
+    return polar(angle, WAVE_RADIUS);
   });
 }
 
-function placeDeposits(w: World): Vec2[] {
+/** Returns a function that puts a deposit near an angle, if there is room, and adds it to `placed`. */
+function depositPlacer(w: World, placed: Vec2[], spacing: number) {
   const { rng } = w;
-  const placed: Vec2[] = [];
-  const place = (kind: NodeKind, angle: number, near: number, far: number) => {
+  return (kind: NodeKind, angle: number, near: number, far: number, richness = 1) => {
     for (let attempt = 0; attempt < 60; attempt++) {
       const p = polar(angle + rng.range(-0.1, 0.1) * (1 + attempt / 6), rng.range(near, far));
       const at = isLargeNode(kind)
         ? { x: Math.round(p.x), z: Math.round(p.z) }
         : { x: Math.floor(p.x) + 0.5, z: Math.floor(p.z) + 0.5 };
       if (Math.min(at.x, at.z) < 5 || Math.max(at.x, at.z) > MAP_SIZE - 5) continue;
-      if (placed.some((other) => distance(at, other) < 4)) continue;
-      addNode(w, kind, at.x, at.z);
+      if (placed.some((other) => distance(at, other) < spacing)) continue;
+      addNode(w, kind, at.x, at.z, Math.round(NODES[kind].amount * richness));
       placed.push(at);
       return;
     }
   };
+}
+
+function placeDeposits(w: World): Vec2[] {
+  const { rng } = w;
+  const placed: Vec2[] = [];
+  const place = depositPlacer(w, placed, 4);
   const base = rng.range(0, Math.PI * 2);
   const sector = Math.PI / 3;
   place('coalSeam', base, 10.5, 12);
@@ -69,10 +87,26 @@ function placeDeposits(w: World): Vec2[] {
   place('cache', base + sector * 3.1, 12, 15);
   place('cache', base + sector * 5, 14, 17);
 
-  scatter(w.rng, 7, (angle) => place('coalSeam', angle, 21, 40));
-  scatter(w.rng, 7, (angle) => place('wreck', angle, 22, 42));
+  // The next ones along can be made out from the hold; the rest take some looking for.
+  place('coalSeam', base + sector * 4, 21, 24.5);
+  place('wreck', base + sector * 5.5, 21, 24.5);
+  scatter(w.rng, 6, (angle) => place('coalSeam', angle, 24, 40));
+  scatter(w.rng, 6, (angle) => place('wreck', angle, 24, 42));
   scatter(w.rng, 10, (angle) => place('cache', angle, 20, 44));
   return placed;
+}
+
+/** Fewer but fatter deposits out in the wilds, richest where it is furthest to walk. */
+function placeRichDeposits(w: World, taken: Vec2[]): Vec2[] {
+  const placed = [...taken];
+  const place = depositPlacer(w, placed, 7);
+  const rich = (kind: NodeKind, count: number) => {
+    for (const [near, far, richness] of [[50, 66, 1.6], [66, 86, 2.4]]) scatter(w.rng, count, (angle) => place(kind, angle, near, far, richness));
+  };
+  rich('coalSeam', 4);
+  rich('wreck', 5);
+  rich('cache', 6);
+  return placed.slice(taken.length);
 }
 
 /** Evenly spread angles with jitter, so no quarter of the map is barren. */
@@ -84,7 +118,8 @@ function scatter(rng: Rng, count: number, visit: (angle: number) => void) {
 function plantForests(w: World, isClear: (p: Vec2) => boolean) {
   const { rng } = w;
   const plant = (tx: number, ty: number) => {
-    const p = { x: tx + 0.5 + rng.range(-0.1, 0.1), z: ty + 0.5 + rng.range(-0.1, 0.1) };
+    // Whole hundredths keep saved games small.
+    const p = { x: tx + (50 + rng.int(21) - 10) / 100, z: ty + (50 + rng.int(21) - 10) / 100 };
     if (!inBounds(tx, ty) || distance(p, CENTRE) < CLEARING || !isClear(p)) return;
     if (w.nav.isFree('unit', tileIndex(tx, ty))) addNode(w, 'pine', p.x, p.z);
   };
@@ -103,17 +138,35 @@ function plantForests(w: World, isClear: (p: Vec2) => boolean) {
   const before = w.state.nodes.size;
   for (let pass = 0; pass < 6 && w.state.nodes.size < before + STARTING_PINES; pass++) scatter(rng, 5, plantGrove);
 
+  // Taking the densest share, rather than a fixed threshold, gives every seed a similar amount of forest.
+  const plantDensest = (near: number, far: number, share: number, density: (tx: number, ty: number) => number) => {
+    const tiles: { tx: number; ty: number; density: number }[] = [];
+    for (let ty = 2; ty < MAP_SIZE - 2; ty++) {
+      for (let tx = 2; tx < MAP_SIZE - 2; tx++) {
+        const d = distance({ x: tx + 0.5, z: ty + 0.5 }, CENTRE);
+        if (d >= near && d < far) tiles.push({ tx, ty, density: density(tx, ty) });
+      }
+    }
+    tiles.sort((a, b) => b.density - a.density);
+    for (const { tx, ty } of tiles.slice(0, tiles.length * share)) if (rng.next() < 0.85) plant(tx, ty);
+  };
   const noise = createNoise(rng);
-  const wilds: { tx: number; ty: number; density: number }[] = [];
-  for (let ty = 2; ty < MAP_SIZE - 2; ty++) {
-    for (let tx = 2; tx < MAP_SIZE - 2; tx++) {
-      if (distance({ x: tx + 0.5, z: ty + 0.5 }, CENTRE) < WILDS) continue;
-      wilds.push({ tx, ty, density: noise(tx / 6, ty / 6) * 0.65 + noise(tx / 3 + 30, ty / 3 + 30) * 0.35 });
+  plantDensest(WOODS, HOME_AREA, WOODS_SHARE, (tx, ty) => noise(tx / 6, ty / 6) * 0.65 + noise(tx / 3 + 30, ty / 3 + 30) * 0.35);
+  // Out in the wilds: broad forests, broken up by clearings.
+  plantDensest(HOME_AREA, Infinity, FOREST_SHARE, (tx, ty) =>
+    noise(tx / 15, ty / 15) * 0.6 + noise(tx / 5 + 20, ty / 5 + 20) * 0.4 - (noise(tx / 7 + 40, ty / 7 + 40) > 0.68 ? 1 : 0));
+}
+
+/** Fells whatever stands between the hold and anything out there that could not be walked to. */
+function openWays(w: World, rects: TileRect[]) {
+  const from = tileAt(CENTRE.x, CENTRE.z + CLEARING - 2);
+  for (const rect of rects) {
+    if (w.nav.canReachRect(from, rect)) continue;
+    const to = { x: rect.x1, z: rect.y1 };
+    for (const node of [...w.state.nodes.values()]) {
+      if (node.kind === 'pine' && segmentDistance(node, CENTRE, to) < 1.6) removeNode(w, node);
     }
   }
-  // Taking the densest share, rather than a fixed threshold, gives every seed a similar amount of forest.
-  wilds.sort((a, b) => b.density - a.density);
-  for (const { tx, ty } of wilds.slice(0, wilds.length * FOREST_SHARE)) if (rng.next() < 0.85) plant(tx, ty);
 }
 
 /** Smooth value noise in 0..1. */

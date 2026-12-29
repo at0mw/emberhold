@@ -14,6 +14,13 @@ const ENEMY_COST = { building: 24, barrier: 16 };
 /** Half-width kept clear when testing straight lines, so smoothed paths do not graze corners. */
 const LINE_CLEARANCE = 0.25;
 
+/** Step lengths for floods, whose diagonals are close to the square root of two. */
+const FLOOD = { straight: 2, diagonal: 3 };
+/** Paving must promise at least this share off a journey for a clear straight line to be reconsidered. */
+const WORTH_A_DETOUR = 0.97;
+/** How much dearer, in tiles, a straightened leg may be than the tiles it replaces. */
+const SMOOTHING_SLACK = 0.15;
+
 /** Occupancy, reachability and A* over the tile map. A tile costs 0 (blocked), 1 (open) or more (breakable). */
 export class NavGrid {
   /** Increments whenever occupancy changes. */
@@ -38,6 +45,12 @@ export class NavGrid {
   private readonly heap = new Int32Array(TILES * 8);
   private heapSize = 0;
   private readonly bfs = new Int32Array(TILES);
+  /** Flood frontiers by distance, modulo their number. */
+  private readonly frontiers: number[][] = Array.from({ length: FLOOD.diagonal + 1 }, () => []);
+  /** Cost of a paved tile to people, and the area holding all paving. */
+  private paving: { tiles: Uint8Array; cost: number; bounds: TileRect } | null = null;
+
+  setPaving(paving: NavGrid['paving']) { this.paving = paving; }
 
   occupy(rect: TileRect, id: number, type: Occupancy) {
     eachTile(rect, (t) => {
@@ -96,21 +109,37 @@ export class NavGrid {
     return best;
   }
 
-  /** Breadth-first search over walkable tiles for the nearest one satisfying `accept`. */
+  /** The nearest walkable tile, by walking distance, that satisfies `accept`. */
   floodFind(from: number, accept: (tile: number) => boolean): number | null {
+    const { g, seen, frontiers } = this;
+    const cost = this.cost.unit;
     const id = ++this.searchId;
-    let head = 0, tail = 0;
-    this.bfs[tail++] = from;
-    this.seen[from] = id;
-    while (head < tail) {
-      const t = this.bfs[head++];
-      if (this.cost.unit[t] === OPEN && accept(t)) return t;
-      const x = t % MAP_SIZE;
-      for (const n of [x > 0 ? t - 1 : -1, x < MAP_SIZE - 1 ? t + 1 : -1, t - MAP_SIZE, t + MAP_SIZE]) {
-        if (n < 0 || n >= TILES || this.seen[n] === id || this.cost.unit[n] !== OPEN) continue;
-        this.seen[n] = id;
-        this.bfs[tail++] = n;
+    for (const frontier of frontiers) frontier.length = 0;
+    g[from] = 0;
+    seen[from] = id;
+    frontiers[0].push(from);
+    for (let d = 0, empty = 0; empty < frontiers.length; d++) {
+      const frontier = frontiers[d % frontiers.length];
+      empty = frontier.length === 0 ? empty + 1 : 0;
+      for (const t of frontier) {
+        if (g[t] !== d) continue;
+        if (cost[t] === OPEN && accept(t)) return t;
+        const x = t % MAP_SIZE, y = (t - x) / MAP_SIZE;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if ((dx === 0 && dy === 0) || !inBounds(x + dx, y + dy)) continue;
+            const n = t + dy * MAP_SIZE + dx;
+            const diagonal = dx !== 0 && dy !== 0;
+            if (cost[n] !== OPEN || (diagonal && (cost[t + dx] !== OPEN || cost[t + dy * MAP_SIZE] !== OPEN))) continue;
+            const reach = d + (diagonal ? FLOOD.diagonal : FLOOD.straight);
+            if (seen[n] === id && g[n] <= reach) continue;
+            seen[n] = id;
+            g[n] = reach;
+            frontiers[reach % frontiers.length].push(n);
+          }
+        }
       }
+      frontier.length = 0;
     }
     return null;
   }
@@ -140,6 +169,15 @@ export class NavGrid {
     }
   }
 
+  /** Whether a straight walk between two points is both possible and the quickest way. */
+  straightIsBest(side: Side, from: Vec2, to: Vec2) {
+    if (!this.lineClear(side, from.x, from.z, to.x, to.z)) return false;
+    if (side === 'enemy' || !this.paving) return true;
+    const x = Math.floor(from.x), y = Math.floor(from.z), tx = Math.floor(to.x), ty = Math.floor(to.z);
+    const goal = { x0: tx, y0: ty, x1: tx, y1: ty };
+    return this.estimator(side, goal)(x, y) >= octile(x, y, goal) * WORTH_A_DETOUR;
+  }
+
   /** Smoothed waypoints from a point to `goal` (or to a tile touching it when `touching`); null if unreachable. */
   findPath(side: Side, from: Vec2, goal: TileRect, touching: boolean): Vec2[] | null {
     const end = this.search(side, tileAt(from.x, from.z), goal, touching);
@@ -152,26 +190,53 @@ export class NavGrid {
 
   private smooth(side: Side, from: Vec2, tiles: number[]): Vec2[] {
     const path: Vec2[] = [];
-    let anchor = from;
+    let anchor = from, spent = 0;
+    // A shortcut across the snow is no shortcut if the road is quicker.
+    const isShortcut = (to: Vec2, tile: number) => side === 'enemy' || !this.paving
+      || this.lineCost(anchor.x, anchor.z, to.x, to.z) <= this.g[tile] - spent + SMOOTHING_SLACK;
     for (let i = 1; i < tiles.length; i++) {
       const next = tileCentre(tiles[i]);
-      if (this.lineClear(side, anchor.x, anchor.z, next.x, next.z)) continue;
+      if (this.lineClear(side, anchor.x, anchor.z, next.x, next.z) && isShortcut(next, tiles[i])) continue;
       const corner = tileCentre(tiles[i - 1]);
       if (i > 1) path.push(corner);
       anchor = corner;
+      spent = this.g[tiles[i - 1]];
     }
     path.push(tileCentre(tiles[tiles.length - 1]));
     return path;
+  }
+
+  /** What a straight walk costs a person, in tiles of open snow. */
+  private lineCost(ax: number, az: number, bx: number, bz: number) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const { tiles, cost } = this.paving!;
+    const steps = Math.max(1, Math.ceil(length * 2));
+    let paved = 0;
+    for (let i = 0; i < steps; i++) {
+      const k = (i + 0.5) / steps;
+      if (tiles[tileAt(ax + (bx - ax) * k, az + (bz - az) * k)]) paved++;
+    }
+    return length * (1 - (paved / steps) * (1 - cost));
+  }
+
+  /** Never overestimates: any saving can only be made between reaching the paved area and leaving it. */
+  private estimator(side: Side, goal: TileRect) {
+    const { paving } = this;
+    if (side === 'enemy' || !paving) return (x: number, y: number) => octile(x, y, goal);
+    const { bounds, cost } = paving;
+    const leaving = rectGap(goal, bounds);
+    return (x: number, y: number) => {
+      const direct = octile(x, y, goal), unpaved = octile(x, y, bounds) + leaving;
+      return unpaved >= direct ? direct : unpaved + (direct - unpaved) * cost;
+    };
   }
 
   private search(side: Side, start: number, goal: TileRect, touching: boolean): number {
     const { g, f, parent, seen, closed } = this;
     const cost = this.cost[side];
     const id = ++this.searchId;
-    const heuristic = (x: number, y: number) => {
-      const dx = Math.max(goal.x0 - x, 0, x - goal.x1), dy = Math.max(goal.y0 - y, 0, y - goal.y1);
-      return Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
-    };
+    const heuristic = this.estimator(side, goal);
+    const paving = side === 'unit' ? this.paving : null;
     this.heapSize = 0;
     g[start] = 0;
     f[start] = heuristic(start % MAP_SIZE, Math.floor(start / MAP_SIZE));
@@ -193,7 +258,7 @@ export class NavGrid {
           if (cost[n] === BLOCKED || closed[n] === id) continue;
           const diagonal = dx !== 0 && dy !== 0;
           if (diagonal && (cost[n] !== OPEN || cost[t + dx] !== OPEN || cost[t + dy * MAP_SIZE] !== OPEN)) continue;
-          const candidate = g[t] + cost[n] * (diagonal ? SQRT2 : 1);
+          const candidate = g[t] + (paving && paving.tiles[n] ? paving.cost : cost[n]) * (diagonal ? SQRT2 : 1);
           if (seen[n] === id && candidate >= g[n]) continue;
           seen[n] = id;
           g[n] = candidate;
@@ -239,32 +304,36 @@ export class NavGrid {
   private refreshRegions() {
     if (this.regionVersion === this.version) return;
     this.regionVersion = this.version;
-    this.region.fill(0);
+    const { region, bfs } = this;
+    const cost = this.cost.unit;
+    region.fill(0);
     let label = 0, largest = 0;
     for (let start = 0; start < TILES; start++) {
-      if (this.region[start] || this.cost.unit[start] !== OPEN) continue;
+      if (region[start] || cost[start] !== OPEN) continue;
       label++;
       let size = 0, top = 0;
-      this.bfs[top++] = start;
-      this.region[start] = label;
-      const visit = (n: number) => {
-        if (this.region[n] || this.cost.unit[n] !== OPEN) return;
-        this.region[n] = label;
-        this.bfs[top++] = n;
-      };
+      bfs[top++] = start;
+      region[start] = label;
       while (top > 0) {
-        const t = this.bfs[--top];
+        const t = bfs[--top];
         size++;
-        const x = t % MAP_SIZE;
-        if (x > 0) visit(t - 1);
-        if (x < MAP_SIZE - 1) visit(t + 1);
-        if (t >= MAP_SIZE) visit(t - MAP_SIZE);
-        if (t < TILES - MAP_SIZE) visit(t + MAP_SIZE);
+        const x = t % MAP_SIZE, above = t - MAP_SIZE, below = t + MAP_SIZE;
+        if (x > 0 && !region[t - 1] && cost[t - 1] === OPEN) { region[t - 1] = label; bfs[top++] = t - 1; }
+        if (x < MAP_SIZE - 1 && !region[t + 1] && cost[t + 1] === OPEN) { region[t + 1] = label; bfs[top++] = t + 1; }
+        if (above >= 0 && !region[above] && cost[above] === OPEN) { region[above] = label; bfs[top++] = above; }
+        if (below < TILES && !region[below] && cost[below] === OPEN) { region[below] = label; bfs[top++] = below; }
       }
       if (size > largest) { largest = size; this.mainRegion = label; }
     }
   }
 }
+
+const diagonalLength = (dx: number, dy: number) => Math.max(dx, dy) + (SQRT2 - 1) * Math.min(dx, dy);
+/** Shortest walk from a tile to a rectangle over open ground. */
+const octile = (x: number, y: number, r: TileRect) =>
+  diagonalLength(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+const rectGap = (a: TileRect, b: TileRect) =>
+  diagonalLength(Math.max(b.x0 - a.x1, 0, a.x0 - b.x1), Math.max(b.y0 - a.y1, 0, a.y0 - b.y1));
 
 /** Shares an edge with (but is not inside) the rectangle. */
 function touches(x: number, y: number, r: TileRect) {

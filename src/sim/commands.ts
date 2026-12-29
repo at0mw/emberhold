@@ -1,14 +1,17 @@
 import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/config';
-import type { BuildingKind, Command, CommandResult, Outfit, Vec2 } from '../shared/types';
+import type { Command, CommandResult, Outfit, Vec2 } from '../shared/types';
 import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
-import { buildingCentre, distance, eachTile, footprint, inBounds } from './geometry';
+import { breakGround, nearestIdleWorker, placeRefusal } from './construction';
+import { buildingCentre, distance } from './geometry';
 import { assignHome } from './homes';
 import { formationSlots } from './movement';
 import { orderInteract } from './orders';
 import { orderEquip } from './outfits';
+import { liftPaving, pave, readTiles } from './paving';
+import { approve, erasePlans, outline } from './plans';
 import { usePower } from './powers';
 import { goIdle, setOrder } from './workers';
-import { addBuilding, credit, missingResource, isAdult, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
+import { credit, missingResource, isAdult, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
 
 const OK: CommandResult = { ok: true };
 const fail = (reason: string): CommandResult => ({ ok: false, reason });
@@ -19,7 +22,7 @@ type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
 export function dispatch(w: World, command: Command): CommandResult {
   if (w.state.status !== 'playing') return fail('The game is over');
   if (w.state.founding) {
-    if (command.type === 'settle') return result(settle(w, command.candidateIds));
+    if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null));
     if (command.type !== 'rerollFounders') return fail('Choose your founders first');
     rerollFounders(w);
     return OK;
@@ -29,6 +32,10 @@ export function dispatch(w: World, command: Command): CommandResult {
     case 'interact': return interact(w, command);
     case 'stop': return stop(w, command);
     case 'build': return build(w, command);
+    case 'pave': return result((command.lift ? liftPaving : pave)(w, readTiles(command.tiles)));
+    case 'plan': return result(outline(w, command.kind, readTiles(command.at)));
+    case 'approve': return approvePlans(w, command);
+    case 'unplan': return result(erasePlans(w, command.planIds));
     case 'demolish': return withBuilding(w, command.buildingId, (b) => demolish(w, b));
     case 'settle':
     case 'rerollFounders': return fail('The hold is already founded');
@@ -41,19 +48,6 @@ export function dispatch(w: World, command: Command): CommandResult {
     case 'power': return result(usePower(w, command.power, command));
     default: return fail('Unknown order');
   }
-}
-
-export function canPlace(w: World, kind: BuildingKind, tx: number, ty: number): CommandResult {
-  const def = BUILDINGS[kind];
-  if (!def || kind === 'core') return fail('Cannot build that');
-  if (w.state.tier < def.tier) return fail(`${def.name} needs the ${TIERS[def.tier as 2 | 3].name}`);
-  if (!Number.isInteger(tx) || !Number.isInteger(ty)) return fail('Outside the map');
-  const rect = footprint(kind, tx, ty);
-  if (!inBounds(rect.x0, rect.y0) || !inBounds(rect.x1, rect.y1)) return fail('Outside the map');
-  let blocker = 0;
-  eachTile(rect, (t) => { blocker ||= w.nav.occupantAt(t); });
-  if (!blocker) return OK;
-  return fail(w.state.nodes.has(blocker) ? 'Resources are in the way' : 'Another building is in the way');
 }
 
 const isPoint = (p: Vec2) => Number.isFinite(p.x) && Number.isFinite(p.z);
@@ -123,29 +117,27 @@ function stop(w: World, command: CommandOf<'stop'>) {
 }
 
 function build(w: World, { kind, tx, ty, workerIds }: CommandOf<'build'>) {
-  const placement = canPlace(w, kind, tx, ty);
-  if (!placement.ok) return placement;
-  const { cost } = BUILDINGS[kind];
-  const missing = missingResource(w, cost);
+  const refusal = placeRefusal(w, kind, tx, ty);
+  if (refusal) return fail(refusal);
+  const missing = missingResource(w, BUILDINGS[kind].cost);
   if (missing) return fail(`Not enough ${missing}`);
-  credit(w, cost, -1);
-  const site = addBuilding(w, kind, tx, ty);
-  const at = buildingCentre(site);
-  w.events.push({ type: 'buildingPlaced', kind, at });
+  const site = breakGround(w, kind, tx, ty);
 
-  const crew = livingUnits(w, workerIds).filter((u) => u.kind === 'worker' && u.downed === null);
-  if (crew.length === 0) crew.push(...nearestIdleWorker(w, at));
+  const crew = crewOf(w, workerIds);
+  // A site placed with nobody selected still gets a builder if anyone is free.
+  const volunteer = crew.length === 0 ? nearestIdleWorker(w, buildingCentre(site)) : null;
+  if (volunteer) crew.push(volunteer);
   markOrdered(w, crew);
   for (const u of crew) orderInteract(w, u, site.id);
   return OK;
 }
 
-/** A site placed with nobody selected still gets a builder if anyone is free. */
-function nearestIdleWorker(w: World, at: Vec2): SimUnit[] {
-  return [...w.state.units.values()]
-    .filter((u) => u.kind === 'worker' && u.downed === null && u.order.type === 'idle')
-    .sort((a, b) => distance(a, at) - distance(b, at))
-    .slice(0, 1);
+const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => u.kind === 'worker' && u.downed === null);
+
+function approvePlans(w: World, { planIds, approved, workerIds }: CommandOf<'approve'>) {
+  const crew = crewOf(w, workerIds);
+  if (approved) markOrdered(w, crew);
+  return result(approve(w, planIds, approved, crew));
 }
 
 function demolish(w: World, b: SimBuilding) {

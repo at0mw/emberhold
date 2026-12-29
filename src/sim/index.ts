@@ -1,62 +1,85 @@
+import type { Vec2 } from '../shared/types';
 import type { Simulation } from '../shared/view';
-import { updateClimate } from './climate';
-import { rechargeBarriers } from './barriers';
 import { rerollFounders, updatePod } from './arrivals';
+import { rechargeBarriers } from './barriers';
+import { updatePeople } from './behaviour';
+import { updateClimate } from './climate';
 import { updateTurrets } from './combat';
-import { canPlace, dispatch } from './commands';
+import { surroundings } from './comfort';
+import { dispatch } from './commands';
+import { placeRefusal } from './construction';
 import { updateEnemies } from './enemies';
+import { lookAround } from './exploration';
 import { burnCoal, updateHeat } from './heat';
 import { generateMap } from './mapgen';
 import { moveAll } from './movement';
+import { paveRefusal } from './paving';
+import { planRefusal, updatePlans } from './plans';
 import { updatePowers } from './powers';
-import { updatePeople } from './behaviour';
+import { readWorld, writeWorld } from './save';
 import { advanceTier } from './tier';
 import { updateWarmth } from './warmth';
-import { createWaveDirector } from './waves';
+import { prepareWaves, updateWaves } from './waves';
 import { createWorld, DT, isAdult, type World } from './world';
 
 export function createSimulation(seed: number): Simulation {
   const world = createWorld(seed);
-  const { state } = world;
   generateMap(world);
-  const waves = createWaveDirector(world);
   updateClimate(world);
   updateHeat(world);
   rerollFounders(world);
-  waves.update();
-  let ticks = 0;
+  prepareWaves(world);
+  return operate(world);
+}
 
+/** Carries on from the text of `Simulation.save`; null when it is damaged, foreign or from another version. */
+export function restoreSimulation(save: string): Simulation | null {
+  const world = readWorld(save);
+  return world && operate(world);
+}
+
+function operate(world: World): Simulation {
+  const verdict = (reason: string | null) => (reason === null ? { ok: true as const } : { ok: false as const, reason });
   return {
-    state,
-    tick() {
-      rememberPositions(world);
-      if (state.status !== 'playing' || state.founding) return;
-      state.time = ++ticks * DT;
-      updateClimate(world);
-      updatePowers(world);
-      burnCoal(world);
-      updateHeat(world);
-      world.unitHash.rebuild(state.units.values());
-      world.enemyHash.rebuild(state.enemies.values());
-      advanceTier(world);
-      updatePod(world);
-      updateWarmth(world);
-      updatePeople(world, ticks);
-      updateTurrets(world);
-      rechargeBarriers(world);
-      updateEnemies(world, ticks);
-      moveAll(world);
-      if (isLost(world)) {
-        state.status = 'lost';
-        world.events.push({ type: 'gameOver', won: false });
-        return;
-      }
-      waves.update();
-    },
+    state: world.state,
+    tick: () => tick(world),
+    save: () => writeWorld(world),
     dispatch: (command) => dispatch(world, command),
-    canPlace: (kind, tx, ty) => canPlace(world, kind, tx, ty),
+    canPlace: (kind, tx, ty) => verdict(placeRefusal(world, kind, tx, ty)),
+    canPave: (tx, ty) => verdict(paveRefusal(world, tx, ty)),
+    canPlan: (kind, tx, ty) => verdict(planRefusal(world, kind, tx, ty)),
+    comfortAt: (x, z) => surroundings(world, { x, z } satisfies Vec2).comfort,
     drainEvents: () => world.events.splice(0),
   };
+}
+
+function tick(w: World) {
+  const { state } = w;
+  rememberPositions(w);
+  if (state.status !== 'playing' || state.founding) return;
+  state.time = ++w.tick * DT;
+  updateClimate(w);
+  updatePowers(w);
+  burnCoal(w);
+  updateHeat(w);
+  w.unitHash.rebuild(state.units.values());
+  w.enemyHash.rebuild(state.enemies.values());
+  advanceTier(w);
+  updatePod(w);
+  updateWarmth(w);
+  updatePlans(w);
+  updatePeople(w, w.tick);
+  updateTurrets(w);
+  rechargeBarriers(w);
+  updateEnemies(w, w.tick);
+  moveAll(w);
+  lookAround(w);
+  if (isLost(w)) {
+    state.status = 'lost';
+    w.events.push({ type: 'gameOver', won: false });
+    return;
+  }
+  updateWaves(w);
 }
 
 function rememberPositions(w: World) {

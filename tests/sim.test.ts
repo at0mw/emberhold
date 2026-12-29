@@ -3,7 +3,7 @@ import { BUILDINGS, ENEMIES, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS
 import type { Command, Enemy, Outfit, Unit } from '../src/shared/types';
 import { createSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
-import { CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
+import { CENTRE, findSpot, harness, ids, nearestNode, raiders, type Harness } from './helpers';
 
 const tempAt = (h: Harness, x: number, z: number) =>
   h.state.weather.ambient + h.state.heat[Math.floor(z) * MAP_SIZE + Math.floor(x)];
@@ -31,8 +31,9 @@ describe('map', () => {
     const nodes = [...state.nodes.values()];
     const within = (kind: string, r: number) =>
       nodes.filter((n) => n.kind === kind && Math.hypot(n.x - CENTRE, n.z - CENTRE) <= r).length;
-    expect(within('pine', 100)).toBeGreaterThan(300);
-    expect(within('pine', 100)).toBeLessThan(1000);
+    expect(within('pine', 50)).toBeGreaterThan(300);
+    expect(within('pine', 50)).toBeLessThan(1000);
+    expect(nodes.length).toBeLessThan(4500);
     expect(within('pine', 17)).toBeGreaterThan(20);
     expect(within('coalSeam', 13)).toBeGreaterThanOrEqual(1);
     expect(within('wreck', 14)).toBeGreaterThanOrEqual(1);
@@ -72,7 +73,7 @@ describe('economy', () => {
     for (const u of h.units('worker')) { u.person.skills.building = 3; u.person.traits = []; }
     const spot = findSpot(h.sim, 'greenhouse', 4)!;
     expect(h.sim.dispatch({ type: 'build', kind: 'greenhouse', ...spot, workerIds: crew }).ok).toBe(true);
-    expect(h.state.stock.wood).toBe(START_STOCK.wood - 80);
+    expect(h.state.stock.wood).toBe(START_STOCK.wood - BUILDINGS.greenhouse.cost.wood!);
     h.run(BUILDINGS.greenhouse.buildTime);
     const [dome] = h.buildings('greenhouse');
     expect(dome.progress).toBe(1);
@@ -83,7 +84,7 @@ describe('economy', () => {
     for (const id of crew) {
       const u = h.state.units.get(id)!;
       expect(u.activity).toBe('farming');
-      expect(u.x > dome.tx && u.x < dome.tx + 3 && u.z > dome.ty && u.z < dome.ty + 3).toBe(true);
+      expect(u.x > dome.tx && u.x < dome.tx + 4 && u.z > dome.ty && u.z < dome.ty + 4).toBe(true);
     }
     h.sim.dispatch({ type: 'move', unitIds: crew, x: CENTRE + 4, z: CENTRE + 5 });
     h.run(5);
@@ -122,8 +123,8 @@ describe('command validation', () => {
       { type: 'move', unitIds: [worker], x: NaN, z: 1 },
       { type: 'interact', unitIds: [worker], targetId: 9999 },
       { type: 'interact', unitIds: [rifle], targetId: pine.id },
-      { type: 'build', kind: 'workshop', tx: 40, ty: 40, workerIds: [worker] },
-      { type: 'build', kind: 'core', tx: 40, ty: 40, workerIds: [worker] },
+      { type: 'build', kind: 'workshop', tx: CENTRE - 8, ty: CENTRE - 8, workerIds: [worker] },
+      { type: 'build', kind: 'core', tx: CENTRE - 8, ty: CENTRE - 8, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: -1, ty: 4, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: core.tx, ty: core.ty, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: Math.floor(pine.x), ty: Math.floor(pine.z), workerIds: [worker] },
@@ -134,7 +135,7 @@ describe('command validation', () => {
       { type: 'assignHome', unitIds: [worker], buildingId: 9999 },
       { type: 'assignHome', unitIds: [worker], buildingId: core.id },
       { type: 'assignHome', unitIds: [], buildingId: null },
-      { type: 'settle', candidateIds: [] },
+      { type: 'settle', candidateIds: [], guardId: null },
       { type: 'acceptPod', candidateId: 1 },
       { type: 'upgradeTier' },
       { type: 'power', power: 'flare', x: 1, z: 1 },
@@ -272,8 +273,8 @@ describe('movement', () => {
     const rifle = armed(h);
     for (const u of h.state.units.values()) if (u !== rifle) h.state.units.delete(u.id);
     // Borrow the first arrival of the first night and set it down outside the wall, beyond rifle range.
-    h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
-    const [husk] = h.state.enemies.values();
+    h.run(waveTime(1) + 5, () => raiders(h.state).length > 0);
+    const [husk] = raiders(h.state);
     const at = (z: number) => ({ x: CENTRE + 0.5, z, prevX: CENTRE + 0.5, prevZ: z });
     Object.assign(rifle, at(wallZ - 4), { warmth: 100 });
     h.sim.dispatch({ type: 'stop', unitIds: [rifle.id] });
@@ -289,8 +290,9 @@ describe('movement', () => {
   it('burns whatever strikes a barrier, and recharges it once left alone', () => {
     const h = harness();
     bystander(h);
-    h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
-    const [husk] = h.state.enemies.values();
+    h.run(waveTime(1) + 5, () => raiders(h.state).length > 0);
+    const [husk] = raiders(h.state);
+    h.state.explored.fill(1);
     const x = Math.floor(husk.x), y = Math.floor(husk.z);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;

@@ -1,13 +1,14 @@
-import { BUILDINGS, HOME_SLOTS, MAP_SIZE } from '../shared/config';
+import { BUILDINGS, HOME_SLOTS } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { buildingCentre, buildingRect, distance, doorstep, tileAt, tileCentre, turnToward } from './geometry';
+import { buildingCentre, buildingRect, CENTRE, distance, doorstep, tileAt, tileCentre, turnToward } from './geometry';
 import { approach, clearGoal, setGoal } from './movement';
 import { DANGER_RADIUS, TURN_SPEED } from './tuning';
 import { DT, leaveShelter, type SimBuilding, type SimUnit, type World } from './world';
 
-const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 const FIRESIDE_SPOTS = 14;
 const FIRESIDE_RADIUS = 3.6;
+/** Closer in around the little stove of a shelter. */
+const STOVESIDE_RADIUS = 2.1;
 /** Ticks between looks for a better place to shelter. */
 const SEEK_TICKS = 20;
 
@@ -154,13 +155,15 @@ function swapWith(w: World, u: SimUnit, home: SimBuilding, movers: SimUnit[]) {
 export function rest(w: World, u: SimUnit, tick: number) {
   if (!u.resting) {
     u.resting = true;
+    // Out of the dome first, if that is where dusk finds them.
+    if (u.insideId === null) leaveShelter(u);
     clearGoal(u);
   }
   u.targetId = null;
   const shelter = fitsIndoors(u) ? findShelter(w, u, tick) : null;
   if (!shelter) {
     if (u.insideId !== null) leaveShelter(u);
-    standByFire(w, u);
+    standByFire(w, u, CENTRE, FIRESIDE_RADIUS);
     return;
   }
   if (u.insideId === shelter.id) {
@@ -175,6 +178,17 @@ export function rest(w: World, u: SimUnit, tick: number) {
   u.planted = false;
   u.sheltered = true;
   u.insideId = shelter.id;
+}
+
+/** Sits the night out beside the stove of a relit shelter rather than walk home through the dark. */
+export function restByStove(w: World, u: SimUnit, stove: Vec2) {
+  if (!u.resting) {
+    u.resting = true;
+    leaveShelter(u);
+    clearGoal(u);
+  }
+  u.targetId = null;
+  standByFire(w, u, stove, STOVESIDE_RADIUS);
 }
 
 /** Back to whatever they were doing before. */
@@ -222,7 +236,8 @@ function freeFloorSlot(w: World, u: SimUnit, b: SimBuilding): number | null {
   return slot < 0 ? null : slot;
 }
 
-function reachDoor(w: World, u: SimUnit, b: SimBuilding) {
+/** Walks up to a door, or to any wall when something blocks it; true once there. */
+export function reachDoor(w: World, u: SimUnit, b: SimBuilding) {
   const door = doorstep(b);
   if (!w.nav.isFreeAt('unit', door.x, door.z)) return approach(w, u, buildingRect(b));
   const gap = distance(u, door);
@@ -245,12 +260,12 @@ function settle(w: World, u: SimUnit, b: SimBuilding) {
   u.heading = turnToward(u.heading, slot.heading, TURN_SPEED * DT);
 }
 
-/** Waits in the Core's glow, circling away from anything that comes too near. */
-function standByFire(w: World, u: SimUnit) {
+/** Waits in the glow of a fire, circling away from anything that comes too near. */
+function standByFire(w: World, u: SimUnit, fire: Vec2, radius: number) {
   const threat = w.enemyHash.nearest(u.x, u.z, DANGER_RADIUS);
   const spots = Array.from({ length: FIRESIDE_SPOTS }, (_, i) => {
     const angle = (i / FIRESIDE_SPOTS) * Math.PI * 2;
-    return { x: CENTRE.x + Math.sin(angle) * FIRESIDE_RADIUS, z: CENTRE.z + Math.cos(angle) * FIRESIDE_RADIUS };
+    return { x: fire.x + Math.sin(angle) * radius, z: fire.z + Math.cos(angle) * radius };
   });
   let spot = spots[(u.id * 5) % FIRESIDE_SPOTS];
   if (threat) spot = spots.reduce((a, b) => (distance(b, threat) > distance(a, threat) ? b : a));

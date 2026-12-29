@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDINGS, DAY_LENGTH, DOWNED, FAMILY, HOME_SLOTS, MAP_SIZE, NIGHT_START, POD, START_STOCK, UNITS } from '../src/shared/config';
 import type { Building, Command, Outfit, Person, Unit } from '../src/shared/types';
 import type { SimUnit } from '../src/sim/world';
-import { CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
+import { CENTRE, findSpot, harness, ids, nearestNode, raiders, type Harness } from './helpers';
 
 const DUSK = NIGHT_START * DAY_LENGTH;
 const reason = (h: Harness, c: Command) => { const r = h.sim.dispatch(c); return r.ok ? 'ok' : r.reason; };
@@ -114,8 +114,8 @@ describe('outfits', () => {
     expect(reason(h, { type: 'equip', unitIds: [u.id], outfit: 'walker' })).toBe('ok');
     h.run(60, () => u.kind === 'walker');
     expect(u.kind).toBe('walker');
-    h.run(DUSK + 60, () => h.state.enemies.size > 0);
-    const [husk] = h.state.enemies.values();
+    h.run(DUSK + 60, () => raiders(h.state).length > 0);
+    const [husk] = raiders(h.state);
     u.hp = 1;
     Object.assign(husk, { x: u.x + 1, z: u.z, hp: 1000 });
     h.run(20, () => u.kind === 'worker');
@@ -247,8 +247,8 @@ describe('homes', () => {
     expect(reason(h, { type: 'interact', unitIds: ids(home.residentIds.map((id) => ({ id }))), targetId: home.id })).toBe('ok');
     inPeace(h, 20, () => home.residentIds.every((id) => h.state.units.get(id)!.insideId === home.id));
     expect(soldier.insideId).toBe(home.id);
-    h.run(DUSK + 60, () => h.state.enemies.size > 0);
-    const [husk] = h.state.enemies.values();
+    h.run(DUSK + 60, () => raiders(h.state).length > 0);
+    const [husk] = raiders(h.state);
     const siege = () => {
       for (const e of h.state.enemies.values()) if (e !== husk) h.state.enemies.delete(e.id);
       Object.assign(husk, { hp: 1e6, x: home.tx - 0.4, z: home.ty + 1.5, targetBuilding: home.id, targetUnit: null });
@@ -272,7 +272,7 @@ describe('the downed', () => {
     h.run(0.1);
     expect(u.activity).toBe('downed');
     expect(u.downed).toBeGreaterThan(DOWNED.seconds - 1);
-    expect(reason(h, { type: 'move', unitIds: [u.id], x: 50, z: 50 })).toContain('down');
+    expect(reason(h, { type: 'move', unitIds: [u.id], x: CENTRE, z: CENTRE })).toContain('down');
     h.run(15, () => people(h).some((o) => o.activity === 'tending'));
     expect(people(h).filter((o) => o.activity === 'tending')).toHaveLength(1);
     h.run(8, () => u.downed === null);
@@ -306,7 +306,7 @@ describe('the downed', () => {
     const before = partner.person.morale;
     // Far beyond anybody's reach in time.
     fell(h, u);
-    Object.assign(u, { x: 2.5, z: 2.5, prevX: 2.5, prevZ: 2.5 });
+    Object.assign(u, { x: CENTRE - 45.5, z: CENTRE - 45.5, prevX: CENTRE - 45.5, prevZ: CENTRE - 45.5 });
     h.run(0.05);
     for (const o of people(h)) if (o !== u) h.sim.dispatch({ type: 'move', unitIds: [o.id], x: CENTRE + 5, z: CENTRE + 5 });
     inPeace(h, DOWNED.seconds + 1, () => !h.state.units.has(u.id));
@@ -354,7 +354,7 @@ describe('families', () => {
     const [child] = h.units('child');
     expect(child.person.parentIds).toHaveLength(2);
     expect(child.person.homeId).toBe(h.state.units.get(child.person.parentIds[0])!.person.homeId);
-    expect(reason(h, { type: 'move', unitIds: [child.id], x: 40, z: 40 })).toContain('child');
+    expect(reason(h, { type: 'move', unitIds: [child.id], x: CENTRE, z: CENTRE })).toContain('child');
     expect(reason(h, { type: 'equip', unitIds: [child.id], outfit: 'rifleman' })).toContain('child');
     expectConsistent(h);
 
@@ -390,8 +390,8 @@ describe('families', () => {
     const h = settled();
     inPeace(h, 900, () => { h.state.stock.food = 5000; return h.units('child').length > 0; });
     const [child] = h.units('child');
-    h.run(300, () => h.state.enemies.size > 0);
-    const [husk] = h.state.enemies.values() as Iterable<{ targetUnit: number | null; x: number; z: number }>;
+    h.run(300, () => raiders(h.state).length > 0);
+    const [husk] = raiders(h.state);
     for (let i = 0; i < 40; i++) {
       Object.assign(child, { insideId: null, sheltered: false, x: husk.x + 0.5, z: husk.z });
       h.run(0.1);
@@ -442,7 +442,7 @@ it('stays consistent and deterministic under a barrage of random commands', () =
     for (let t = 0; t < 700 && h.state.status === 'playing'; t++) {
       Object.assign(h.state.stock, { food: 800, wood: 800, coal: 800, steel: 800 });
       h.buildings('core')[0].hp = BUILDINGS.core.hp;
-      for (const [id, e] of h.state.enemies) if (h.state.enemies.size > 3) h.state.enemies.delete(id); else e.hp = Math.min(e.hp, 30);
+      for (const e of raiders(h.state)) if (raiders(h.state).length > 3) h.state.enemies.delete(e.id); else e.hp = Math.min(e.hp, 30);
       const unitIds = people(h).filter(() => random(3) === 0).map((u) => u.id);
       const building = pick([...h.state.buildings.values()]) as Building;
       const anyone = pick(people(h))!;

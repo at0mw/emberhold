@@ -7,7 +7,9 @@ import { chase, clearGoal, faceToward, setGoal } from './movement';
 import { marksmanship, practise } from './people/skills';
 import { ENGAGE_MARGIN, LEASH, SHOOTING_PRACTICE, TURRET_TURN_SPEED, WALL_STANDOFF } from './tuning';
 import { goIdle, walkTo } from './workers';
-import { DT, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { hurtEnemy } from './enemies';
+import { search } from './sites';
+import { DT, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** Turrets fire once aimed within this many radians. */
 const AIM_TOLERANCE = 0.2;
@@ -25,8 +27,14 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
     else goIdle(u);
     return;
   }
+  if (order.type === 'search') {
+    const enemy = acquire(w, u, weapon, u);
+    if (enemy) engage(w, u, enemy, weapon);
+    else search(w, u, order.siteId);
+    return;
+  }
   if (order.type === 'move') {
-    const enemy = order.attack ? acquire(w, u, weapon, u) : null;
+    const enemy = order.attack ? acquire(w, u, weapon, u, true) : null;
     if (enemy) engage(w, u, enemy, weapon);
     else walkTo(w, u, order);
     return;
@@ -85,10 +93,10 @@ function manWall(w: World, u: SimUnit, enemy: SimEnemy, wall: Vec2) {
   faceToward(u, enemy);
 }
 
-/** Keeps the current target while it stays near `anchor`, otherwise picks the closest one. */
-function acquire(w: World, u: SimUnit, weapon: Weapon, anchor: Vec2): SimEnemy | null {
+/** Keeps the current target while it stays near `anchor`, otherwise picks the closest one. Lets sleepers lie unless told to go looking for a fight. */
+function acquire(w: World, u: SimUnit, weapon: Weapon, anchor: Vec2, sleepersToo = false): SimEnemy | null {
   const sight = weapon.range + ENGAGE_MARGIN;
-  const isNear = (e: SimEnemy) => distance(e, anchor) < LEASH + weapon.range;
+  const isNear = (e: SimEnemy) => (sleepersToo || !e.dormant) && distance(e, anchor) < LEASH + weapon.range;
   const current = u.targetId === null ? undefined : w.state.enemies.get(u.targetId);
   if (current && isNear(current) && distance(u, current) <= weapon.range + ENEMIES[current.kind].radius) return current;
   return w.enemyHash.nearest(u.x, u.z, sight, isNear);
@@ -105,22 +113,22 @@ function engage(w: World, u: SimUnit, enemy: SimEnemy, weapon: Weapon) {
   faceToward(u, enemy);
   if (u.cooldown > 0) return;
   u.cooldown = weapon.cooldown;
-  u.person.kills += fire(w, u, enemy, weapon, u.kind);
+  u.person.kills += fire(w, u, enemy, weapon, u.kind, u);
   practise(w, u, 'shooting', weapon.cooldown * SHOOTING_PRACTICE);
-  if (enemy.hp > 0 && enemy.kind !== 'breaker' && distance(u, enemy) < 9) {
+  if (enemy.hp > 0 && (enemy.kind !== 'breaker' || enemy.lair) && distance(u, enemy) < 9) {
     enemy.targetUnit ??= u.id;
     enemy.aggroUntil = w.state.time + AGGRO_ON_HIT;
   }
 }
 
 /** Returns how many enemies the shot finished. */
-function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: UnitKind | 'turret'): number {
+function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: UnitKind | 'turret', by: SimUnit | null = null): number {
   const at = { x: enemy.x, z: enemy.z };
   w.events.push({ type: 'shot', from: { x: from.x, z: from.z }, to: at, shooter });
-  let kills = hurtEnemy(w, enemy, weapon.damage) ? 1 : 0;
+  let kills = hurtEnemy(w, enemy, weapon.damage, by) ? 1 : 0;
   if (!weapon.splash) return kills;
   w.enemyHash.near(at.x, at.z, weapon.splash + 1, (other) => {
-    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage)) kills++;
+    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage, by)) kills++;
   });
   return kills;
 }
@@ -135,7 +143,7 @@ export function updateTurrets(w: World) {
 function updateTurret(w: World, b: SimBuilding, weapon: Weapon) {
   b.cooldown = Math.max(0, b.cooldown - DT);
   const centre = buildingCentre(b);
-  const inRange = (e: SimEnemy) => distance(e, centre) <= weapon.range + e.radius;
+  const inRange = (e: SimEnemy) => !e.dormant && distance(e, centre) <= weapon.range + e.radius;
   let target = b.targetId === null ? undefined : w.state.enemies.get(b.targetId);
   if (!target || !inRange(target)) target = w.enemyHash.nearest(centre.x, centre.z, weapon.range + 1, inRange) ?? undefined;
   b.targetId = target?.id ?? null;

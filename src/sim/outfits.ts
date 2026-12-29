@@ -112,7 +112,8 @@ function serve(w: World, b: SimBuilding) {
 }
 
 function change(w: World, u: SimUnit, outfit: Outfit) {
-  credit(w, UNITS[u.kind].cost, DEMOLISH_REFUND);
+  if (!u.freeKit) credit(w, UNITS[u.kind].cost, DEMOLISH_REFUND);
+  u.freeKit = false;
   changeKind(u, outfit);
   finishJob(u);
   if (outfit === 'worker' && u.formerJob) {

@@ -1,7 +1,8 @@
 import { FLARE, MAP_SIZE, POWERS } from '../shared/config';
 import type { PowerKind, Vec2 } from '../shared/types';
 import { distance } from './geometry';
-import { DT, hurtEnemy, type World } from './world';
+import { hurtEnemy } from './enemies';
+import { DT, type World } from './world';
 
 const KINDS = Object.keys(POWERS) as PowerKind[];
 

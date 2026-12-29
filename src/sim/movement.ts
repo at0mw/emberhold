@@ -1,6 +1,7 @@
 import { UNITS, WARMTH } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
+import { footing } from './paving';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
 import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -67,8 +68,8 @@ function requestPath(w: World, m: Mover) {
 
 export function moveAll(w: World) {
   solvePaths(w);
-  for (const u of w.state.units.values()) step(w, u, u.speed);
-  for (const e of w.state.enemies.values()) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1));
+  for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u));
+  for (const e of w.state.enemies.values()) if (!e.dormant) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1));
   separate(w);
 }
 
@@ -79,7 +80,7 @@ function solvePaths(w: World) {
   while (done < w.pathQueue.length && w.nav.expanded < PATH_BUDGET) {
     const m = w.pathQueue[done++];
     // Under a roof people walk straight to their spot.
-    if (isExempt(m)) m.needsPath = false;
+    if (isIndoors(m)) m.needsPath = false;
     else if (m.hp > 0 && m.needsPath && m.goal) solvePath(w, m, m.goal);
   }
   w.pathQueue.splice(0, done);
@@ -100,7 +101,7 @@ function solvePath(w: World, m: Mover, goal: Goal) {
     return;
   }
   const { x, z } = goal.point;
-  if (nav.lineClear(m.side, start.x, start.z, x, z)) {
+  if (nav.straightIsBest(m.side, start, goal.point)) {
     m.path = [goal.point];
     return;
   }
@@ -181,10 +182,10 @@ function walk(m: Mover, to: Vec2, length: number, free: (x: number, z: number) =
   return 0;
 }
 
-/** Where someone on a blocked tile leaves it: homes by the door, anything else by the shortest way, in a hurry. */
+/** Where someone on a blocked tile leaves it: homes and domes by the door, anything else by the shortest way, in a hurry. */
 function wayOut(w: World, m: Mover): { to: Vec2 | null; speed: number } {
   const building = w.state.buildings.get(w.nav.occupantAt(tileAt(m.x, m.z)));
-  if (m.side === 'unit' && building?.kind === 'habitat' && building.progress >= 1) {
+  if (m.side === 'unit' && building && (building.kind === 'habitat' || building.kind === 'greenhouse') && building.progress >= 1) {
     const door = doorstep(building);
     if (w.nav.isFreeAt('unit', door.x, door.z)) return { to: door, speed: m.speed };
   }
@@ -239,7 +240,9 @@ function nudge(w: World, m: Mover, dx: number, dz: number) {
   if (w.nav.isFreeAt(m.side, m.x, m.z + dz)) m.z += dz;
 }
 
-const isExempt = (m: Mover) => 'sheltered' in m && (m as SimUnit).sheltered;
+const isIndoors = (m: Mover) => 'sheltered' in m && (m as SimUnit).sheltered;
+/** Neither pushes nor is pushed: people indoors and whatever is asleep. */
+const isExempt = (m: Mover) => isIndoors(m) || ('dormant' in m && (m as SimEnemy).dormant);
 const mass = (m: Mover) => m.radius * m.radius * (m.planted ? 6 : 1);
 
 /** Gently pushes overlapping bodies apart, heavier ones less. */
@@ -267,7 +270,7 @@ function separate(w: World) {
     unitHash.near(u.x, u.z, u.radius + WIDEST, (other) => against(u, other));
     enemyHash.near(u.x, u.z, u.radius + WIDEST, (other) => against(u, other));
   }
-  for (const e of w.state.enemies.values()) enemyHash.near(e.x, e.z, e.radius + WIDEST, (other) => against(e, other));
+  for (const e of w.state.enemies.values()) if (!e.dormant) enemyHash.near(e.x, e.z, e.radius + WIDEST, (other) => against(e, other));
 }
 
 /** Workers squeeze past one another so supply lines keep flowing. */

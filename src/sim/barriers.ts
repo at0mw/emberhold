@@ -1,9 +1,8 @@
-import { BARRIER, BUILDINGS, MAP_SIZE } from '../shared/config';
+import { BARRIER, BUILDINGS } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { distance, tileAt } from './geometry';
+import { CENTRE, distance, tileAt } from './geometry';
 import { DT, type World } from './world';
 
-const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 const STEP = 0.25;
 
 export function rechargeBarriers(w: World) {
