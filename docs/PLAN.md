@@ -1,7 +1,7 @@
 # Emberhold: plan
 
 **Pitch.** Age of Mythology's base-building, in Frostpunk's weather. One hold, one fire, ten nights.
-There is no rival base: the frozen walk in from beyond the map edge every nightfall.
+There is no rival base: the frozen climb out of burrows around the hold every nightfall.
 
 ## Pillars
 1. **Warm vs cold.** Everything you build glows amber; everything else is blue, dark and moving. Heat melts snow, so your territory is literally visible.
@@ -64,3 +64,24 @@ One save, in the browser: at each dawn, from the pause menu and when the page is
 
 ## A guard from the start
 One founder lands with a rifle, chosen on the founder screen (the best shot by default), so the first night is no surprise.
+
+## Round one: a hold that runs and remembers (in progress)
+- **Priorities.** Every villager ranks wood, coal, steel, food and building from 1 (first) to 4 (last), or never. One click makes a job their main one; the roster has the full grid. Newcomers start with what they are good at.
+- **They find the work.** A workplace with room first, then the nearest safe source, then their next choice. Direct orders always win, and they go back to work afterwards. Curfew and the cold still come first, and nobody goes into the wilds unasked.
+- **Targets.** "Keep at least 200 coal": while short, suitable people switch to it.
+- **Story book.** Births, couples, deaths, raids, ages and discoveries write themselves into a book, a page a day, with names and pasts. It is saved with the game and can be kept when the game ends.
+- **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
+
+## Round two: living woods (later)
+- **Regrowth.** Saplings slowly spread from surviving trees, never near buildings or roads. A forest felled to the last tree is gone unless replanted.
+- **Felling areas.** Drag over woods to mark them for clearing.
+- **Arboretum.** A second-age dome giving slow, steady wood and a little morale. In the third age it becomes a Synthesiser: synthetic wood pressed from plant fibre with heat, so wood competes with food and coal. Villagers who put wood first work there before going to the trees.
+
+## Round three: forests to walk into (later)
+- **Walkable woods.** Slow ground instead of a wall, with the canopy fading around your people as roofs do.
+- **Cover.** Harder to see and hit inside, but shorter range. Raiders get the same, so clearing the trees by your walls is a real choice.
+- **Risks.** Pathfinding, speed and balance: built and measured on its own.
+
+## Round four: quests (later)
+- **Collapse a burrow.** Take a party down to quieten one side for a few nights. The others send more, and it is dug open again, so raids never dry up.
+- Quests can use burrows, forests and sites, and are told in the story book.

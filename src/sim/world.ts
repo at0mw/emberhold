@@ -193,7 +193,7 @@ export function createWorld(seed: number): World {
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
-      sites: new Map(), plans: new Map(),
+      sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: null, steel: null },
       weather: { timeOfDay: 0, day: 1, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
       wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0 },
       powers: { overdrive: { cooldown: 0, active: 0 }, flare: { cooldown: 0, active: 0 } },
@@ -222,6 +222,7 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     downedBy: 'killed', tended: 0, attendedAt: -Infinity, weakUntil: 0, safeUntil: 0,
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
+    priorities: { food: 3, wood: 3, coal: 3, steel: 3, building: 3 }, job: null, waiting: false,
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;
@@ -244,7 +245,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2): SimEnemy {
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
     ...createMover('enemy', at, def.hp, def.radius, def.speed),
-    id: w.nextId++, kind, dormant: false, lair: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    id: w.nextId++, kind, dormant: false, emerging: 0, lair: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);

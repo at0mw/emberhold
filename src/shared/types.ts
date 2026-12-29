@@ -20,6 +20,11 @@ export type Tier = 1 | 2 | 3;
 
 export interface Vec2 { x: number; z: number }
 
+/** Kinds of work villagers find for themselves. */
+export type JobKind = ResourceKind | 'building';
+/** 1 is done first, 4 last, 0 never. */
+export type Priority = 0 | 1 | 2 | 3 | 4;
+
 export type Sex = 'female' | 'male';
 export type SkillKind = 'labour' | 'building' | 'farming' | 'shooting';
 export type TraitKind =
@@ -58,7 +63,7 @@ export interface Person {
 /** Someone who could join: a founder to pick, or a passenger in orbit. */
 export interface Candidate { id: number; person: Person }
 
-export interface Fallen { person: Person; outfit: UnitKind; day: number; cause: 'frozen' | 'killed' }
+export interface Fallen { id: number; person: Person; outfit: UnitKind; day: number; cause: 'frozen' | 'killed' }
 
 export type UnitActivity =
   | 'idle' | 'moving' | 'gathering' | 'hauling' | 'building' | 'farming'
@@ -90,9 +95,17 @@ export interface Unit {
   carrying: { kind: ResourceKind; amount: number } | null;
   /** Entity being attacked / gathered / built, if any. */
   targetId: number | null;
+  /** What they do when nobody has told them otherwise. Kept while armed, for when they stand down. */
+  priorities: Record<JobKind, Priority>;
+  /** The job they have found for themselves, or null while idle or following an order from the player. */
+  job: JobKind | null;
+  /** Told to stay where they are, so not looking for work: after a move or stop order, or an errand in the wilds. */
+  waiting: boolean;
 }
 
 export interface Enemy {
+  /** 1..0 while climbing out of a burrow, when it cannot move or strike but can be hurt; 0 from then on. */
+  emerging: number;
   /** Asleep in the wilds until someone comes near or hurts it. Not part of any wave. */
   dormant: boolean;
   id: number;
@@ -181,6 +194,33 @@ export interface Site {
   person: Person | null;
 }
 
+/** A hole in the frozen ground that raiders climb out of. It cannot be destroyed, built on or paved over. */
+export interface Burrow {
+  id: number;
+  x: number; z: number;
+  /** Raiders are coming out tonight: from shortly before nightfall until the last of them is out. */
+  stirring: boolean;
+}
+
+export type ChapterKind =
+  | 'founding' | 'arrival' | 'birth' | 'grownUp' | 'pairing' | 'death' | 'rescue'
+  | 'raid' | 'raidWon' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'ending';
+
+/** One line of the hold's story, written as it happens. */
+export interface Entry {
+  id: number;
+  day: number;
+  time: number;
+  kind: ChapterKind;
+  /** A finished sentence or two, naming people as they were then. */
+  text: string;
+  /** Those it is about, who may since have died: look them up in `units`, then `fallen`. */
+  personIds: number[];
+  at: Vec2 | null;
+  /** Turning points, shown larger. */
+  major: boolean;
+}
+
 /** A see-through outline of something to build later. Costs nothing, blocks nothing. */
 export interface Plan {
   id: number;
@@ -239,6 +279,11 @@ export interface GameState {
   pavedVersion: number;
   sites: Map<number, Site>;
   plans: Map<number, Plan>;
+  burrows: Map<number, Burrow>;
+  /** The story book, oldest first. */
+  story: Entry[];
+  /** Stock to keep in hand, null for no target. While short, suitable villagers put that work first. */
+  targets: Record<ResourceKind, number | null>;
   weather: Weather;
   wave: WaveInfo;
   powers: Record<PowerKind, PowerState>;
@@ -251,6 +296,11 @@ export type Command =
   /** Context order on an entity: gather a node, build/repair/farm a building, or attack an enemy. */
   | { type: 'interact'; unitIds: number[]; targetId: number }
   | { type: 'stop'; unitIds: number[] }
+  /** Changes only the jobs given. Those who were waiting go back to finding work. */
+  | { type: 'prioritise'; unitIds: number[]; priorities: Partial<Record<JobKind, Priority>> }
+  /** Drops any order and goes back to finding work. */
+  | { type: 'resumeWork'; unitIds: number[] }
+  | { type: 'target'; resource: ResourceKind; amount: number | null }
   /** Lays paving on every legal, unpaved tile given, as far as the stock allows; `lift` takes it up for a refund. At once, without workers. */
   | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean }
   /** Outlines each legal spot given, partial success being fine. Works for ages not reached yet. */
@@ -294,6 +344,10 @@ export type GameEvent =
   | { type: 'downed' | 'revived'; unitId: number; at: Vec2 }
   | { type: 'skillUp'; unitId: number; skill: SkillKind; level: number }
   | { type: 'waveIncoming'; number: number; entries: Vec2[] }
+  /** A raider has begun climbing out. */
+  | { type: 'emerged'; enemyId: number; burrowId: number; at: Vec2 }
+  | { type: 'burrowStirring'; burrowId: number; at: Vec2 }
+  | { type: 'storyWritten'; entryId: number }
   | { type: 'waveCleared'; number: number }
   | { type: 'stormWarning' | 'stormStart' | 'stormEnd' }
   | { type: 'nightfall' | 'dawn'; day: number }

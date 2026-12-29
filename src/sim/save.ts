@@ -1,5 +1,5 @@
 import { MAP_SIZE, NODES } from '../shared/config';
-import type { NodeKind, ResourceNode } from '../shared/types';
+import type { Burrow, NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, nodeRect, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
 import { updatePavedRoutes } from './paving';
@@ -7,7 +7,7 @@ import { createRng } from './rng';
 import { createWorld, type SimBuilding, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
@@ -18,11 +18,11 @@ const NODE_KINDS = Object.keys(NODES) as NodeKind[];
  * caches. The checksum in front covers the text after it exactly.
  */
 export function writeWorld(w: World): string {
-  const { heat: _, explored, paved, units, enemies, buildings, nodes, sites, plans, ...state } = w.state;
+  const { heat: _, explored, paved, units, enemies, buildings, nodes, sites, plans, burrows, ...state } = w.state;
   const world = JSON.stringify({
     state,
     units: [...units.values()], enemies: [...enemies.values()], buildings: [...buildings.values()],
-    sites: [...sites.values()], plans: [...plans.values()], nodes: packNodes(nodes.values()),
+    sites: [...sites.values()], plans: [...plans.values()], burrows: [...burrows.values()], nodes: packNodes(nodes.values()),
     explored: packFlags(explored), paved: packFlags(paved),
     rng: w.rng.state(), peopleRng: w.peopleRng.state(), taken: [...w.taken], closeness: [...w.closeness],
     navVersion: w.nav.version, pathQueue: w.pathQueue.filter((m) => units.has(m.id) || enemies.has(m.id)).map((m) => m.id),
@@ -48,8 +48,8 @@ const pickScalars = ({ tick, waves, lanes, events, fuelled, hungry, heatDirty, n
   ({ tick, waves, lanes, events, fuelled, hungry, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
 
 interface Saved extends Scalars {
-  state: Omit<World['state'], 'heat' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans'>;
-  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[];
+  state: Omit<World['state'], 'heat' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans' | 'burrows'>;
+  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: Burrow[];
   nodes: number[]; explored: number[]; paved: number[];
   rng: number; peopleRng: number; taken: string[]; closeness: [string, number][];
   navVersion: number; pathQueue: number[];
@@ -66,6 +66,7 @@ function rebuild(saved: Saved): World {
   state.buildings = byId(saved.buildings);
   state.sites = byId(saved.sites);
   state.plans = byId(saved.plans);
+  state.burrows = byId(saved.burrows);
   state.nodes = byId(unpackNodes(saved.nodes));
   unpackFlags(saved.explored, state.explored);
   unpackFlags(saved.paved, state.paved);

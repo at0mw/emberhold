@@ -45,6 +45,7 @@ export function generateMap(w: World) {
     ...[...w.state.nodes.values()].filter((n) => n.kind !== 'pine').map(nodeRect),
     ...sites.map(siteRect), ...w.lanes.map((lane) => ({ x0: Math.floor(lane.x), y0: Math.floor(lane.z), x1: Math.floor(lane.x), y1: Math.floor(lane.z) })),
   ]);
+  for (const lane of w.lanes) { const id = w.nextId++; w.state.burrows.set(id, { id, x: lane.x, z: lane.z, stirring: false }); }
   scatterSleepers(w);
   reveal(w, CENTRE, WILDS.homeRadius);
 }

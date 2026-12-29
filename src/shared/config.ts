@@ -1,4 +1,4 @@
-import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
+import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
 
 export const MAP_SIZE = 192;
 /** Waves gather out of the dark this far from the Core, wherever the map ends. */
@@ -25,6 +25,25 @@ export const SITES: Record<SiteKind, { name: string; description: string; count:
   mast: { name: 'Radio mast', description: 'Climb it to see the land around.', count: 3, searchTime: 6, near: 45, far: 75 },
   den: { name: 'Frozen den', description: 'A rich wreck. Something sleeps around it.', count: 5, searchTime: 9, near: 48, far: 88 },
 };
+export const BURROWS = {
+  /** Nothing may be built or paved this close to the middle of one. */
+  clearRadius: 4,
+  /** Drawn, and impassable to nobody, within this radius. */
+  radius: 1.8,
+  /** Seconds before nightfall that tonight's start to rumble. */
+  warning: 20,
+  /** Seconds to climb out. */
+  climb: 1.4,
+};
+export const JOBS: Record<JobKind, { name: string; description: string }> = {
+  food: { name: 'Food', description: 'Tends a dome with room, else gathers from supply caches.' },
+  coal: { name: 'Coal', description: 'Digs the nearest safe coal seam.' },
+  wood: { name: 'Wood', description: 'Fells the nearest safe trees.' },
+  steel: { name: 'Steel', description: 'Salvages the nearest safe wreck.' },
+  building: { name: 'Building', description: 'Raises what is planned and repairs what is damaged.' },
+};
+/** Villagers find work for themselves only this close to the Core. */
+export const WORK_RADIUS = 40;
 export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */

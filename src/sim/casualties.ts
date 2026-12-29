@@ -99,7 +99,7 @@ function die(w: World, u: SimUnit, cause: Fallen['cause']) {
   state.units.delete(u.id);
   state.population = state.units.size;
   state.lost++;
-  state.fallen.push({ person: u.person, outfit: u.kind, day: state.weather.day, cause });
+  state.fallen.push({ id: u.id, person: u.person, outfit: u.kind, day: state.weather.day, cause });
   w.events.push({ type: 'death', entity: u.kind, at: { x: u.x, z: u.z }, name: fullName(u.person) });
 }
 
