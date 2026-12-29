@@ -105,3 +105,24 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 - **Collapse a burrow.** Take a party down to quieten one side for a few nights. The others send more, and it is dug open again, so raids never dry up.
 - Quests can use burrows, forests and sites, and are told in the story book.
 - **Face what sends them.** A late expedition down a burrow to whatever drives the raiders. Winning is a great victory, never a forced end to raids: the player then chooses to seal the burrows for peace, or leave them open and keep fighting. The choice can be changed later.
+
+## Round six: achievements (later)
+Small honours for playing in different ways. They celebrate what happened and never steer anyone away from the hold they want to build.
+
+- **Kept across holds.** Earned once and remembered in the browser beside past stories, and part of the same export and import. Losing a hold loses none.
+- **Told, not totted up.** Each names the people and the day that earned it, writes a line in that hold's story book, and shows briefly without stopping play.
+- **Looks only.** No bonuses, nothing locked behind them, and none that need a loss, harm to your own people or endless repetition.
+- **Every way to play.** Peaceful holds can earn most of them; those about raids say so. A few stay hidden until earned.
+- **Where to find them.** A shelf in the story book, with progress for those that count something.
+
+First ideas, to be chosen from:
+
+| Theme | For example |
+|---|---|
+| Holding on | The first night, the first Deep Winter, day 40, relighting a fire that had gone out |
+| People | A wedding, a child of the hold come of age, three generations under one roof, a year without a death |
+| Building | A first park, every home well kept, the whole Great Hearth |
+| The wilds | Every shelter relit, every mast climbed, a lost expedition brought home |
+| Woods | A felled forest grown back, a winter on Synthesiser wood alone |
+| Raids | A great raid without a loss, a champion brought down by hand |
+| Below | A burrow collapsed, what sends the raiders faced |

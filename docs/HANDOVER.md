@@ -27,7 +27,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 1. **Stage one: endless hold.** Done: endless and peaceful, seasons, happenings, ageing, goals, Great Hearth, spring, deposits that run out, upkeep, drums, speed keys, save export and import, buildings that change with the age.
 2. **Stage two: living woods** (PLAN rounds three and four). Regrowth from surviving trees, away from buildings and roads; replanting; dragging out felling areas; the Arboretum, then Synthesiser; villagers who put wood first work there first. Forests you can walk into: slow ground, a canopy that fades like the roofs do, cover with shorter range, for raiders too. `src/sim/deposits.ts` has a place for wood regrowth.
 3. **Stage three: what lies below** (PLAN round five). Quests, collapsing burrows, and facing whatever sends the raiders.
-4. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
+4. **Stage four: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Needs stages two and three, since some are about woods and burrows.
+5. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made
 - Half the point is a beautiful hold that looks after itself in a harsh world, like RimWorld. There is no ten-night mode, and only losing the hold ends a game.
