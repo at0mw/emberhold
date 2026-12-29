@@ -1,7 +1,7 @@
 import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION } from '../shared/config';
 import type {
-  Building, BuildingKind, Cost, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
-  Plan, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
+  Building, BuildingKind, Burrow, Cost, DeepState, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
+  Plan, Quest, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
 } from '../shared/types';
 import type { Surroundings } from './comfort';
 import { buildingRect, buildingCentre, eachTile, footprint, nodeRect, planRect, siteRect, tileAt, type TileRect } from './geometry';
@@ -60,6 +60,8 @@ export type Order =
   /** `tiles` still to lay before thinking again, `laid` 0..1 of the first of them, and the `last` one finished. */
   | { type: 'pave'; tiles: number[]; laid: number; last?: number; walking?: boolean }
   | { type: 'search'; siteId: number }
+  /** To collapse a burrow or, if `deep`, to call up what is at the bottom of it. */
+  | { type: 'delve'; burrowId: number; deep: boolean }
   /** Sent home by the player; lasts until the dawn after `day`. */
   | { type: 'rest'; day: number }
   | { type: 'equip'; outfit: Outfit; buildingId: number };
@@ -142,8 +144,33 @@ export interface SimEnemy extends Enemy, Mover {
   whim: number;
   /** The sleeping pack it belongs to and where it sleeps; null for those that come in waves. */
   lair: { packId: number; at: Vec2 } | null;
-  /** Middle of the burrow it came out of, for those that come in waves. */
+  /** Middle of the burrow it came out of. With a `lair` as well it lives down there, and goes back when there is nobody to chase. */
   burrow: Vec2 | null;
+  /** Has lost interest and is on its way back down. */
+  leaving: boolean;
+}
+
+export interface SimBurrow extends Burrow {
+  /** Game time at which it is dug open again. */
+  closedUntil: number;
+  /** People who have worked at it this tick, for diminishing returns. */
+  diggers: number;
+  /** Those below have come up to see who is at it. */
+  woken: boolean;
+}
+
+export interface SimDeep extends DeepState {
+  /** Where the Hollow King came up, and when it next calls for company. */
+  burrowId: number;
+  callAt: number;
+}
+
+export interface SimQuest extends Quest {
+  /** The pack, site or burrow it is about, if any. */
+  targetId: number;
+  until: number;
+  /** Who asked for it. */
+  giver: string;
 }
 
 export interface SimBuilding extends Building {
@@ -177,6 +204,9 @@ export interface SimState extends GameState {
   buildings: Map<number, SimBuilding>;
   sites: Map<number, SimSite>;
   plans: Map<number, SimPlan>;
+  burrows: Map<number, SimBurrow>;
+  deep: SimDeep;
+  quest: SimQuest | null;
 }
 
 export interface World {
@@ -226,8 +256,9 @@ export function createWorld(seed: number): World {
     seed,
     state: {
       time: 0, founding: null, pod: { cooldown: 0, offer: null, incoming: null }, fallen: [], curfew: true, status: 'playing',
-      mode: 'endless', ageing: true, season: { kind: 'mild', day: 1, length: 5, next: 'cold', year: 1 }, happening: null,
-      goals: { winter: { progress: 0, reached: null }, thriving: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null } },
+      mode: 'endless', ageing: true, season: { kind: 'mild', day: 1, length: 5, next: 'cold', year: 1 }, happening: null, quest: null,
+      deep: { collapsed: 0, kingId: null, wounds: 0, beaten: false, sealed: false, burrowId: -1, callAt: 0 },
+      goals: { winter: { progress: 0, reached: null }, thriving: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null }, deep: { progress: 0, reached: null } },
       hearth: { stage: 0, raising: null }, thaw: new Uint8Array(MAP_SIZE * MAP_SIZE), thawVersion: 0, tier: 1, tierProgress: null,
       stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, winterCoal: 0, thrivingDays: 0, embers: 1,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(), stumps: new Map(),
@@ -291,7 +322,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2, rank: Enemy['ran
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
     ...createMover('enemy', at, healthOf({ kind, rank }), def.radius, def.speed),
-    id: w.nextId++, kind, dormant: false, emerging: 0, rank, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    id: w.nextId++, kind, dormant: false, emerging: 0, rank, lair: null, burrow: null, leaving: false, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);

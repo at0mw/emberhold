@@ -1,5 +1,5 @@
-import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, RANKS, SITES } from '../shared/config';
-import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Tier, Unit, Vec2 } from '../shared/types';
+import { BUILDINGS, CLIMATE, DEEP, ENEMIES, MAP_SIZE, NODES, RANKS, SITES } from '../shared/config';
+import type { Building, Burrow, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Tier, Unit, Vec2 } from '../shared/types';
 import { fullHealth, fullName, isOnWatch } from './people';
 import { buildingName, planCentre, planName } from './plans';
 
@@ -9,6 +9,7 @@ export type Entity =
   | { type: 'enemy'; value: Enemy }
   | { type: 'node'; value: ResourceNode }
   | { type: 'site'; value: Site }
+  | { type: 'burrow'; value: Burrow }
   | { type: 'plan'; value: Plan };
 
 type State = Readonly<GameState>;
@@ -25,6 +26,8 @@ export function findEntity(state: State, id: number | null): Entity | null {
   if (node) return { type: 'node', value: node };
   const site = state.sites.get(id);
   if (site) return site.found ? { type: 'site', value: site } : null;
+  const burrow = state.burrows.get(id);
+  if (burrow) return isExplored(state, burrow) ? { type: 'burrow', value: burrow } : null;
   const plan = state.plans.get(id);
   return plan ? { type: 'plan', value: plan } : null;
 }
@@ -46,7 +49,7 @@ export function maxHp(entity: Entity): number {
     case 'building': return BUILDINGS[entity.value.kind].hp;
     case 'enemy': return ENEMIES[entity.value.kind].hp * RANKS[entity.value.rank].hp;
     case 'node': return entity.value.maxAmount;
-    case 'site': case 'plan': return 1;
+    case 'site': case 'burrow': case 'plan': return 1;
   }
 }
 
@@ -57,6 +60,7 @@ export function nameOf(entity: Entity, tier: Tier = 1): string {
     case 'enemy': return enemyName(entity.value);
     case 'node': return entity.value.young ? 'Young Pine' : NODES[entity.value.kind].name;
     case 'site': return SITES[entity.value.kind].name;
+    case 'burrow': return 'Burrow';
     case 'plan': return planName(entity.value.kind, tier);
   }
 }
@@ -64,6 +68,7 @@ export function nameOf(entity: Entity, tier: Tier = 1): string {
 /** "Scarred husk", "Champion breaker" */
 export function enemyName({ kind, rank }: Enemy): string {
   const { name } = ENEMIES[kind];
+  if (rank === 3) return `The ${DEEP.name}`;
   return rank ? `${RANKS[rank].name} ${name.toLowerCase()}` : name;
 }
 

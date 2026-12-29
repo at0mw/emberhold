@@ -64,6 +64,11 @@ export interface Controller {
   setTarget(resource: ResourceKind, amount: number | null): void;
   /** Send the few who can best be spared to the handiest seam. Returns who went. */
   sendForCoal(): Unit[];
+  /** Who would go down a burrow: those selected before it was, or else every soldier who can. */
+  party(): number[];
+  /** Send people to collapse a burrow or, if `deep`, to call up what sends the raiders. */
+  sendBelow(burrowId: number, deep: boolean, unitIds?: number[]): boolean;
+  sealBurrows(sealed: boolean): boolean;
   /** The most people the hold has ever had, for the final reckoning. */
   peak: number;
   readonly groups: ReadonlyMap<number, ReadonlySet<number>>;
@@ -154,6 +159,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
   let frozenBeforeBook = false;
   let bookOpen = false;
   let jobGiven = false;
+  /** Selected just before a burrow was. */
+  let chosen: number[] = [];
 
   const controller: Controller = {
     session, game, groups,
@@ -186,8 +193,9 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
 
     select(ids, additive = false) {
       const incoming = [...ids];
-      if (!additive) session.selection.clear();
       const first = findEntity(state, incoming[0] ?? null);
+      if (first?.type === 'burrow') { const units = controller.selectedUnits(); if (units.length) chosen = units; } else chosen = [];
+      if (!additive) session.selection.clear();
       const current = findEntity(state, [...session.selection][0] ?? null);
       // Orders apply to one class of thing: adding a building to an army replaces it.
       if (first && current && first.type !== current.type) session.selection.clear();
@@ -360,6 +368,23 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       fail(reason);
       return [];
     },
+
+    party() {
+      const still = chosen.filter((id) => { const unit = state.units.get(id); return unit && canAct(unit); });
+      return still.length ? still : [...state.units.values()].filter((unit) => isSoldier(unit) && canAct(unit)).map(({ id }) => id);
+    },
+
+    sendBelow(burrowId, deep, unitIds = controller.party()) {
+      const burrow = state.burrows.get(burrowId);
+      if (!burrow) return false;
+      if (!unitIds.length) { fail('Nobody is armed'); return false; }
+      if (!controller.send(deep ? { type: 'challenge', unitIds, burrowId } : { type: 'interact', unitIds, targetId: burrowId })) return false;
+      controller.feedback.ping(burrow, 'attack');
+      playSfx('attack');
+      return true;
+    },
+
+    sealBurrows: (sealed) => controller.send({ type: 'sealBurrows', sealed }),
 
     approve(planIds, approved, workerIds = []) {
       if (!planIds.length || !controller.send({ type: 'approve', planIds, approved, workerIds })) return false;

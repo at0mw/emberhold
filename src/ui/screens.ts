@@ -275,7 +275,7 @@ export function createPauseMenu({ session, state, actions, controller }: HudCont
   };
 }
 
-const TELLING: ReadonlySet<ChapterKind> = new Set(['goal', 'wedding', 'birth', 'rescue', 'raidWon', 'discovery', 'age']);
+const TELLING: ReadonlySet<ChapterKind> = new Set(['goal', 'wedding', 'birth', 'rescue', 'raidWon', 'discovery', 'age', 'quest', 'deep']);
 /** A few good moments, the great goals before all, in the order they came. */
 function remembered(story: readonly Entry[]): Entry[] {
   const good = story.filter(({ kind, major }) => major && TELLING.has(kind));

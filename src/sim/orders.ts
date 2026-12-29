@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../shared/config';
+import { orderDelve } from './below';
 import { bedside, startTending } from './casualties';
 import { isExplored, UNSEEN } from './exploration';
 import { buildingCentre, buildingRect, nodeRect, tileAt } from './geometry';
@@ -11,7 +12,7 @@ import { canWork, isArmed, type SimBuilding, type SimUnit, type World } from './
 
 /** Gives a unit the natural order for an entity. Returns null on success or a player-facing reason. */
 export function orderInteract(w: World, u: SimUnit, targetId: number): string | null {
-  const { units, enemies, nodes, buildings, sites } = w.state;
+  const { units, enemies, nodes, buildings, sites, burrows } = w.state;
   const enemy = enemies.get(targetId);
   if (enemy) {
     if (!isExplored(w, enemy)) return UNSEEN;
@@ -39,6 +40,8 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
   }
   const site = sites.get(targetId);
   if (site) return orderSearch(w, u, site);
+  const burrow = burrows.get(targetId);
+  if (burrow) return orderDelve(w, u, burrow, false);
   const building = buildings.get(targetId);
   if (!building) return 'That target is gone';
   if (!w.nav.canReachRect(from, buildingRect(building))) return 'Cannot reach that';

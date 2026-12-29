@@ -1,6 +1,7 @@
 import { BUILDINGS, ENEMIES, UNITS, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
 import { wallAhead } from './barriers';
+import { delve } from './below';
 import { buildingCentre, distance, doorstep, turnToward } from './geometry';
 import { homeOf, rest, wake } from './homes';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
@@ -37,6 +38,12 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
     const enemy = acquire(w, u, weapon, u);
     if (enemy) engage(w, u, enemy, weapon);
     else search(w, u, order.siteId);
+    return;
+  }
+  if (order.type === 'delve') {
+    const enemy = acquire(w, u, weapon, u);
+    if (enemy) engage(w, u, enemy, weapon);
+    else delve(w, u, order);
     return;
   }
   if (order.type === 'move') {
@@ -147,7 +154,7 @@ function engage(w: World, u: SimUnit, enemy: SimEnemy, weapon: Weapon) {
   u.cooldown = weapon.cooldown;
   u.person.kills += fire(w, u, enemy, weapon, u.kind, u);
   practise(w, u, 'shooting', weapon.cooldown * SHOOTING_PRACTICE);
-  if (enemy.hp > 0 && (enemy.kind !== 'breaker' || enemy.lair) && distance(u, enemy) < 9) {
+  if (enemy.hp > 0 && (enemy.kind !== 'breaker' || enemy.lair) && (distance(u, enemy) < 9 || enemy.rank === 3)) {
     enemy.targetUnit ??= u.id;
     enemy.aggroUntil = w.state.time + AGGRO_ON_HIT;
   }

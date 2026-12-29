@@ -105,10 +105,10 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
   const burrowUnder = (event: PointerEvent) => under(event, state.burrows.values(), (hole) => isExplored(state, hole));
 
   /** Orders given from afar skip the hint at the cursor, so say afterwards what it would have said. */
-  function order(target: Site | null, point: Vec2) {
+  function order(target: Site | Burrow | null, point: Vec2) {
     const people = controller.selectedUnits().map((id) => state.units.get(id)!);
     giveOrder(controller, target?.id ?? null, point);
-    const cold = forecast(state, people, target ?? point, target ? SITES[target.kind].searchTime : 0);
+    const cold = forecast(state, people, target ?? point, target && 'kind' in target ? SITES[target.kind].searchTime : 0);
     if (cold?.bad) controller.feedback.fail(cold.text);
   }
 
@@ -116,7 +116,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
   canvas.addEventListener('pointerdown', (event) => {
     if (!controller.isPlaying()) return;
     event.preventDefault();
-    const site = siteUnder(event);
+    const site = siteUnder(event) ?? burrowUnder(event);
     const point = site ? { x: site.x, z: site.z } : unproject(event);
     if (event.button === 2 || event.ctrlKey) {
       if (!controller.cancelMode()) order(site, point);
@@ -139,7 +139,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
   tooltips.attach(canvas, () => {
     if (dragging) return null;
     if (burrow) {
-      const { status, danger } = burrowNotes(burrow);
+      const { status, danger } = burrowNotes(state, burrow);
       return { title: BURROW_NAME, body: `${status}.`, facts: [`${Math.round(distance(burrow, HEARTH))} tiles from the Core`], warning: danger };
     }
     if (!hovered) return null;
@@ -278,10 +278,14 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
         circle(7);
         ctx.fill();
       }
-      ctx.fillStyle = '#04090f';
+      const shut = hole.closed > 0;
+      ctx.globalAlpha = shut && hole !== burrow ? 0.55 : 1;
+      ctx.fillStyle = shut ? '#4b5d6b' : '#04090f';
       circle(4.2);
       ctx.fill();
-      ring(4.2, hole === burrow ? '#ffffff' : hole.stirring ? '#8ff5ec' : '#6fbfc2', 1.6);
+      if (shut) { ctx.strokeStyle = '#c3d1dc'; ctx.lineWidth = 1.2 * unit; ctx.beginPath(); ctx.moveTo(sx - 2.4 * unit, sy); ctx.lineTo(sx + 2.4 * unit, sy); ctx.stroke(); }
+      ring(4.2, session.selection.has(hole.id) || hole === burrow ? '#ffffff' : hole.stirring ? '#8ff5ec' : '#6fbfc2', 1.6);
+      ctx.globalAlpha = 1;
     }
   }
 

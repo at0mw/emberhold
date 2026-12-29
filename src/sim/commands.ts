@@ -2,6 +2,7 @@ import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/co
 import type { Command, CommandResult, Outfit, Vec2 } from '../shared/types';
 import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
 import { isCurfewed } from './behaviour';
+import { orderDelve, sealBurrows } from './below';
 import { raiseHearth } from './greatHearth';
 import { choose, refreshHappening } from './happenings';
 import { breakGround, placeRefusal } from './construction';
@@ -67,6 +68,8 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'upgradeTier': return upgradeTier(w);
     case 'raiseHearth': return result(raise(w));
     case 'choose': return result(choose(w, command.happeningId, command.choiceId));
+    case 'challenge': return challenge(w, command);
+    case 'sealBurrows': return result(sealBurrows(w, !!command.sealed));
     case 'ageing': w.state.ageing = !!command.on; return OK;
     case 'power': return result(usePower(w, command.power, command));
     default: return fail('Unknown order');
@@ -142,6 +145,22 @@ function interact(w: World, command: CommandOf<'interact'>) {
       else if (!patient) u.waiting = false;
       if (patient) break;
     } else reason = refusal;
+  }
+  return accepted ? OK : fail(reason);
+}
+
+function challenge(w: World, { unitIds, burrowId }: CommandOf<'challenge'>) {
+  const units = ableUnits(w, unitIds), burrow = w.state.burrows.get(burrowId);
+  if (typeof units === 'string') return fail(units);
+  if (!burrow) return fail('There is no burrow there');
+  let accepted = false, reason = '';
+  for (const u of units) {
+    const refusal = orderDelve(w, u, burrow, true);
+    if (refusal !== null) { reason = refusal; continue; }
+    accepted = true;
+    markOrdered(w, [u]);
+    if (u.order.type === 'move') askToWait(u, u.order.to);
+    else u.waiting = false;
   }
   return accepted ? OK : fail(reason);
 }

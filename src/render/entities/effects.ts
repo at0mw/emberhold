@@ -245,6 +245,25 @@ export class Effects {
     });
   }
 
+  /** The roof of a burrow falling in, or being dug out again. */
+  caveIn({ x, z }: Vec2, k: number): void {
+    this.puffRing({ x, z }, 2.2, 30 * k);
+    this.shockwave(x, z, 7 * k, 0.9, LIGHT.frost);
+    this.dirt(x, z, 46 * k, 1.9, 5.2 * k, 1.2);
+    this.debris.throw('rubble', 22 * k, { x, y: 0.4, z }, 1.7, 4 * k, 0.24, DIRT_TINTS);
+    this.debris.throw('iceChunk', 10 * k, { x, y: 0.4, z }, 1.7, 3.6 * k, 0.22, ICE_TINTS);
+    this.fx.burst(26 * k, 2.4, 1.9, { x, y: 0.3, z, life: 3.2, size: 0.7, grow: 2.8, color: [0.2, 0.19, 0.19], fade: [0.5, 0.6, 0.68], alpha: 0.4, matter: 1, shape: Shape.Smoke, drag: 1.4, wind: 0.5 });
+  }
+
+  /** The whole hill feels it come, and go down. */
+  kingStirs({ x, z }: Vec2): void {
+    this.caveIn({ x, z }, 1);
+    this.fx.animate(2.2, (k) => {
+      this.fx.glow(x, 1.2 + k * 1.5, z, 2.4 * (0.5 + k * 0.6), SICKLY, 0.22 * (1 - k) ** 2);
+      this.fx.decal(Ring.Pool, x, z, 4 + k * 6, SICKLY, 0.16 * (1 - k) ** 2, 0.1, 0.75, 0.3);
+    });
+  }
+
   /** Something has got a hand over the edge. */
   emerged({ x, z }: Vec2, size: number): void {
     this.dirt(x, z, 13 * size, 1.1 * size, 3.4, size);

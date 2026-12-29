@@ -1,3 +1,4 @@
+import { isAtPeace } from '../input/burrows';
 import { CLIMATE, DAY_LENGTH, NIGHT_START, SEASONS } from '../shared/config';
 import type { Component, HudContext } from './context';
 import { clock, degrees, h, setClass, setContent, setText, setVar } from './dom';
@@ -56,8 +57,8 @@ export function createDial({ state, tooltips }: HudContext): Component {
       state.weather.isNight ? `Dawn in ${clock((1 - state.weather.timeOfDay) * DAY_LENGTH)}` : `Nightfall in ${clock((NIGHT_START - state.weather.timeOfDay) * DAY_LENGTH)}`],
   }));
   tooltips.attach(wave, () => ({
-    title: state.mode === 'peaceful' ? 'No raids' : `${state.wave.active || !state.weather.isNight ? 'Tonight' : 'This night'}: ${SCALE[state.wave.scale].name.toLowerCase()}`,
-    body: state.mode === 'peaceful' ? 'Nothing comes out of the burrows in this hold. Packs still sleep in the wilds.' : SCALE[state.wave.scale].about,
+    title: isAtPeace(state) ? 'No raids' : `${state.wave.active || !state.weather.isNight ? 'Tonight' : 'This night'}: ${SCALE[state.wave.scale].name.toLowerCase()}`,
+    body: state.deep.sealed ? 'The burrows are sealed. You can open them again under Great goals (Shift G).' : state.mode === 'peaceful' ? 'Nothing comes out of the burrows in this hold. Packs still sleep in the wilds.' : SCALE[state.wave.scale].about,
     facts: state.wave.entries.length ? ['The arrows on the map point to where they climb out'] : [],
     warning: isOmened(state) ? 'There are signs of a great raid tomorrow night' : null,
   }));
@@ -105,7 +106,7 @@ export function createDial({ state, tooltips }: HudContext): Component {
       const omened = !next.active && isOmened(state);
       setWaveLabel(next.active ? 'Hold the line' : weather.isNight ? 'Dawn in' : 'Nightfall in');
       setWaveValue(next.active ? `${next.enemiesRemaining} left` : clock(weather.isNight ? (1 - weather.timeOfDay) * DAY_LENGTH : untilNight));
-      const word = state.mode === 'peaceful' ? 'No raids' : omened ? 'Great raid tomorrow' : weather.isNight && !next.active && !quiet ? 'Raid beaten' : SCALE[next.scale].name;
+      const word = isAtPeace(state) ? 'No raids' : omened ? 'Great raid tomorrow' : weather.isNight && !next.active && !quiet ? 'Raid beaten' : SCALE[next.scale].name;
       const mark = omened ? 'warn' : word === 'Raid beaten' || word === 'No raids' ? 'calm' : SCALE[next.scale].icon;
       setScale(`${mark}${word}`, () => [icon(mark), word]);
       waveActive(next.active);

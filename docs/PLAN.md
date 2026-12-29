@@ -102,7 +102,7 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 - **Cover.** Harder to see and hit inside, but shorter range. Raiders get the same, so clearing the trees by your walls is a real choice.
 - **Risks.** Pathfinding, speed and balance. Measured against the version before: a tick takes as long as it did, and as many holds survive (see `docs/HANDOVER.md`).
 
-## Round five: quests and what lies below (later)
+## Round five: quests and what lies below (built)
 - **Collapse a burrow.** Take a party down to quieten one side for a few nights. The others send more, and it is dug open again, so raids never dry up.
 - Quests can use burrows, forests and sites, and are told in the story book.
 - **Face what sends them.** A late expedition down a burrow to whatever drives the raiders. Winning is a great victory, never a forced end to raids: the player then chooses to seal the burrows for peace, or leave them open and keep fighting. The choice can be changed later.

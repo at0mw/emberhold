@@ -1,4 +1,4 @@
-import type { GoalKind, Person, SeasonKind, Vec2 } from '../../shared/types';
+import type { GoalKind, Person, QuestKind, SeasonKind, Vec2 } from '../../shared/types';
 import { bearing, capital, count, full, list, names, number, ordinal, pronouns } from './words';
 
 /** What there is to tell of a hold that lasts. As in lines.ts, every way of telling a thing is true whenever it is called. */
@@ -75,6 +75,10 @@ export const goal = (kind: GoalKind, population: number, isPeaceful: boolean): s
     case 'spring': return [
       `Eight towers are lit, and the green has run together between them. This morning it rained. ${all} stood out in it with their faces up, and nobody went in until they were soaked.`,
       `There is no white left on the map worth the name. The last tower's thaw met the first one's today, and a bird sat down on the Core as if it always had. ${all} saw it, and nobody breathed.`,
+    ];
+    case 'deep': return [
+      `The Hollow King is dead. It lay down in the snow like a wall coming down, and everything that had come up with it turned and went. ${all} have heard the story by now, and it is already getting longer. What happens to the burrows is for us to say.`,
+      `It is over. The thing that sent them, all those nights, is dead at the mouth of its own hole. The kettle went on, because nobody knew what else one does. There are ${count(population, 'person', 'people')} here with a choice to make about the burrows.`,
     ];
   }
 };
@@ -190,3 +194,40 @@ export const deepSeam = (isWreck: boolean, at: Vec2) => (isWreck ? [
 ] : [
   `The drill at the Depot broke through the floor of the seam to the ${bearing(at)}, and there is coal below it as far down as a lamp will go. It is slow work, but it will not run out.`,
 ]);
+
+export const collapse = (at: Vec2, crew: Person[], nights: number) => {
+  const who = crew.length > 0 ? names(crew.slice(0, 4)) : 'The party';
+  return [
+    `${who} brought the burrow to the ${bearing(at)} down on itself. It will take them ${number(nights)} nights to dig it open again, and they will be in a temper when they do.`,
+    `There was a thump to the ${bearing(at)} that rattled the plates. ${who} came home grey with dust and very pleased. Nothing will climb out of that hole for ${number(nights)} nights.`,
+    `The burrow to the ${bearing(at)} is shut. ${who} said the roof of it was held up with ribs, and nobody asked whose.`,
+  ];
+};
+
+export const king = (what: 'risen' | 'gone', at: Vec2, crew: Person[]) => (what === 'risen' ? [
+  `${crew.length > 0 ? names(crew.slice(0, 4)) : 'The party'} let a light down the burrow to the ${bearing(at)}, further than anyone had, and it went out. Then something took hold of the rope. The Hollow King is awake.`,
+  `We always said that something sends them. Today it climbed out of the ground to the ${bearing(at)} to see who was asking.`,
+] : [
+  `The Hollow King went back down to the ${bearing(at)} when there was nobody left to chase. It was limping. It will not be as strong if we are quick.`,
+  `It has gone under again. We hurt it, and it hurt us, and now both sides know that it can be done.`,
+]);
+
+export const sealed = (isSealed: boolean) => (isSealed ? [
+  'We sealed the burrows, all of them, and stood about afterwards not knowing what to do with our hands. There will be no more raids. Somebody asked what the guns are for now.',
+  'The last of the burrows was sealed this morning. Tonight the watch will be kept by whoever cannot sleep, and for no other reason.',
+] : [
+  'We have opened the burrows again. It was put to the whole hold, and nobody could quite say why, but the watch looks happier than it has in days. They will find their way up before long.',
+  'The seals are off. What is left down there has no king, but it has plenty of teeth, and we have grown used to being ready for it.',
+]);
+
+export const quest = (what: 'begun' | 'done' | 'failed', title: string, giver: string, kind: QuestKind): string[] => {
+  const deed: Record<QuestKind, string> = {
+    hunt: 'The den is empty, and the road past it is only cold', convoy: 'The load is in, down to the last sack',
+    burrow: 'The burrow is down, and a hold we have never seen will sleep tonight', grove: 'The seeds are in the ground, in rows that are nearly straight',
+  };
+  switch (what) {
+    case 'begun': return [`We gave our word to ${giver} today. In the hold they call it "${title}", and there are opinions about how it should be done.`];
+    case 'done': return [`${deed[kind]}. ${giver} sent thanks, and something better than thanks.`, `${deed[kind]}. We told ${giver} that we would, and we did.`];
+    case 'failed': return [`We told ${giver} that we would, and we have not. Nobody has come to complain. That is almost worse.`, `The days we promised ${giver} have run out. There was always something else to do.`];
+  }
+};

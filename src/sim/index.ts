@@ -4,6 +4,7 @@ import type { Simulation } from '../shared/view';
 import { rerollFounders, updatePod } from './arrivals';
 import { rechargeBarriers } from './barriers';
 import { updatePeople } from './behaviour';
+import { updateBelow } from './below';
 import { updateClimate } from './climate';
 import { updateTurrets } from './combat';
 import { surroundings } from './comfort';
@@ -17,6 +18,7 @@ import { moveAll } from './movement';
 import { paveRefusal } from './paving';
 import { planRefusal, updatePlans } from './plans';
 import { updatePowers } from './powers';
+import { updateQuest } from './quests';
 import { readWorld, writeWorld } from './save';
 import { updateStory } from './story';
 import { updateGoals } from './goals';
@@ -99,6 +101,7 @@ function live(w: World) {
     w.events.push({ type: 'gameOver' });
     return;
   }
+  updateBelow(w);
   updateWaves(w);
   if (w.tick % TICK_RATE !== 0) return;
   updateUpkeep(w);
@@ -107,6 +110,7 @@ function live(w: World) {
   updateSites(w);
   updateSickness(w);
   updateLives(w);
+  updateQuest(w);
   updateHappenings(w);
   updateGoals(w);
   state.winterCoal = coalForWinter(w);

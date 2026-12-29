@@ -9,7 +9,7 @@ import { createPersonLink, describePerson, SKILL_KINDS } from './people';
 import { face } from './portrait';
 import { SKILLS } from '../shared/config';
 
-export const HAPPENING_ICON: Record<HappeningKind, string> = { trader: 'trader', refugees: 'visitor', sickness: 'sick', lostExpedition: 'wilds', wedding: 'rings' };
+export const HAPPENING_ICON: Record<HappeningKind, string> = { trader: 'trader', refugees: 'visitor', sickness: 'sick', lostExpedition: 'wilds', wedding: 'rings', quest: 'quest' };
 /** Seconds left at which the clock turns red. */
 const PRESSING = 20;
 /** Below this width the card and the passengers from orbit cannot both be open. */

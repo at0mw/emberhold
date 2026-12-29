@@ -36,6 +36,7 @@ export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
 export function activityOf(unit: Unit, controller: Controller): string {
   const { state } = controller.game;
   // A road has no entity to aim at, which tells laying one from any other building.
+  if (unit.activity === 'building' && state.burrows.has(unit.targetId ?? -1)) return state.burrows.get(unit.targetId!)!.work?.deep ? 'Letting a lamp down the burrow' : 'Bringing down the burrow';
   if (unit.activity === 'building' && unit.targetId === null) return isPlanting(state, unit) ? 'Planting saplings' : 'Laying the road';
   if (unit.activity === 'gathering' && state.nodes.get(unit.targetId ?? -1)?.marked) return 'Clearing trees';
   if (unit.activity === 'farming' && isUnderTrees(state, unit)) return state.tier > 2 ? 'Working the Synthesiser' : 'Tending the Arboretum';

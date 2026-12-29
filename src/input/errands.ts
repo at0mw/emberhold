@@ -26,7 +26,13 @@ export function createErrands(state: Readonly<GameState>) {
         const shop = findEntity(state, unit.targetId);
         return shop && { point: positionOf(shop), outfit: command.outfit, text: command.outfit === 'worker' ? 'Off to hand back their gear' : `Off to become a ${UNITS[command.outfit].name.toLowerCase()}` };
       }
+      case 'challenge': {
+        const burrow = state.burrows.get(command.burrowId);
+        return burrow ? { point: { x: burrow.x, z: burrow.z }, text: 'Off to face what is below' } : null;
+      }
       case 'interact': {
+        const burrow = state.burrows.get(command.targetId);
+        if (burrow) return { point: { x: burrow.x, z: burrow.z }, text: 'Off to collapse the burrow' };
         const home = state.buildings.get(command.targetId);
         return home?.residentIds.includes(unit.id) ? { point: positionOf({ type: 'building', value: home }), text: 'Off home' } : null;
       }

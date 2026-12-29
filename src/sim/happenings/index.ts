@@ -2,6 +2,7 @@ import { DAY_LENGTH } from '../../shared/config';
 import type { Cost, Happening, HappeningKind } from '../../shared/types';
 import { credit, missingResource, type World } from '../world';
 import { expedition } from './expedition';
+import { quest } from './quest';
 import { refugees } from './refugees';
 import { sickness } from './sickness';
 import { trader } from './trader';
@@ -24,7 +25,7 @@ export interface Tale {
   settle(w: World, h: Happening, choiceId: string): string;
 }
 
-const TALES: Record<HappeningKind, Tale> = { trader, refugees, sickness, lostExpedition: expedition, wedding };
+const TALES: Record<HappeningKind, Tale> = { trader, refugees, sickness, lostExpedition: expedition, wedding, quest };
 const KINDS = Object.keys(TALES) as HappeningKind[];
 
 /** Seconds to decide in, and days before anything first comes up and in between. */

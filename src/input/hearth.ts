@@ -1,5 +1,6 @@
 import { HEARTH, SPRING } from '../shared/config';
 import type { Building, Cost, GameState, Site } from '../shared/types';
+import { isAtPeace } from './burrows';
 
 type State = Readonly<GameState>;
 
@@ -13,7 +14,7 @@ export const hearthCost = ({ hearth: { stage } }: State): Cost | null => HEARTH.
 export const stageWarmth = (stage: number) => ({ heat: HEARTH.heat[stage] ?? 0, radius: HEARTH.radius[stage] ?? 0 });
 
 /** Raids answer a raised fire, except where there are none or they come by themselves. */
-export const raidWarning = ({ mode, weather }: State) => (mode === 'endless' ? `A great raid comes for it ${weather.isNight ? 'tomorrow night' : 'tonight'}` : null);
+export const raidWarning = (state: State) => (!isAtPeace(state) ? `A great raid comes for it ${state.weather.isNight ? 'tomorrow night' : 'tonight'}` : null);
 
 /** What stands in the way of relighting a tower, or null. */
 export function towerNeeds(state: State, { needsHearth, progress }: Site): string | null {

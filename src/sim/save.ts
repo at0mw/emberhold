@@ -1,14 +1,14 @@
 import { MAP_SIZE, NODES } from '../shared/config';
-import type { Burrow, NodeKind, ResourceNode } from '../shared/types';
+import type { NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
 import { spreadAll } from './spring';
 import { updatePavedRoutes } from './paving';
 import { createRng } from './rng';
-import { createWorld, occupyNode, type SimBuilding, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
+import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
@@ -51,7 +51,7 @@ const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, shor
 
 interface Saved extends Scalars {
   state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'stumps' | 'sites' | 'plans' | 'burrows'>;
-  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: Burrow[];
+  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: SimBurrow[];
   nodes: number[]; stumps: number[]; explored: number[]; paved: number[];
   rng: number; peopleRng: number; taken: string[]; closeness: [string, number][];
   navVersion: number; pathQueue: number[];

@@ -327,7 +327,8 @@ describe('a long game', () => {
     expect(seen.size).toBeGreaterThanOrEqual(4);
     expect(checked).toBeGreaterThan(2);
     expect(biggest).toBeLessThan(700 * 1024);
-    for (let day = 15; day < weather.day; day++) expect(story.filter((e) => e.day === day).length, `day ${day}`).toBeLessThanOrEqual(14);
+    // Every death is told, however many there are in a day.
+    for (let day = 15; day < weather.day; day++) { const page = story.filter((e) => e.day === day && e.kind !== 'death'); expect(page.length, `day ${day}: ${page.map((e) => `${e.kind}${e.major ? '!' : ''}`).join(' ')}`).toBeLessThanOrEqual(14); }
     expect(story.filter((e) => e.kind === 'season').length).toBeGreaterThan(8);
     for (const { text } of story) expect(text).not.toMatch(/undefined|NaN|(?<!on day |on day \d)\d/);
   }, 240_000);

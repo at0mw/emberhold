@@ -87,7 +87,7 @@ function findVolunteer(w: World): SimUnit | null {
   return fit.sort((a, b) => worth(b) - worth(a) || a.id - b.id)[0] ?? null;
 }
 
-function findPlace(w: World): Vec2 | null {
+export function findPlace(w: World): Vec2 | null {
   for (let i = 0; i < 60; i++) {
     const angle = w.rng.range(0, Math.PI * 2), reach = w.rng.range(REACH.near, REACH.far);
     const at = { x: Math.round(CENTRE.x + Math.sin(angle) * reach), z: Math.round(CENTRE.z + Math.cos(angle) * reach) };
@@ -97,7 +97,7 @@ function findPlace(w: World): Vec2 | null {
   return null;
 }
 
-function isOpenGround(w: World, at: Vec2) {
+export function isOpenGround(w: World, at: Vec2) {
   let isFree = true;
   const { x0, y0, x1, y1 } = siteRect(at);
   eachTile({ x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1 }, (t) => { isFree &&= w.nav.occupantAt(t) === 0; });

@@ -102,5 +102,15 @@ export const burrowParts: Record<string, Part> = {
     s.rod([-1.1, 0.14, 1.75], [-1.95, 0.3, 1.5], 0.055, C.scrapRust).torus(0.12, 0.04, C.scrapDark, { x: -1.98, y: 0.3, z: 1.49, ry: 1.3 }, 8);
     s.rod([0.9, -0.5, -0.95], [1.5, 0.62, -1.4], 0.06, C.scrap).block(0.3, 0.2, 0.24, C.scrap, { x: 1.35, y: 0.22, z: 1.75, ry: 0.5, rz: 0.3 }, 0.04);
   }),
+  // What lies in the throat of one that has been brought down.
+  'burrow.fill': part((s) => {
+    s.ball(1.12, C.earth, { y: -0.12, sy: 0.38, rough: 0.16 }, 1).ball(0.6, C.earthDark, { x: 0.5, y: 0.02, z: -0.35, sy: 0.5, rough: 0.14 }, 1).ball(0.55, C.slush, { x: -0.4, y: 0.08, z: 0.4, sy: 0.4, rough: 0.12 }, 1);
+    for (let i = 0; i < 9; i++) {
+      const a = hash(i * 3.1) * 6.28, r = 0.25 + hash(i * 5.7) * 0.8, size = 0.2 + hash(i * 2.3) * 0.26;
+      s.block(size, size * 0.7, size * 0.9, i % 3 ? C.earthDark : C.iceDeep, { x: Math.sin(a) * r, y: 0.3 - r * 0.16, z: Math.cos(a) * r, ry: a * 2, rx: hash(i) * 0.7, rough: 0.05 }, 0.04);
+    }
+    // One long bar of ice, standing where the hole was.
+    s.block(0.24, 1.0, 0.2, C.iceDark, { x: 0.16, y: 0.42, rz: 0.5, rx: 0.25, rough: 0.05, taper: 0.7 }, 0.04);
+  }),
   'burrow.clod': part((s) => s.ball(1, C.earth, { rough: 0.7, sy: 0.75 }, 0).ball(0.62, C.snowShade, { x: 0.1, y: 0.42, rough: 0.4, sy: 0.6 }, 0)),
 };

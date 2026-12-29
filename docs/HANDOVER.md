@@ -18,7 +18,8 @@ npm run dev
 | `main` | What friends play. **Pushing or merging to it publishes to GitHub Pages at once**, so only do that when the owner asks. itch.io is uploaded by hand. |
 | `feat/stories` | Round one, finished: jobs, story book, burrows, plus the glare fix and save export. |
 | `feat/living-world` | Round two, "stage one" below: built and tested, not yet played by the owner. |
-| `feat/living-woods` | "Stage two" below, on top of `feat/living-world`: built and tested, not yet played by the owner. Current work. |
+| `feat/living-woods` | "Stage two" below, on top of `feat/living-world`: built and tested, not yet played by the owner. |
+| `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -27,7 +28,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 
 1. **Stage one: endless hold.** Done: endless and peaceful, seasons, happenings, ageing, goals, Great Hearth, spring, deposits that run out, upkeep, drums, speed keys, save export and import, buildings that change with the age.
 2. **Stage two: living woods** (PLAN rounds three and four). Done: regrowth, replanting, felling areas, the Arboretum and Synthesiser, and woods that people and raiders can walk through and hide in. Rules in `src/sim/woods.ts` and `src/sim/domes.ts`, numbers in `WOODS` and `ARBORETUM`.
-3. **Stage three: what lies below** (PLAN round five). Quests, collapsing burrows, and facing whatever sends the raiders.
+3. **Stage three: what lies below** (PLAN round five). Done: quests, collapsing burrows, the Hollow King, and the choice to seal the burrows or leave them open. Rules in `src/sim/below.ts` and `src/sim/quests.ts`, numbers in `BURROWS.collapse`, `answerOn`, `DEEP` and `QUEST`.
 4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
@@ -66,8 +67,22 @@ After stage two, against the version before it with the same bots and seeds:
 | Alive after the first two weeks, 28 games | 28 | 28 |
 | Average tick in a crowded battle, 6 runs each | 0.87 ms | 0.80 ms |
 
+Stage three, fights staged beside a burrow:
+
+| | Result |
+|---|---|
+| Collapsing a burrow, up to day 12 | 3 rifles are enough |
+| Days 25 to 40 | 6 are enough; 3 or 4 are all lost |
+| Day 60 | 9 are enough; 6 are not |
+| The Hollow King, 6 to 16 rifles alone | lost |
+| 8 rifles, 2 Walkers | won 1 of 4 |
+| 12 rifles, 3 Walkers | won 4 of 4, with 4 to 9 of 15 still standing |
+| Alive at day 20, grower, 16 games, before and after | 16 and 16 |
+
 ## Not tuned or not checked
+- The bot takes on quests but never goes out for them, never collapses a burrow and never calls up the King. How those feel over a long game, and whether their rewards are worth it, only play will tell.
 - **Running out of steel for good is what sinks most holds that stall**, before stage two and after. If the nearest wrecks are used up before a Depot stands beside one, nobody walks to those further out, steel stays at nothing and wood piles up in thousands. 5 of 12 holds left to themselves in peace ended that way (4 of 12 before). First thing for the balance pass.
+- Villagers do staff the Arboretum when wood is short, and leave it when there is plenty. A feller brings in about twice as much wood a minute as somebody in the dome, so at no wood at all the first few go to the slower source.
 - The bot never builds an Arboretum, clears or replants. Only one or two games were measured with an Arboretum: more trees were left standing, and wood was plentiful either way.
 - **Villagers left to themselves run out of food** by day 10 in about half of those games. The bot never sets priorities or targets, but this is the first thing to watch in real play.
 - Growers and explorers are safer than intended at day 20 (aim: 70-85%).
@@ -75,7 +90,7 @@ After stage two, against the version before it with the same bots and seeds:
 - Seven people in the first age never see day 40. A small hold must at least arm and advance; check that this feels fair.
 - Nobody died of sickness in measured games: perhaps too mild.
 - New sounds were measured, never heard. Only Chrome on a Mac was tested.
-- Saves in progress from `feat/stories` do not load here (save version 5), nor do those from `feat/living-world`. Past stories do.
+- Saves in progress from `feat/stories` do not load here (save version 6), nor do those from `feat/living-world` or `feat/living-woods`. Past stories do.
 - The workshop and pylon do not change with the age yet.
 
 ## How it is built
@@ -83,5 +98,5 @@ After stage two, against the version before it with the same bots and seeds:
 - `src/sim` is headless, deterministic for a seed and runs at 20 Hz. Views read state and send commands. No external assets.
 - `tests/bot.ts` plays through the public commands only. Use `createBot(h, { settled: true })` for endless games; without `settled` it stops building after its fixed opening plan and is overrun around day 18.
 - Dev builds expose `window.emberhold` with the simulation, session, stage and controller.
-- `npm test` takes a couple of minutes. Timeouts on a busy computer are not proof of a fault: rerun alone first.
+- `npm test` takes about four minutes. On a slow computer the crowded battle in `tests/playthrough.test.ts` can miss its 1 ms by a hair, and did so without stage three too. Timeouts on a busy computer are not proof of a fault: rerun alone first.
 - Bump the save version when the state changes shape.

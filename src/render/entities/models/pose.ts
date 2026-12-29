@@ -46,7 +46,7 @@ export interface UnitPose {
   /** 0 well .. 1 very ill. */
   sick: number;
   /** Raiders: 1 scarred, 2 a champion. */
-  rank: 0 | 1 | 2;
+  rank: 0 | 1 | 2 | 3;
 }
 
 export interface UnitModel {

@@ -1,6 +1,6 @@
 import { Vector2 } from 'three';
 import { setListener } from '../audio';
-import { ENEMIES, SITES } from '../shared/config';
+import { BURROWS, ENEMIES, SITES } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { GamePort, Vec2 } from '../shared/types';
 import type { EntityLayer, Frame, InputController, Stage } from '../shared/view';
@@ -9,7 +9,7 @@ import { createCameraControl, type Pointer } from './camera';
 import { getController } from './controller';
 import { CURSORS } from './cursors';
 import { costEntries, enemyName, findEntity, isExplored, positionOf } from './entities';
-import { BURROW_NAME, burrowNear, burrowNotes } from './burrows';
+import { BURROW_NAME, burrowNear, burrowNotes, canChallenge, canCollapse } from './burrows';
 import { bindHotkeys } from './hotkeys';
 import { attackMove, giveOrder, intentFor } from './orders';
 import { createMarks } from './marks';
@@ -67,7 +67,7 @@ export function createInput(
     const entity = findEntity(state, id);
     if (entity && isExplored(state, positionOf(entity))) return id;
     const ground = groundUnder();
-    return planAt(state, ground)?.id ?? siteNear(state, ground, SITE_REACH)?.id ?? null;
+    return planAt(state, ground)?.id ?? siteNear(state, ground, SITE_REACH)?.id ?? burrowNear(state, ground)?.id ?? null;
   }
 
   function boxRect(g: Gesture) {
@@ -124,7 +124,7 @@ export function createInput(
       letGo();
       // The first right click only drops a stretch being dragged; the tool stays in hand.
       if (dragging) return;
-      if (!controller.cancelMode()) giveOrder(controller, pickUnder(), groundUnder());
+      if (!controller.cancelMode()) giveOrder(controller, pickUnder(), groundUnder(), shiftKey);
       return;
     }
     if (button !== 0) return;
@@ -208,6 +208,7 @@ export function createInput(
     if (session.targeting) return CURSORS.target;
     if (session.placing || tool()) return CURSORS.build;
     const intent = intentFor(controller, session.hoverId, groundUnder());
+    if (intent === 'collapse') return CURSORS.attack;
     if (intent === 'search' || intent === 'explore' || intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
     return session.hoverId === null ? CURSORS.idle : CURSORS.hover;
   }
@@ -256,13 +257,18 @@ export function createInput(
     if (hovered?.type === 'enemy' && hovered.value.dormant) return { text: people.length ? 'Asleep. An attack would wake them all' : 'Asleep. Let it lie', bad: true };
     if (hovered?.type === 'enemy') {
       const { rank, kind } = hovered.value;
-      return { title: enemyName(hovered.value), text: rank === 2 ? 'The worst of them. Aim together' : rank ? 'Has seen fire before, and hits harder' : ENEMIES[kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth', bad: rank === 2 };
+      return { title: enemyName(hovered.value), text: rank === 3 ? 'It sends the rest. Keep your distance, and all aim at it' : rank === 2 ? 'The worst of them. Aim together' : rank ? 'Has seen fire before, and hits harder' : ENEMIES[kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth', bad: rank === 2 };
     }
     const ground = groundUnder();
-    const burrow = hovered ? null : burrowNear(state, ground);
-    if (burrow) {
-      const { status, danger } = burrowNotes(burrow);
-      return { title: BURROW_NAME, text: status, bad: false, notes: danger ? [{ text: danger, bad: true }] : [] };
+    if (hovered?.type === 'burrow') {
+      const burrow = hovered.value, { status, danger } = burrowNotes(state, burrow);
+      const open = canCollapse(state, burrow), cold = open ? forecast(state, people, burrow, BURROWS.collapse.time / Math.max(1, people.length * 0.6)) : null;
+      return {
+        title: BURROW_NAME, text: status, bad: false,
+        notes: [...(danger ? [{ text: danger, bad: true }] : []), ...(open && cold ? [cold] : []),
+          ...(open ? [{ text: people.length ? `Right-click to collapse it, for ${costEntries(BURROWS.collapse.cost).map(([kind, amount]) => `${amount} ${kind}`).join(' and ')}` : 'Click to see what can be done', action: true }] : []),
+          ...(open && people.length && canChallenge(state) ? [{ text: 'Shift and right-click to call up the Hollow King', action: true }] : [])],
+      };
     }
     if (!ground || !people.length || hovered) return null;
     const cold = forecast(state, people, ground);

@@ -161,3 +161,44 @@
 .roll--story { max-width: 28em; text-align: left; }
 .hud .roll--story p { margin: 0 0 0.6em; }
 .roll--story small { display: block; color: var(--muted); }
+
+/* ---- What lies below ---- */
+.goal--deep .goal-crest { background: radial-gradient(circle at 50% 78%, #4d9a78, #1c4a45 55%, #0a1a1c); }
+.goal--deep .goal-pips .is-done { background: linear-gradient(#8ff5ec, #3f9a90); }
+.quest { width: 22em; display: flex; gap: 0.7em; padding: 0.65em 0.9em 0.6em 0.8em; pointer-events: auto; animation: slide-in-left 0.35s;
+  background: linear-gradient(90deg, rgb(20 38 40 / 0.94), rgb(9 20 28 / 0.82)); border-left: 2px solid #7fd9c4; }
+.quest > div { flex: 1; min-width: 0; }
+.quest-mark { flex: none; color: #8fe6d2; }
+.quest-mark .icon { width: 1.6em; height: 1.6em; }
+.quest header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6em; }
+.quest h2 { font: 700 1.2em/1.2 var(--display); }
+.quest header small { flex: none; color: var(--muted); }
+.quest.is-pressing header small { color: #ff9b80; font-weight: 700; }
+.quest p { margin: 0.15em 0 0.35em; color: #d3dee7; }
+.quest .goal-pips { gap: 0.15em; margin: 0.3em 0; }
+.quest .goal-pips .is-done { background: linear-gradient(#8ff5ec, #3f9a90); }
+.quest footer { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
+.quest .costs { display: flex; gap: 0.8em; }
+.quest .cost { display: flex; align-items: center; gap: 0.25em; font-weight: 700; }
+.quest .cost .icon { width: 1.15em; height: 1.15em; }
+.is-planning .quest { display: none; }
+.rail:has(.happening:not([hidden])) > .quest { display: none; }
+@media (max-width: 1240px) { .has-offer .quest { display: none; } }
+@media (max-height: 700px) { .rail:has(.quest:not([hidden])) > .suggestion { display: none; } }
+
+.king { position: absolute; left: 50%; top: 11.4em; z-index: 2; width: 24em; max-width: 60vw; transform: translateX(-50%); display: grid; gap: 0.3em; padding: 0.4em 0.9em 0.55em; text-align: center; animation: appear 0.8s;
+  background: linear-gradient(90deg, transparent, rgb(6 26 22 / 0.92) 18%, rgb(6 26 22 / 0.92) 82%, transparent); }
+.king b { display: flex; justify-content: center; align-items: center; gap: 0.45em; font: 600 1.35em/1.1 var(--display); color: #c9ffe0; text-shadow: 0 0 0.7em rgb(90 255 160 / 0.5); }
+.king .icon { width: 1.2em; height: 1.2em; }
+.king-bar { height: 0.5em; background: rgb(0 0 0 / 0.6); box-shadow: inset 0 0 0 1px rgb(150 255 200 / 0.35); }
+.king-bar i { display: block; height: 100%; width: calc(var(--level, 1) * 100%); background: linear-gradient(#b8ff8a, #3d9a52); transition: width 0.25s; }
+.play:has(.king:not([hidden])) .banner { top: 34%; }
+
+.burrow-acts { display: grid; gap: 0.5em; align-content: center; min-width: 15em; }
+.burrow-act { display: grid; gap: 0.3em; }
+.burrow-act .costs { display: flex; gap: 0.8em; }
+.burrow-act .cost { display: flex; align-items: center; gap: 0.25em; font-weight: 700; }
+.burrow-act .cost .icon { width: 1.15em; height: 1.15em; }
+.burrow-act button { display: flex; align-items: center; justify-content: center; gap: 0.4em; padding: 0.4em 0.8em; white-space: nowrap; }
+.burrow-act small { color: var(--muted); max-width: 18em; }
+.celebration-choice { display: flex; gap: 0.9em; }

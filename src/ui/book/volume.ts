@@ -77,7 +77,7 @@ export function partOfDay(time: number): string {
 export const CHAPTER_ICON: Record<ChapterKind, string> = {
   founding: 'overdrive', arrival: 'pod', birth: 'child', grownUp: 'worker', pairing: 'heart', death: 'candle', rescue: 'help',
   raid: 'husk', raidWon: 'barracks', storm: 'snow', age: 'upgrade', building: 'hammer', discovery: 'wilds', hardship: 'warn', ending: 'sunrise',
-  quietNight: 'calm', season: 'mild', goal: 'goal', wedding: 'rings', visitor: 'visitor', sickness: 'sick',
+  quietNight: 'calm', season: 'mild', goal: 'goal', wedding: 'rings', visitor: 'visitor', sickness: 'sick', quest: 'quest', deep: 'king',
 };
 
 /* ---- Reading back what was kept, which anything may have happened to meanwhile ---- */

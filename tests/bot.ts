@@ -273,7 +273,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const isSpare = (id: string) => can(id) && Object.entries(happening.choices.find((c) => c.id === id)!.cost).every(([k, n]) => state.stock[k as ResourceKind] > n * 1.6 + 60 + saving[k as ResourceKind]!);
     const wishes: Record<string, string[]> = {
       trader: ['first', 'second', 'chart', 'pass'], refugees: state.population < Math.min(most, MAX_POPULATION - 6) ? ['all', 'one', 'parcel', 'refuse'] : ['parcel', 'refuse'],
-      sickness: ['treat', 'quarantine'], lostExpedition: explore ? ['send', 'leave'] : ['leave'], wedding: ['feast', 'words'],
+      sickness: ['treat', 'quarantine'], lostExpedition: explore ? ['send', 'leave'] : ['leave'], wedding: ['feast', 'words'], quest: state.population > 9 ? ['take'] : [],
     };
     const wish = careless ? undefined : wishes[happening.kind].find((id) => (isSpare(id)));
     sim.dispatch({ type: 'choose', happeningId: happening.id, choiceId: wish ?? happening.fallback });

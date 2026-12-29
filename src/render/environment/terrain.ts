@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { BUILDINGS, MAP_SIZE } from '../../shared/config';
 import type { Session } from '../../shared/session';
-import type { GameState, Vec2 } from '../../shared/types';
+import type { Burrow, GameState, Vec2 } from '../../shared/types';
 import { CUT } from '../burrow-ground';
 import { isExplored } from '../entities/climate';
 import { FIELDS_GLSL, type Fields } from './fields';
@@ -267,10 +267,10 @@ export class Terrain {
   private readonly paving = new Paving();
   private readonly meadow: Meadow;
 
-  /** Unbroken snow over the burrows nobody has seen yet. */
-  private readonly plugs: { at: Vec2; mesh: Mesh }[];
+  /** Unbroken snow over the burrows nobody has seen yet, and packed snow in those brought down. */
+  private readonly plugs: { at: Burrow; mesh: Mesh }[];
 
-  constructor(fields: Fields, burrows: readonly Vec2[]) {
+  constructor(fields: Fields, burrows: readonly Burrow[]) {
     const material = this.groundMaterial(fields);
     const lay = (geometry: BufferGeometry): Mesh => {
       const ground = new Mesh(geometry, material);
@@ -280,7 +280,7 @@ export class Terrain {
       return ground;
     };
     buildGround(burrows).forEach(lay);
-    this.plugs = burrows.map(({ x, z }) => ({ at: { x, z }, mesh: lay(flat(new Shape(cut({ x, z }, CUT + 0.05)), -0.024)) }));
+    this.plugs = burrows.map(({ x, z }, i) => ({ at: burrows[i], mesh: lay(flat(new Shape(cut({ x, z }, CUT + 0.05)), -0.024)) }));
     this.meadow = new Meadow(fields, this.paving.uniforms);
     this.object.add(this.buildSpires(), this.meadow.mesh);
   }
@@ -289,7 +289,7 @@ export class Terrain {
   update(state: Readonly<GameState>, session: Session, target: Vec2, distance: number, forward: Vec2, dt: number, worldDt: number): void {
     this.paving.update(state, worldDt);
     this.meadow.update(target, distance);
-    for (const { at, mesh } of this.plugs) mesh.visible = !isExplored(state, at.x, at.z);
+    for (const { at, mesh } of this.plugs) mesh.visible = (state.burrows.get(at.id)?.closed ?? 0) > 0 || !isExplored(state, at.x, at.z);
     this.view.uViewTarget.value.set(target.x, target.z);
     this.view.uViewForward.value.set(forward.x, forward.z);
     const { uOverlay, uGrid, uGridAt } = this.overlay, blend = 1 - Math.exp(-dt * 10);

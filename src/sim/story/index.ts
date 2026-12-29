@@ -1,9 +1,9 @@
-import { HEARTH } from '../../shared/config';
+import { BURROWS, HEARTH } from '../../shared/config';
 import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResourceNode, Vec2 } from '../../shared/types';
 import { buildingCentre, CENTRE, distance } from '../geometry';
 import { homeOf } from '../homes';
 import { isWork } from '../workers';
-import { isAdult, isArmed, type SimSite, type SimUnit, type World } from '../world';
+import { isAdult, isArmed, type SimQuest, type SimSite, type SimUnit, type World } from '../world';
 import * as later from './later';
 import * as lines from './lines';
 import { hash, horde, sides } from './words';
@@ -23,7 +23,7 @@ const EVERYDAY: ChapterKind[] = ['building', 'discovery', 'storm', 'rescue', 'qu
 /** Once so many days old, a page keeps its turning points and this many small lines. */
 const FADED = { after: 14, keeps: 3 };
 /** Never given up, however full the book. */
-const LASTING: ChapterKind[] = ['founding', 'goal', 'ending'];
+const LASTING: ChapterKind[] = ['founding', 'goal', 'deep', 'ending'];
 /** Nights between tellings of how quiet it was. */
 const QUIET_NIGHTS = 5;
 
@@ -154,6 +154,16 @@ export const tellVisit = (w: World, kind: later.VisitKind, visit: later.Visit, a
   write(w, kind === 'all' || kind === 'one' ? 'arrival' : kind === 'send' ? 'rescue' : 'visitor', `visit ${kind}`, later.visit(kind, visit), { people, at, major: kind === 'all' });
 export const tellWedding = (w: World, isFeast: boolean, couple: SimUnit[]) =>
   write(w, 'wedding', isFeast ? 'feast' : 'wedding', later.wedding(couple[0].person, couple[1].person, isFeast), { people: couple, at: CENTRE, major: isFeast });
+
+const personsOf = (people: SimUnit[]) => people.map((u) => u.person);
+/** The first is a turning point; after that it is part of life. */
+export const tellCollapse = (w: World, at: Vec2, crew: SimUnit[]) =>
+  write(w, 'discovery', 'collapse', later.collapse(at, personsOf(crew), BURROWS.collapse.nights), { people: crew, at, major: w.state.deep.collapsed === 1 });
+export const tellKing = (w: World, what: 'risen' | 'gone', at: Vec2, crew: SimUnit[]) =>
+  write(w, 'deep', `king ${what}`, later.king(what, at, personsOf(crew)), { people: crew, at, major: true });
+export const tellSealed = (w: World, isSealed: boolean) => write(w, 'deep', `sealed ${isSealed}`, later.sealed(isSealed), { at: CENTRE, major: true });
+export const tellQuest = (w: World, what: 'begun' | 'done' | 'failed', { kind, title, giver, at }: SimQuest) =>
+  write(w, 'quest', `quest ${what} ${kind}`, later.quest(what, title, giver, kind), { at, major: what === 'done' });
 
 export function tellSickness(w: World, what: Parameters<typeof later.fever>[0], people: SimUnit[]) {
   const { ill } = w.fate;

@@ -1,5 +1,6 @@
 import { BARRIER, ENEMIES, RANKS } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
+import { kingGone } from './below';
 import { climb } from './burrows';
 import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
@@ -22,7 +23,9 @@ const GUARDED = 0.3, GUN_REACH = 9;
 /** Distance at which prey is noticed. Breakers only care for walls and fires. */
 const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
 /** Creatures of the wilds hunt people and nothing else. */
-const WILD_SIGHT = 9;
+const WILD_SIGHT = 9, KING_SIGHT = 17;
+/** Seconds for which those from a burrow wait at its mouth for somebody to turn up. */
+const LINGER = 7;
 /** The last few alive at daybreak give up roaming and march on the Core, so no wave ends in a manhunt. */
 const STRAGGLERS = 5;
 const STRAGGLER_SIGHT = 3;
@@ -44,13 +47,18 @@ export function updateEnemies(w: World, tick: number) {
     e.attacking = false;
     if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);
     const prey = e.targetUnit === null ? undefined : w.state.units.get(e.targetUnit);
-    if (prey && isPrey(prey) && w.state.time < e.aggroUntil) hunt(w, e, prey);
+    if (prey && !e.leaving && isPrey(prey) && w.state.time < e.aggroUntil) hunt(w, e, prey);
     else {
       e.targetUnit = null;
-      if (e.lair) returnToLair(w, e);
-      else besiege(w, e, tick);
+      if (!e.lair) besiege(w, e, tick);
+      else if (returnToLair(w, e) && (e.leaving || w.state.time > e.aggroUntil + LINGER)) goUnder(w, e);
     }
   }
+}
+
+function goUnder(w: World, e: SimEnemy) {
+  w.state.enemies.delete(e.id);
+  if (e.id === w.state.deep.kingId) kingGone(w);
 }
 
 /** The frozen take no notice of children, the fallen or anyone behind a door. */
@@ -59,8 +67,8 @@ const isPrey = (u: SimUnit) => u.kind !== 'child' && u.downed === null && !u.she
 const areStragglers = (w: World) => !w.state.weather.isNight && w.state.wave.enemiesRemaining <= STRAGGLERS;
 
 function lookForPrey(w: World, e: SimEnemy) {
-  if (e.lair && distance(e, e.lair.at) > ROAM) return;
-  const sight = e.lair ? WILD_SIGHT : areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
+  if (e.leaving || (e.lair && distance(e, e.lair.at) > ROAM)) return;
+  const sight = e.rank === 3 ? KING_SIGHT : e.lair ? WILD_SIGHT : areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
   if (sight === 0) return;
   const prey = w.unitHash.nearest(e.x, e.z, sight, (u) => isPrey(u) && distance(e, u) <= sightOf(w, u, sight));
   if (!prey) return;

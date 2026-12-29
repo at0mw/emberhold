@@ -109,7 +109,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       nodes.update(state, frame, view);
       paving.update(state, frame, view);
       sites.update(state, frame, session, view, realFrame.elapsed);
-      burrows.update(state, frame, view);
+      burrows.update(state, frame, view, session);
       plans.update(state, session, view, realFrame.elapsed);
       buildings.update(state, frame, session, view);
       actors.update(state, frame, view);

@@ -23,8 +23,9 @@ export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
 /**
  * Reaching one is a celebration and never ends the game.
  * winter: the first Deep Winter survived. thriving: a hold that looks after itself, see THRIVING.
+ * deep: whatever sends the raiders, faced and beaten, see DEEP. There is no such thing in peaceful holds.
  */
-export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring';
+export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring' | 'deep';
 
 export interface Vec2 { x: number; z: number }
 
@@ -132,8 +133,8 @@ export interface Enemy {
   heading: number;
   hp: number;
   attacking: boolean;
-  /** Tougher raiders, sent instead of ever more of them: 1 scarred, 2 a champion. See RANKS. */
-  rank: 0 | 1 | 2;
+  /** Tougher raiders, sent instead of ever more of them: 1 scarred, 2 a champion. 3 is the Hollow King alone. See RANKS. */
+  rank: 0 | 1 | 2 | 3;
 }
 
 export interface Building {
@@ -210,7 +211,41 @@ export interface Season {
   year: number;
 }
 
-export type HappeningKind = 'trader' | 'refugees' | 'sickness' | 'lostExpedition' | 'wedding';
+export type HappeningKind = 'trader' | 'refugees' | 'sickness' | 'lostExpedition' | 'wedding' | 'quest';
+
+/**
+ * Something the hold has taken on. hunt: a pack to put down. convoy: a lost load to bring in, with company.
+ * burrow: one to collapse for the sake of others. grove: trees to plant.
+ */
+export type QuestKind = 'hunt' | 'convoy' | 'burrow' | 'grove';
+/** One at a time, offered as a happening. Failing costs nothing but the reward. */
+export interface Quest {
+  id: number;
+  kind: QuestKind;
+  title: string;
+  /** What there is to do, in a sentence. */
+  task: string;
+  at: Vec2 | null;
+  done: number;
+  needed: number;
+  /** Seconds left. */
+  eta: number;
+  reward: Cost;
+}
+
+/** What lies below and sends the raiders, see DEEP. */
+export interface DeepState {
+  /** Burrows brought down so far. */
+  collapsed: number;
+  /** The Hollow King, while it is above ground. */
+  kingId: number | null;
+  /** 0..1: what is left of the harm done to it before it went back down; heals slowly. */
+  wounds: number;
+  beaten: boolean;
+  /** The player's choice once it is beaten, to be changed at will: no more raids, or everything as before. */
+  sealed: boolean;
+}
+
 /** Something that comes up and asks for a decision. Time runs on; it settles itself with `fallback` when `eta` runs out. */
 export interface Happening {
   id: number;
@@ -272,17 +307,21 @@ export interface Site {
   thaw: number;
 }
 
-/** A hole in the frozen ground that raiders climb out of. It cannot be destroyed, built on or paved over. */
+/** A hole in the frozen ground that raiders climb out of. It cannot be built on or paved over, but can be brought down for a while. */
 export interface Burrow {
   id: number;
   x: number; z: number;
   /** Raiders are coming out tonight: from shortly before nightfall until the last of them is out. */
   stirring: boolean;
+  /** Seconds until it is dug open again: 0 while open, Infinity while sealed. Nothing comes out of it meanwhile. */
+  closed: number;
+  /** People at work on it, to collapse it or, if `deep`, to draw up what is at the bottom. Undone at nightfall. */
+  work: { deep: boolean; /** 0..1 */ progress: number } | null;
 }
 
 export type ChapterKind =
   | 'founding' | 'arrival' | 'birth' | 'grownUp' | 'pairing' | 'death' | 'rescue'
-  | 'raid' | 'raidWon' | 'quietNight' | 'season' | 'goal' | 'wedding' | 'visitor' | 'sickness' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'ending';
+  | 'raid' | 'raidWon' | 'quietNight' | 'season' | 'goal' | 'wedding' | 'visitor' | 'sickness' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'quest' | 'deep' | 'ending';
 
 /** One line of the hold's story, written as it happens. */
 export interface Entry {
@@ -337,6 +376,8 @@ export interface GameState {
   ageing: boolean;
   season: Season;
   happening: Happening | null;
+  quest: Quest | null;
+  deep: DeepState;
   goals: Record<GoalKind, Goal>;
   hearth: HearthState;
   /** 0 snow .. 255 spring, row-major like `heat`: land won back by relit towers. */
@@ -390,7 +431,7 @@ export interface GameState {
 
 export type Command =
   | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove?: boolean }
-  /** Context order on an entity: gather a node, build/repair/farm a building, or attack an enemy. */
+  /** Context order on an entity: gather a node, build/repair/farm a building, search a site, collapse a burrow, or attack an enemy. */
   | { type: 'interact'; unitIds: number[]; targetId: number }
   | { type: 'stop'; unitIds: number[] }
   /** Changes only the jobs given. Those who were waiting go back to finding work. */
@@ -430,6 +471,10 @@ export type Command =
   /** Pays for the next stage of the Great Hearth; people with building work raise it. A great raid comes that night. */
   | { type: 'raiseHearth' }
   | { type: 'choose'; happeningId: number; choiceId: string }
+  /** Goes to a burrow to draw up what sends the raiders, and fight it. */
+  | { type: 'challenge'; unitIds: number[]; burrowId: number }
+  /** Only once the Hollow King is beaten. */
+  | { type: 'sealBurrows'; sealed: boolean }
   | { type: 'ageing'; on: boolean }
   | { type: 'power'; power: PowerKind; x: number; z: number };
 
@@ -457,6 +502,11 @@ export type GameEvent =
   /** A raider has begun climbing out. */
   | { type: 'emerged'; enemyId: number; burrowId: number; at: Vec2 }
   | { type: 'burrowStirring'; burrowId: number; at: Vec2 }
+  | { type: 'burrowClosed' | 'burrowOpened'; burrowId: number; at: Vec2 }
+  | { type: 'burrowsSealed'; sealed: boolean }
+  /** What sends the raiders has come up, has gone back down, or is dead. */
+  | { type: 'kingRisen' | 'kingGone' | 'kingSlain'; at: Vec2 }
+  | { type: 'questBegun' | 'questDone' | 'questFailed'; kind: QuestKind; title: string }
   | { type: 'paved'; at: Vec2 }
   | { type: 'planted'; at: Vec2 }
   | { type: 'storyWritten'; entryId: number }

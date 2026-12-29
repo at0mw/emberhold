@@ -48,7 +48,7 @@ function spread({ state: { thaw } }: World, { x, z, thaw: share }: SimSite) {
 /** Sleepers whose bed has thawed do not last. Returns whether this one is gone. `ticks` since it was last asked. */
 export function wither(w: World, e: SimEnemy, ticks: number): boolean {
   if (!isGreen(w, e)) return false;
-  const floor = e.lair ? 0 : healthOf(e) * RAIDER_FLOOR;
+  const floor = e.lair && !e.burrow ? 0 : healthOf(e) * RAIDER_FLOOR;
   if (e.hp <= floor) return false;
   e.hp = Math.max(floor, e.hp - (healthOf(e) * WASTING * ticks) / TICK_RATE);
   if (e.hp > 0) return false;

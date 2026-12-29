@@ -30,16 +30,18 @@ export function stir(w: World, e: SimEnemy, isPrey: (u: SimUnit) => boolean) {
   if (intruder) wakePack(w, e, intruder);
 }
 
-/** With nobody left to chase, goes back to where it slept and sleeps again. */
-export function returnToLair(w: World, e: SimEnemy) {
+/** With nobody left to chase, goes back to where it slept and sleeps again. Returns true for those that go back down a burrow, once there. */
+export function returnToLair(w: World, e: SimEnemy): boolean {
   const { at } = e.lair!;
   const gap = distance(e, at);
   if (gap < 0.1 || (!e.goal && gap < BEDSIDE) || e.unreachable) {
     clearGoal(e);
+    if (e.burrow) return true;
     e.dormant = true;
-    return;
+    return false;
   }
   setGoal(w, e, { point: at });
+  return false;
 }
 
 /** Creatures that came for the hold, as opposed to those that live in the wilds. */

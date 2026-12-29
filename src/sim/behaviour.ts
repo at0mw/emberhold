@@ -1,4 +1,5 @@
 import { DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, NIGHT_START } from '../shared/config';
+import { delve } from './below';
 import { sendHelp, tend, updateDowned } from './casualties';
 import { answerAlarm, updateTroop } from './combat';
 import { updateChild, updateFamilies } from './family';
@@ -31,6 +32,7 @@ export function updatePeople(w: World, tick: number) {
   updateWork(w);
   for (const b of state.buildings.values()) b.builders = 0;
   for (const site of state.sites.values()) site.searchers = 0;
+  for (const b of state.burrows.values()) b.diggers = 0;
   for (const u of state.units.values()) {
     if ((tick + u.id) % (MORALE_INTERVAL * TICKS_PER_SECOND) === 0) updateMorale(w, u);
     if (u.downed !== null) continue;
@@ -80,6 +82,7 @@ function updateAdult(w: World, u: SimUnit, tick: number) {
   else {
     wake(u);
     if (u.order.type === 'search') search(w, u, u.order.siteId);
+    else if (u.order.type === 'delve') delve(w, u, u.order);
     else updateWorker(w, u);
   }
 }

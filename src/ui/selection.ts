@@ -1,7 +1,8 @@
-import { BUILDINGS, COMFORT, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
-import type { Building, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
+import { BUILDINGS, BURROWS, COMFORT, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
+import type { Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
+import { answerTo, BURROW_NAME, burrowNotes, canChallenge, canCollapse } from '../input/burrows';
 import { hearthCost, raidWarning, stageWarmth } from '../input/hearth';
 import { isAmenity, isLivedIn, ratingOf } from '../input/comfort';
 import { planCost, planName, planStatus, totalCost, planIcon } from '../input/plans';
@@ -36,12 +37,56 @@ export function createSelection(context: HudContext): Component {
     if (entity.type === 'unit') return `${entity.value.id}|${entity.value.kind === 'child'}`;
     if (entity.type === 'plan') return `plan${entity.value.id}|${state.tier}`;
     if (entity.type === 'site') return `${entity.value.id}|${entity.value.progress >= 1}|${entity.value.needsHearth > state.hearth.stage}`;
+    if (entity.type === 'burrow') return `${entity.value.id}|${canCollapse(state, entity.value)}|${canChallenge(state)}|${state.deep.beaten}|${state.deep.sealed}`;
     if (entity.type !== 'building') return String(entity.value.id);
     const { id, progress, kind, residentIds, outfitting } = entity.value;
     return [id, progress < 1, kind === 'core' && `${state.tier}${state.tierProgress !== null}`, kind === 'hearth' && `${state.hearth.stage}${state.hearth.raising !== null}`, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', outfitting.map(({ unitId, outfit }) => unitId + outfit).join(), BUILDINGS[kind].outfits ? comingToChange(id).map(({ unitId, outfit }) => unitId + outfit).join() : ''].join('|');
   }
 
-  function drawThing(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): Drawing {
+  /** A hole in the ground, what is known of it, and what can be done about it. */
+  function drawBurrow(burrow: Burrow): Drawing {
+    const status = h('p'), danger = h('p', { class: 'site-danger' }), where = h('p');
+    const setStatus = setText(status), setDanger = setText(danger), setWhere = setText(where), quiet = setHidden(danger);
+    const digging = createBar('progress', 'Work');
+    const idle = setHidden(digging.node);
+    const updates: (() => void)[] = [];
+    const goers = () => controller.party().flatMap((id) => state.units.get(id) ?? []);
+    const act = (label: string, mark: string, cost: Cost, body: string, run: () => void) => {
+      const go = button({ class: 'plan-go', onclick: run }, icon(mark), label);
+      const who = h('small');
+      const setWho = setText(who);
+      const prices = costEntries(cost).map(([kind, amount]) => ({ kind, amount, node: h('span', { class: `cost res-${kind}` }, icon(kind), String(amount)) }));
+      tooltips.attach(go, () => ({ title: label, body, warning: goers().length < answerTo(state).rifles ? 'That is not many for it' : null }));
+      updates.push(() => {
+        const party = goers();
+        setWho(party.length ? `${party.length === 1 ? party[0].person.first : `${party.length} people`} would go. Select others first to send them instead` : 'Nobody is armed. Select people first');
+        for (const { kind, amount, node } of prices) node.classList.toggle('is-missing', state.stock[kind] < amount);
+      });
+      return h('div', { class: 'burrow-act' }, go, prices.length > 0 && h('div', { class: 'costs' }, ...prices.map(({ node }) => node)), who);
+    };
+    const { deep } = state;
+    const acts = [
+      canCollapse(state, burrow) && act('Collapse it', 'hammer', BURROWS.collapse.cost, `Shuts it for ${BURROWS.collapse.nights} nights. The others send a few more meanwhile.`, () => controller.sendBelow(burrow.id, false)),
+      canCollapse(state, burrow) && canChallenge(state) && act(`Call up the ${DEEP.name}`, 'king', DEEP.cost, 'It comes up angry and fights at the mouth. Bring everything you have.', () => controller.sendBelow(burrow.id, true)),
+    ].filter((node) => node !== false);
+    const seal = deep.beaten && h('div', { class: 'burrow-act' }, button({ class: 'plan-go', onclick: () => controller.sealBurrows(!deep.sealed) }, icon(deep.sealed ? 'burrow' : 'calm'), deep.sealed ? 'Open all burrows' : 'Seal all burrows'),
+      h('small', {}, deep.sealed ? 'There will be raids again.' : 'No more raids, until you open them again.'));
+    return {
+      nodes: [h('div', { class: 'portrait portrait--site' }, icon('burrow')), h('div', { class: 'details details--site' }, h('h2', {}, BURROW_NAME), status, danger, where, digging.node), (acts.length > 0 || seal) && h('div', { class: 'burrow-acts' }, ...acts, seal)].filter((node) => node !== false),
+      update() {
+        const notes = burrowNotes(state, burrow);
+        setStatus(notes.status);
+        setDanger(notes.danger ?? '');
+        quiet(notes.danger === null);
+        setWhere(`${Math.round(distance(burrow, HEARTH))} tiles ${compass(burrow.x - HEARTH.x, burrow.z - HEARTH.z)} of the Core, ${degrees(temperatureAt(state, burrow))} there`);
+        idle(!burrow.work);
+        if (burrow.work) digging.set(burrow.work.progress, `${Math.floor(burrow.work.progress * 100)}%`);
+        for (const update of updates) update();
+      },
+    };
+  }
+
+  function drawThing(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' | 'burrow' }>): Drawing {
     const { id } = entity.value;
     const statusNode = h('p');
     const setStatus = setText(statusNode);
@@ -58,7 +103,7 @@ export function createSelection(context: HudContext): Component {
       nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity, state.tier)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
       update() {
         const now = findEntity(state, id);
-        if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan') return;
+        if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan' || now.type === 'burrow') return;
         const amount = now.type === 'node' ? now.value.amount : now.value.hp;
         hp.set(amount / maxHp(now), `${Math.ceil(amount)} / ${maxHp(now)}`, now.type !== 'node' && amount / maxHp(now) < 0.35);
         setStatus(statusOf(now));
@@ -337,7 +382,7 @@ export function createSelection(context: HudContext): Component {
   }
 
   function drawThings(things: Entity[]): Drawing {
-    const entities = things.filter((entity) => entity.type !== 'plan');
+    const entities = things.filter((entity) => entity.type !== 'plan' && entity.type !== 'burrow');
     const shown = entities.slice(0, MAX_TILES).map((entity) => {
       const { id } = entity.value;
       const node = button({ class: 'tile', label: nameOf(entity), onclick: (event) => controller.select([id], event.shiftKey) }, icon(entity.value.kind));
@@ -364,7 +409,7 @@ export function createSelection(context: HudContext): Component {
     };
   }
 
-  function statusOf(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): string {
+  function statusOf(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' | 'burrow' }>): string {
     switch (entity.type) {
       case 'building': return buildingStatus(entity.value);
       case 'node': {
@@ -411,6 +456,7 @@ export function createSelection(context: HudContext): Component {
     if (first.type === 'plan') return drawPlans(entities.map((entity) => entity.value as Plan));
     if (entities.length > 1) return first.type === 'unit' ? drawPeople(entities.map((entity) => entity.value as Unit)) : drawThings(entities);
     if (first.type === 'site') return drawSite(first.value);
+    if (first.type === 'burrow') return drawBurrow(first.value);
     return first.type === 'unit' ? drawPerson(context, first.value) : drawThing(first);
   }
 

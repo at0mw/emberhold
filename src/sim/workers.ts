@@ -37,6 +37,7 @@ function subjectOf(order: Order): number | null {
     case 'farm':
     case 'equip': return order.buildingId;
     case 'search': return order.siteId;
+    case 'delve': return order.burrowId;
     case 'attack': return order.enemyId;
     default: return null;
   }

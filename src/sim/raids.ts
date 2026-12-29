@@ -1,11 +1,11 @@
-import { BUILDINGS, ENEMIES, MAX_RAIDERS, SEASONS } from '../shared/config';
+import { BUILDINGS, BURROWS, ENEMIES, MAX_RAIDERS, SEASONS } from '../shared/config';
 import type { Enemy, EnemyKind } from '../shared/types';
 import type { Scale } from './schedule';
 import { isAdult, isArmed, type World } from './world';
 
 /** What a raid is worth is counted in husks. */
 const WORTH: Record<EnemyKind, number> = { husk: 1, stalker: 1.8, breaker: 8 };
-const RANK_WORTH: Record<Enemy['rank'], number> = { 0: 1, 1: 2.2, 2: 5.5 };
+const RANK_WORTH: Record<Enemy['rank'], number> = { 0: 1, 1: 2.2, 2: 5.5, 3: 9 };
 const SCALES: Record<Scale, number> = { none: 0, small: 0.55, raid: 1, great: 1.55 };
 /** Worth of an ordinary raid on a hold of strength 100, and how it grows: guns side by side count for more than one by one. */
 const MATCH = 62, GROWTH = 1.5;
@@ -60,7 +60,8 @@ function budget(w: World, scale: Scale, night: number) {
 
 /** Who comes tonight, for each kind so many of each rank. */
 export function gather(w: World, scale: Scale, night: number): Horde {
-  const worth = budget(w, scale, night);
+  const shut = [...w.state.burrows.values()].filter((b) => b.closed > 0).length;
+  const worth = budget(w, scale, night) * (1 + shut * BURROWS.crowding);
   const share = (kind: EnemyKind, part: number) => (night < ENEMIES[kind].firstWave ? 0 : (worth * part) / WORTH[kind]);
   const breakers = Math.floor(share('breaker', scale === 'small' ? 0.12 : 0.27) + w.rng.next() * 0.6);
   const stalkers = Math.round(share('stalker', 0.24));

@@ -1,11 +1,12 @@
 import { playSfx } from '../audio';
 import { BUILDINGS, UNITS } from '../shared/config';
 import type { Building, GameState, Vec2 } from '../shared/types';
+import { canChallenge, canCollapse } from './burrows';
 import type { Controller } from './controller';
 import { findEntity, isExplored, positionOf, type Entity } from './entities';
 import { domeOf, habitatAt } from './people';
 
-export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'search' | 'explore' | 'none';
+export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'search' | 'collapse' | 'explore' | 'none';
 
 /** Someone seen through a melted roof stands for their house or dome, unless they need help themselves. */
 function resolve(state: Readonly<GameState>, targetId: number | null): { target: Entity | null; home: Building | null } {
@@ -37,13 +38,14 @@ export function intentFor(controller: Controller, targetId: number | null, groun
     if (home && home.progress >= 1) return 'home';
     if (target?.type === 'plan' && workers.length) return 'build';
     if (target?.type === 'site' && target.value.progress < 1) return 'search';
+    if (target?.type === 'burrow' && canCollapse(state, target.value)) return 'collapse';
     return !target && ground && !isExplored(state, ground) ? 'explore' : 'move';
   }
   return 'none';
 }
 
 /** The contextual right click, from the world or the minimap (which has no target). */
-export function giveOrder(controller: Controller, targetId: number | null, ground: Vec2 | null): void {
+export function giveOrder(controller: Controller, targetId: number | null, ground: Vec2 | null, deep = false): void {
   const { game: { state }, feedback } = controller;
   const intent = intentFor(controller, targetId, ground);
   const { target, home } = resolve(state, targetId);
@@ -74,6 +76,11 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
     if (!controller.send({ type: 'interact', unitIds: controller.selectedUnits(), targetId: target.value.id })) return;
     feedback.ping(point, 'search');
     playSfx('gather');
+    return;
+  }
+
+  if (intent === 'collapse' && target) {
+    controller.sendBelow(target.value.id, deep && canChallenge(state), controller.selectedUnits());
     return;
   }
 

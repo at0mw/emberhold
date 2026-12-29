@@ -2,6 +2,7 @@ import { DAY_LENGTH, MAP_SIZE, WOODS } from '../shared/config';
 import type { ResourceNode, Vec2 } from '../shared/types';
 import { groundRefusal } from './construction';
 import { buildingRect, inBounds, rectDistance, tileAt, tileCentre, tileIndex } from './geometry';
+import { questPlanted } from './quests';
 import { isGreen } from './spring';
 import { addNode, clearGrowth, credit, dropPlansOn, removeNode, type World } from './world';
 
@@ -76,6 +77,7 @@ export function plantSapling(w: World, tile: number) {
   // Whole hundredths, a little out of line, as in the wild woods.
   const stray = (salt: number) => Math.round((patience(tile + salt) - 0.5) * 24) / 100;
   addSapling(w, { x: at.x + stray(1), z: at.z + stray(7) });
+  questPlanted(w);
   w.events.push({ type: 'planted', at });
 }
 

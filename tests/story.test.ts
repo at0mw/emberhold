@@ -84,7 +84,7 @@ describe('the words', () => {
       read(lines.ending({ isCoreLost, day, isNight, people: some(n), fallen: some(lost) }));
     }
     expect(told).toBeGreaterThan(5000);
-  });
+  }, 30_000);
 });
 
 describe('the story of a hold', () => {

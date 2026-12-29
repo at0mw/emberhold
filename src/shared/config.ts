@@ -35,7 +35,26 @@ export const BURROWS = {
   warning: 20,
   /** Seconds to climb out. */
   climb: 1.4,
+  /** Bringing one down: seconds for one person, nights it stays shut, and how many may be at once. */
+  collapse: { cost: { coal: 30, steel: 30 } as Cost, time: 24, nights: 4, most: 4 },
+  /** For each one shut, this much more comes out of the others. */
+  crowding: 0.05,
 };
+/** Who comes up to stop anyone collapsing a burrow: more of them the longer they have been digging, and tougher in the end. */
+export const answerOn = (day: number) => ({
+  husk: 2 + Math.min(4, Math.floor(day / 6)), stalker: day < 9 ? 0 : 1 + Math.min(1, Math.floor((day - 9) / 12)), rank: (day > 50 ? 1 : 0) as 0 | 1,
+});
+/** What sends the raiders. Drawn up out of any open burrow, once the hold knows how: it is fought at the mouth. */
+export const DEEP = {
+  name: 'Hollow King',
+  /** The age, and burrows collapsed before anyone knows what to do. */
+  tier: 3 as Tier, needs: 3,
+  cost: { coal: 200, steel: 200 } as Cost, time: 30,
+  /** Seconds between those it calls up to its side, and how many of them there may be at once. */
+  callEvery: 10, court: 8,
+};
+/** Days to do what was taken on in. */
+export const QUEST = { days: 3, saplings: 15 };
 export const JOBS: Record<JobKind, { name: string; description: string }> = {
   food: { name: 'Food', description: 'Tends a dome with room, else gathers from supply caches.' },
   coal: { name: 'Coal', description: 'Digs the nearest safe coal seam.' },
@@ -66,8 +85,9 @@ export const SEASONS: Record<SeasonKind, { name: string; days: number; ambient: 
   cold: { name: 'The Cold', days: 4, ambient: -7, raids: 1 },
   deepWinter: { name: 'Deep Winter', days: 3, ambient: -16, raids: 1.1 },
 };
-export const RANKS: Record<0 | 1 | 2, { name: string; hp: number; damage: number; size: number }> = {
+export const RANKS: Record<0 | 1 | 2 | 3, { name: string; hp: number; damage: number; size: number }> = {
   0: { name: '', hp: 1, damage: 1, size: 1 }, 1: { name: 'Scarred', hp: 1.9, damage: 1.35, size: 1.1 }, 2: { name: 'Champion', hp: 4, damage: 1.9, size: 1.25 },
+  3: { name: 'King', hp: 7, damage: 2, size: 1.8 },
 };
 /** For `days` in a row: this many people, all housed, fed and warm, in good spirits, with stores for `reserveDays`. */
 export const THRIVING = { people: 25, morale: 65, reserveDays: 2, days: 4 };

@@ -1,6 +1,6 @@
 import { DAY_LENGTH, MAX_RAIDERS, NIGHT_START } from '../shared/config';
 import type { Enemy, EnemyKind, GameMode, Vec2 } from '../shared/types';
-import { emerge, updateBurrows } from './burrows';
+import { burrowAt, emerge, updateBurrows } from './burrows';
 import { countRaiders } from './packs';
 import { byKind, foretell, gather, headcount, takeStock, type Horde } from './raids';
 import type { Scale, Spawn } from './schedule';
@@ -58,7 +58,7 @@ function planNights(w: World) {
   const { state, waves } = w;
   const { day } = state.weather;
   waves.planned = day;
-  if (state.mode === 'peaceful') return;
+  if (state.mode === 'peaceful' || state.deep.sealed) return;
   takeStock(w);
   waves.tonight = waves.tomorrow;
   if (waves.breather > 0 && waves.certain !== day) {
@@ -76,7 +76,7 @@ const entriesFor = (night: number, scale: Scale) => Math.min(ENTRIES[scale], ent
 /** Something so bright was begun that a great raid comes for it, tonight if there is still time. */
 export function provoke(w: World) {
   const { state, waves } = w;
-  if (state.mode !== 'endless') return;
+  if (state.mode !== 'endless' || state.deep.sealed) return;
   const { day } = state.weather;
   waves.certain = waves.started < day ? day : day + 1;
   if (waves.certain > day) waves.tomorrow = 'great';
@@ -90,7 +90,7 @@ function nightfall(w: World) {
   const { state, waves } = w;
   if (waves.tonight === 'none') {
     waves.started++;
-    if (state.mode === 'endless') w.events.push({ type: 'quietNight', day: state.weather.day });
+    if (state.mode === 'endless' && !state.deep.sealed) w.events.push({ type: 'quietNight', day: state.weather.day });
   } else {
     const horde = gather(w, waves.tonight, waves.started + 1);
     startWave(w, horde, Math.min(32, 5 + headcount(horde) * 0.32));
@@ -125,7 +125,32 @@ function schedule(w: World, horde: Horde, entries: Vec2[], duration: number): Sp
   return spawns.sort((a, b) => a.at - b.at);
 }
 
-function pickEntries(w: World, count: number): Vec2[] {
-  const lanes = [...w.lanes];
-  return Array.from({ length: count }, () => lanes.splice(w.rng.int(lanes.length), 1)[0]);
+const isOpen = (w: World, at: Vec2) => (burrowAt(w, at)?.closed ?? 0) === 0;
+
+/** `besides` are taken already. */
+function pickEntries(w: World, count: number, besides: Vec2[] = []): Vec2[] {
+  const lanes = w.lanes.filter((lane) => isOpen(w, lane) && !besides.includes(lane));
+  return Array.from({ length: Math.min(count, lanes.length) }, () => lanes.splice(w.rng.int(lanes.length), 1)[0]);
+}
+
+/** Whoever meant to come by a burrow that has been brought down comes by another. */
+export function reroute(w: World) {
+  const { waves } = w, open = waves.upcoming.filter((entry) => isOpen(w, entry));
+  if (open.length < waves.upcoming.length) waves.upcoming = [...open, ...pickEntries(w, waves.upcoming.length - open.length, open)];
+}
+
+/** No more raids, until `reopen`. */
+export function quieten({ waves }: World) {
+  waves.tonight = waves.tomorrow = 'none';
+  waves.upcoming = [];
+  waves.certain = 0;
+  waves.breather = 0;
+}
+
+/** They need a night to find the way again. */
+export function reopen(w: World) {
+  const { waves, state: { weather: { day } } } = w;
+  waves.tonight = 'none';
+  waves.upcoming = [];
+  waves.tomorrow = foretell(w, day + 1, 'none');
 }

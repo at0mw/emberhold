@@ -7,7 +7,7 @@ export type SfxName =
   | 'horn' | 'dawn' | 'storm' | 'alarm' | 'coalOut' | 'tierUp' | 'overdrive' | 'flare' | 'freezing'
   | 'found' | 'searched' | 'packWoken' | 'saved' | 'lay' | 'unpave' | 'plan' | 'freeze' | 'unfreeze'
   | 'coalLow' | 'coalCritical'
-  | 'rumble' | 'emerge' | 'page'
+  | 'rumble' | 'emerge' | 'page' | 'caveIn' | 'king' | 'kingFalls'
   | 'wedding' | 'happening' | 'settled' | 'goal' | 'hearthRaised' | 'towerRelit' | 'thawing' | 'chilling' | 'quiet'
   | 'cleared' | 'lost' | 'ignite';
 
@@ -221,6 +221,23 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
       tone(v, { from: 34 * vary(0.06), to: 27, gain: g * 0.7, attack: 0.5, length: 1.9, delay: d });
     }
     for (let i = 0; i < 9; i++) noise(v, { filter: 'bandpass', from: 700 * vary(0.5), q: 6, gain: 0.07 * vary(0.5), length: 0.06, delay: 0.7 + i * 0.32 * vary(0.3) });
+  } },
+  // The roof goes, and then the hill sits down after it.
+  caveIn: { wet: 0.6, play: (v) => {
+    tone(v, { from: 70, to: 24, gain: 0.8, length: 1.6 });
+    noise(v, { filter: 'lowpass', from: 900, to: 60, gain: 0.6, attack: 0.02, length: 2, brown: true });
+    for (let i = 0; i < 11; i++) noise(v, { filter: 'bandpass', from: 420 * vary(0.5), q: 4, gain: 0.16 * vary(0.5), length: 0.09, delay: 0.25 + i * 0.13 * vary(0.4) });
+  } },
+  // Something very large, breathing in and then out.
+  king: { wet: 0.8, play: (v) => {
+    noise(v, { filter: 'bandpass', from: 160, to: 420, q: 2, gain: 0.35, attack: 0.9, length: 1.3 });
+    for (const [f, g] of [[46, 0.4], [69.4, 0.26], [48.7, 0.3]]) tone(v, { type: 'sawtooth', from: f * 1.12, to: f * 0.8, gain: g, attack: 0.25, length: 2.6, delay: 1.1, cutoff: 420 });
+    noise(v, { filter: 'lowpass', from: 480, to: 90, gain: 0.5, attack: 0.2, length: 2.4, delay: 1.1, brown: true });
+  } },
+  kingFalls: { wet: 0.8, play: (v) => {
+    for (const f of [58, 87]) tone(v, { type: 'sawtooth', from: f, to: f * 0.42, gain: 0.32, attack: 0.05, length: 2.2, cutoff: 500 });
+    tone(v, { from: 60, to: 22, gain: 0.8, length: 1.8, delay: 1.5 });
+    noise(v, { filter: 'lowpass', from: 1200, to: 60, gain: 0.5, length: 1.7, delay: 1.5 });
   } },
   // Three scrapes of frozen earth and a throat behind them.
   emerge: { wet: 0.3, play: (v) => {

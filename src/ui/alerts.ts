@@ -3,8 +3,9 @@ import { nextAge } from '../input/comfort';
 import { costEntries } from '../input/entities';
 import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
+import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
-import { BUILDINGS, BURROWS, CLIMATE, EMBERS, HEARTH, SEASONS, SITES, TIERS } from '../shared/config';
+import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS } from '../shared/config';
 import type { GameEvent, SeasonKind, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
@@ -383,8 +384,27 @@ export function createAlerts(context: HudContext): Component {
         return;
       case 'packWoken':
         controller.lastAlert = { point: { ...event.at }, at: performance.now() };
+        if (burrowNear(state, event.at)) {
+          if (raise(event.at, 'burrow', 'They are coming up', 12)) toasts.show({ icon: 'burrow', text: 'They have heard you, and are coming up to stop it. The work goes on once they are dealt with', tone: 'danger', point: event.at, key: 'pack', urgent: true, seconds: 9 });
+          return;
+        }
         if (raise(event.at, 'pack', 'A pack has woken', 12)) toasts.show({ icon: 'stalker', text: 'A sleeping pack has woken. Run, or stand and fight', tone: 'danger', point: event.at, key: 'pack', urgent: true, seconds: 9 });
         return;
+      case 'burrowClosed':
+        return toasts.show({ icon: 'burrow', text: `The burrow in ${describeEntries([event.at])} is down, for ${BURROWS.collapse.nights} nights. The others will send a few more`, tone: 'warm', point: event.at, key: `burrow-${event.burrowId}`, seconds: 11 });
+      case 'burrowOpened':
+        return toasts.show({ icon: 'burrow', text: `They have dug the burrow in ${describeEntries([event.at])} open again`, tone: 'danger', point: event.at, key: `burrow-${event.burrowId}`, seconds: 9 });
+      case 'burrowsSealed':
+        return banners.show(event.sealed ? { key: 'sealed', title: 'The burrows are sealed', subtitle: 'No more raids. You can open them again whenever you like', tone: 'warm', seconds: 5 }
+          : { key: 'sealed', title: 'The burrows are open', subtitle: 'They will find their way up again before long', tone: 'danger', seconds: 5 });
+      case 'kingRisen':
+        controller.lastAlert = { point: { ...event.at }, at: performance.now() };
+        raise(event.at, 'burrow', `The ${DEEP.name}`, 20);
+        return banners.show({ key: 'king', title: `The ${DEEP.name}`, subtitle: 'It has come up to see who is asking', tone: 'danger', seconds: 5 });
+      case 'kingGone':
+        return toasts.show({ icon: 'king', text: `The ${DEEP.name} has gone back down. It is hurt, and will need days to heal`, tone: 'cold', point: event.at, key: 'king', seconds: 14 });
+      case 'questDone': return toasts.show({ icon: 'quest', text: `Done as promised: ${event.title.toLowerCase()}`, tone: 'warm', key: 'quest', seconds: 10 });
+      case 'questFailed': return toasts.show({ icon: 'quest', text: `Time has run out: ${event.title.toLowerCase()}`, tone: 'cold', key: 'quest', seconds: 10 });
       case 'paired': return tell(event.unitIds, (names) => `${names.join(' and ')} are together now`);
       case 'born': {
         const parents = peopleOf(...(state.units.get(event.unitId)?.person.parentIds ?? [])).map(({ person }) => person.first);

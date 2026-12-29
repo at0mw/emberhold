@@ -48,6 +48,15 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
     // Felt wherever the camera is: it is the warning. Those climbing out are heard only near by.
     case 'burrowStirring': playSfx('rumble'); break;
     case 'emerged': playSfx('emerge', event.at); break;
+    case 'burrowClosed': playSfx('caveIn'); break;
+    case 'burrowOpened': playSfx('emerge'); break;
+    case 'burrowsSealed': playSfx(event.sealed ? 'hearthRaised' : 'rumble'); break;
+    case 'kingRisen': playSfx('king'); break;
+    case 'kingGone': playSfx('rumble'); break;
+    case 'kingSlain': playSfx('kingFalls'); break;
+    case 'questBegun': break;
+    case 'questDone': playSfx('paired'); break;
+    case 'questFailed': playSfx('quiet'); break;
     case 'waveCleared': playSfx('cleared'); break;
     case 'stormWarning': playSfx('storm'); break;
     case 'dawn': playSfx('dawn'); break;

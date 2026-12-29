@@ -106,7 +106,7 @@ export function scatterSleepers(w: World) {
   }
 }
 
-function bed(w: World, kind: EnemyKind, packId: number, at: Vec2) {
+export function bed(w: World, kind: EnemyKind, packId: number, at: Vec2) {
   const e = spawnEnemy(w, kind, at);
   e.dormant = true;
   e.lair = { packId, at };

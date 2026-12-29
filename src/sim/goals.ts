@@ -1,4 +1,4 @@
-import { DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, HEARTH, SEASONS, SITES, THRIVING } from '../shared/config';
+import { DAY_LENGTH, DEEP, FOOD_PER_PERSON_PER_DAY, HEARTH, SEASONS, SITES, THRIVING } from '../shared/config';
 import type { GoalKind } from '../shared/types';
 import { coalDemand } from './heat';
 import type { World } from './world';
@@ -21,7 +21,8 @@ export function reach(w: World, kind: GoalKind) {
 
 /** How far along each is. Runs once a second. */
 export function updateGoals(w: World) {
-  const { goals, hearth, sites, time } = w.state;
+  const { goals, hearth, sites, time, deep } = w.state;
+  if (goals.deep.reached === null) goals.deep.progress = (Math.min(1, deep.collapsed / DEEP.needs) + deep.wounds) / 2;
   if (goals.winter.reached === null) {
     goals.winter.progress = Math.max(0, Math.min(1, (time / DAY_LENGTH - WINTER.from) / WINTER.days));
     if (goals.winter.progress >= 1) reach(w, 'winter');

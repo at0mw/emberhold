@@ -30,7 +30,7 @@ export const SCALE: Record<WaveInfo['scale'], { name: string; icon: string; abou
 };
 
 /** What the nights have to do with it, in a sentence. */
-export const nightsAhead = ({ mode, weather }: Readonly<GameState>) => (mode === 'peaceful' ? 'No raids in this hold. Only the cold and the wilds.' : `${weather.day > 1 ? `${count(weather.day - 1, 'night')} behind you. ` : ''}There is no last night: hold out for as long as you like.`);
+export const nightsAhead = ({ mode, weather, deep }: Readonly<GameState>) => (deep.sealed ? 'The burrows are sealed. Nothing will come out of them unless you open them again.' : mode === 'peaceful' ? 'No raids in this hold. Only the cold and the wilds.' : `${weather.day > 1 ? `${count(weather.day - 1, 'night')} behind you. ` : ''}There is no last night: hold out for as long as you like.`);
 
 /** Signs of a great raid are written in the book the morning before it comes. */
 export const isOmened = ({ story, weather, wave }: Readonly<GameState>) => {
