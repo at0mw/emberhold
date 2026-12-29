@@ -72,16 +72,31 @@ One founder lands with a rifle, chosen on the founder screen (the best shot by d
 - **Story book.** Births, couples, deaths, raids, ages and discoveries write themselves into a book, a page a day, with names and pasts. It is saved with the game and can be kept when the game ends.
 - **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
 
-## Round two: living woods (later)
+## Round two: a hold that lasts (next)
+The game no longer ends at night ten. Only losing the hold ends it; every goal is optional, and play always goes on after one is reached.
+
+- **Modes, chosen at the start.** Endless (default), Ten Nights (the original, as a quick challenge) and Peaceful (few or no raids).
+- **Night ten is a chapter.** A celebration and a big page in the story book, then the hold carries on.
+- **Raids that rise and fall.** Sized by the hold's people and wealth rather than growing every night, with quiet spells and occasional great raids.
+- **Seasons.** Mild stretches to build in, then a deep winter to prepare for.
+- **Surprises.** Traders, refugees, sickness, a lost expedition, a wedding.
+- **Room to grow.** A higher limit than 40 people as far as speed allows. Slow ageing, which can be turned off, so generations can follow one another.
+
+### Great goals
+- **The Great Hearth.** At the highest age, a monument built in stages. Each stage warms more land and draws a bigger raid.
+- **Bring back spring.** Relight old heat towers across the map. Each thaws its land for good: snow gives way to green and the woods return. Progress is visible on the whole map. Works with regrowth (round three).
+
+## Round three: living woods (later)
 - **Regrowth.** Saplings slowly spread from surviving trees, never near buildings or roads. A forest felled to the last tree is gone unless replanted.
 - **Felling areas.** Drag over woods to mark them for clearing.
 - **Arboretum.** A second-age dome giving slow, steady wood and a little morale. In the third age it becomes a Synthesiser: synthetic wood pressed from plant fibre with heat, so wood competes with food and coal. Villagers who put wood first work there before going to the trees.
 
-## Round three: forests to walk into (later)
+## Round four: forests to walk into (later)
 - **Walkable woods.** Slow ground instead of a wall, with the canopy fading around your people as roofs do.
 - **Cover.** Harder to see and hit inside, but shorter range. Raiders get the same, so clearing the trees by your walls is a real choice.
 - **Risks.** Pathfinding, speed and balance: built and measured on its own.
 
-## Round four: quests (later)
+## Round five: quests and what lies below (later)
 - **Collapse a burrow.** Take a party down to quieten one side for a few nights. The others send more, and it is dug open again, so raids never dry up.
 - Quests can use burrows, forests and sites, and are told in the story book.
+- **Face what sends them.** A late expedition down a burrow to whatever drives the raiders. Winning is a great victory, never a forced end to raids: the player then chooses to seal the burrows for peace, or leave them open and keep fighting. The choice can be changed later.
