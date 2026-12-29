@@ -1,6 +1,7 @@
-import { FAMILY, NODES, SKILLS, TRAITS } from '../shared/config';
+import { FAMILY, NODES, skillFactor, SKILLS, TRAITS } from '../shared/config';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
 import { fullHealth, isSoldier } from '../input/people';
+import { isOutInWilds, warmthLeft } from '../input/wilds';
 import { h, setText, setVar } from './dom';
 import { icon } from './icons';
 import { createFace, face } from './portrait';
@@ -21,16 +22,29 @@ export const ACTIVITY: Record<UnitActivity, string> = {
 };
 
 export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
+  if (isSearching(unit, state)) return 'search';
   const node = unit.activity === 'gathering' ? state.nodes.get(unit.targetId ?? -1) : undefined;
   if (node) return NODES[node.kind].yields;
   return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
 }
 
+/** At work on a place in the wilds, rather than still walking to it. */
+export const isSearching = (unit: Unit, state: Readonly<GameState>) => unit.activity !== 'moving' && unit.activity !== 'downed' && state.sites.has(unit.targetId ?? -1);
+
+/** Far from any warmth: how long they have, or null for those who are not. */
+export function exposureOf(unit: Unit, state: Readonly<GameState>): string | null {
+  if (!isOutInWilds(state, unit)) return null;
+  const left = warmthLeft(state, unit);
+  return left === null ? 'Out in the wilds' : `Out in the wilds, ${Math.ceil(left)}s of warmth left`;
+}
+
 /** The most pressing thing about someone, if anything is. */
-export function troubleOf(unit: Unit): { icon: string; text: string; urgent: boolean } | null {
+export function troubleOf(unit: Unit, state: Readonly<GameState>): { icon: string; text: string; urgent: boolean } | null {
   if (unit.activity === 'downed') return { icon: 'warn', text: `Down. ${Math.ceil(unit.downed ?? 0)}s to save them`, urgent: true };
   if (unit.warmth < LOW_WARMTH) return { icon: 'snow', text: unit.warmth <= 0 ? 'Freezing to death' : 'Freezing', urgent: unit.warmth <= 0 };
   if (unit.hp / fullHealth(unit) < LOW_HEALTH) return { icon: 'help', text: 'Badly hurt', urgent: false };
+  const exposure = exposureOf(unit, state);
+  if (exposure) return { icon: 'wilds', text: exposure, urgent: false };
   if (unit.person.homeId === null) return { icon: 'homeless', text: 'No home', urgent: false };
   return null;
 }
@@ -64,9 +78,9 @@ export function traitChips(traits: readonly TraitKind[], tooltips: Tooltips): HT
 }
 
 /** The whole of a stranger on one card, for choosing between them. */
-export function introduction(person: Person, tooltips: Tooltips): HTMLElement[] {
+export function introduction(person: Person, tooltips: Tooltips, likeness: HTMLElement = face(person, 'worker')): HTMLElement[] {
   return [
-    h('div', { class: 'intro' }, face(person, 'worker'), h('div', {}, h('h3', {}, person.first, ' ', h('span', {}, person.last)), h('p', {}, person.story))),
+    h('div', { class: 'intro' }, likeness, h('div', {}, h('h3', {}, person.first, ' ', h('span', {}, person.last)), h('p', {}, person.story))),
     createSkills(person, tooltips).node, traitChips(person.traits, tooltips),
   ];
 }
@@ -100,6 +114,11 @@ export function householdStory(residents: readonly Unit[], state: Readonly<GameS
   if (state.stock.food < FAMILY.childFood) return `${couple}. More food would let them raise a child`;
   return `${couple}, hoping for ${children ? 'another' : 'a'} child`;
 }
+
+/** How well someone would shoot, traits included. */
+const marksmanship = ({ skills, traits }: Person) => skillFactor(skills.shooting) * (traits.includes('deadeye') ? 1.2 : 1);
+export const bestShot = <T extends { person: Person }>(people: readonly T[]): T | null =>
+  people.reduce<T | null>((best, next) => (!best || marksmanship(next.person) > marksmanship(best.person) ? next : best), null);
 
 export interface TeamReport { best: Record<SkillKind, Person | null>; strong: SkillKind[]; warnings: string[] }
 

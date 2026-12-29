@@ -13,9 +13,10 @@ export const epitaph = ({ cause, day, outfit }: Fallen) =>
   `${cause === 'frozen' ? 'Taken by the cold' : isSoldier({ kind: outfit }) ? 'Fell defending the hold' : 'Killed by the frozen'}, day ${day}`;
 
 /** A quiet word for each person lost, one at a time. */
-export function createMemorial({ state }: HudContext): Component {
+export function createMemorial({ state, actions }: HudContext): Component {
   const element = h('div', { class: 'memorial', role: 'status', hidden: true });
-  let seen = 0;
+  /** Those already mourned before a loaded game was left are not mourned again. */
+  let seen = actions.resumed ? state.fallen.length : 0;
   let left = 0;
   return {
     element,

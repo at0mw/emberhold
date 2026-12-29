@@ -1,4 +1,4 @@
-import { POWERS } from '../shared/config';
+import { PAVING, POWERS } from '../shared/config';
 import type { PowerKind } from '../shared/types';
 import { isMuted, setMuted } from '../audio';
 import type { Controller } from './controller';
@@ -31,12 +31,15 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     }
     if (!controller.isPlaying()) return;
 
-    const digit = /^Digit([1-9])$/.exec(code)?.[1];
+    const digit = /^Digit([0-9])$/.exec(code)?.[1];
     if (digit) {
+      const index = Number(digit);
+      const chord = event.ctrlKey || event.metaKey || event.altKey;
+      // There is no tenth group, and ctrl+0 belongs to the browser.
+      if (index === 0 && (chord || shiftKey)) return;
       event.preventDefault();
       if (repeat) return;
-      const index = Number(digit);
-      if (event.ctrlKey || event.metaKey || event.altKey) return controller.assignGroup(index);
+      if (chord) return controller.assignGroup(index);
       if (!shiftKey) return press(digit, false);
       const now = performance.now();
       controller.recallGroup(index, lastTap.index === index && now - lastTap.at < DOUBLE_TAP_MS);
@@ -44,13 +47,15 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       lastTap.at = now;
       return;
     }
+    // On its own Alt would open the browser's menu bar; here it lifts paving.
+    if (key === 'Alt' && session.paving) return event.preventDefault();
     // Leave browser shortcuts such as cmd+R alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
     if (HELD_CODES.has(code)) { event.preventDefault(); held.add(code); return; }
     switch (code) {
       case 'Tab': event.preventDefault(); if (!repeat) session.heatOverlay = !session.heatOverlay; return;
-      case 'Space': event.preventDefault(); if (!repeat) controller.focusAlertOrCore(); return;
+      case 'Space': event.preventDefault(); if (!repeat) controller.toggleFreeze(); return;
       case 'Period': event.preventDefault(); controller.cycleIdle(shiftKey); return;
       case 'Delete': case 'Backspace': event.preventDefault(); if (!repeat) controller.requestDemolish(); return;
       case 'Equal': case 'NumpadAdd': session.speed = Math.min(3, session.speed + 1) as 1 | 2 | 3; return;
@@ -68,6 +73,11 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     }
     if (letter === 'P') { session.paused = true; return; }
     if (letter === 'N') { controller.rosterOpen = !controller.rosterOpen; return; }
+    if (repeat && (letter === PAVING.hotkey || letter === 'F' || letter === 'K')) return;
+    if (letter === PAVING.hotkey) return controller.pave(session.paving ? !session.paving.lift : false);
+    if (letter === 'F') return controller.setPlanning(!session.planning);
+    if (letter === 'K') return controller.focusAlertOrCore();
+    if (letter === 'M' && shiftKey) { controller.atlasOpen = !controller.atlasOpen; return; }
     if (letter === 'O') return controller.callPod();
     if (letter === 'L') return controller.toggleCurfew();
     if (letter === 'M') { setMuted(!isMuted()); return; }

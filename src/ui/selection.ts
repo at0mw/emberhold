@@ -1,17 +1,21 @@
-import { BUILDINGS, ENEMIES, NODES, UNITS } from '../shared/config';
-import type { Building, Unit, UnitKind } from '../shared/types';
-import { buildingCentre, findEntity, isWarm, maxHp, nameOf, type Entity } from '../input/entities';
-import { canAct, countUnits, freeBeds, fullHealth } from '../input/people';
+import { BUILDINGS, COMFORT, ENEMIES, NODES, SITES, SKILLS, UNITS } from '../shared/config';
+import type { Building, Plan, Site, Unit, UnitKind } from '../shared/types';
+import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
+import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
+import { isAmenity, isLivedIn, ratingOf } from '../input/comfort';
+import { planCost, planName, planStatus, totalCost } from '../input/plans';
+import { distance, HEARTH, siteNotes } from '../input/wilds';
 import { createActions } from './actions';
 import { createBar } from './bar';
 import type { Component, HudContext } from './context';
-import { button, h, setClass, setHidden, setText, setVar } from './dom';
+import { button, compass, degrees, h, setClass, setHidden, setText, setVar } from './dom';
 import { icon } from './icons';
 import { ACTIVITY, createPersonLink, householdStory, LOW_WARMTH } from './people';
 import { drawPerson } from './person';
 import { createFace } from './portrait';
 
 const MAX_TILES = 24;
+const COMFORT_REFRESH_MS = 400;
 
 interface Drawing { nodes: HTMLElement[]; update(): void }
 
@@ -27,12 +31,14 @@ export function createSelection(context: HudContext): Component {
     if (entities.length !== 1) return entities.map((entity) => (entity.type === 'unit' ? `${entity.value.id}${entity.value.kind}` : entity.value.id)).join();
     const [entity] = entities;
     if (entity.type === 'unit') return `${entity.value.id}|${entity.value.kind === 'child'}`;
+    if (entity.type === 'plan') return `plan${entity.value.id}|${state.tier}`;
+    if (entity.type === 'site') return `${entity.value.id}|${entity.value.progress >= 1}`;
     if (entity.type !== 'building') return String(entity.value.id);
     const { id, progress, kind, residentIds, outfitting } = entity.value;
-    return [id, progress < 1, kind === 'core' && state.tierProgress !== null, residentIds.join(), outfitting.map(({ unitId, outfit }) => unitId + outfit).join()].join('|');
+    return [id, progress < 1, kind === 'core' && state.tierProgress !== null, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', outfitting.map(({ unitId, outfit }) => unitId + outfit).join()].join('|');
   }
 
-  function drawThing(entity: Exclude<Entity, { type: 'unit' }>): Drawing {
+  function drawThing(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): Drawing {
     const { id } = entity.value;
     const statusNode = h('p');
     const setStatus = setText(statusNode);
@@ -42,13 +48,14 @@ export function createSelection(context: HudContext): Component {
     const building = entity.type === 'building' ? entity.value : null;
     const work = building && (building.progress < 1 || (building.kind === 'core' && state.tierProgress !== null))
       ? createBar('progress', building.progress < 1 ? 'Construction' : 'Advancing') : null;
-    const extra = building && building.progress >= 1 ? (BUILDINGS[building.kind].beds ? drawBeds(building) : building.outfitting.length ? drawOutfitting(building) : null) : null;
+    const surroundings = building && (isLivedIn(building.kind) || isAmenity(building.kind)) ? drawComfort(building) : null;
+    const extra = building && building.progress >= 1 ? (BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length ? drawOutfitting(building) : null) : null;
 
     return {
-      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity)), statusNode, hp.node, work?.node), ...(extra ? extra.nodes : [])],
+      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
       update() {
         const now = findEntity(state, id);
-        if (!now || now.type === 'unit') return;
+        if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan') return;
         const amount = now.type === 'node' ? now.value.amount : now.value.hp;
         hp.set(amount / maxHp(now), `${Math.ceil(amount)} / ${maxHp(now)}`, now.type !== 'node' && amount / maxHp(now) < 0.35);
         setStatus(statusOf(now));
@@ -56,7 +63,53 @@ export function createSelection(context: HudContext): Component {
         cold(!now.value.operational);
         const progress = now.value.progress < 1 ? now.value.progress : state.tierProgress ?? 0;
         work?.set(progress, `${Math.floor(progress * 100)}%`);
+        surroundings?.update();
         extra?.update();
+      },
+    };
+  }
+
+  /** How pleasant it is around a building, and what would make it more so. */
+  function drawComfort(building: Building) {
+    const bar = createBar('comfort', 'Surroundings');
+    const at = buildingCentre(building);
+    const read = () => controller.game.comfortAt(at.x, at.z);
+    tooltips.attach(bar.node, () => {
+      const comfort = read();
+      return {
+        title: `Surroundings: ${ratingOf(comfort).toLowerCase()}`, body: 'People who live and work somewhere pleasant are happier, and so work faster and fight harder.',
+        facts: [`Comfort ${Math.round(comfort)} of ${COMFORT.most}`, comfort >= COMFORT.most * 0.9 ? 'As nice as it gets' : 'Add a park, lantern trees or paving close by'],
+      };
+    });
+    let refreshAt = 0;
+    return {
+      node: bar.node,
+      update() {
+        if (performance.now() < refreshAt) return;
+        refreshAt = performance.now() + COMFORT_REFRESH_MS;
+        const comfort = read();
+        bar.set(comfort / COMFORT.most, ratingOf(comfort));
+      },
+    };
+  }
+
+  /** One outline or many: what they are, what they wait for and what they will cost. */
+  function drawPlans(plans: Plan[]): Drawing {
+    const [first] = plans;
+    const counts = new Map<string, number>();
+    for (const { kind } of plans) { const name = planName(kind, state.tier); counts.set(name, (counts.get(name) ?? 0) + 1); }
+    const status = h('p');
+    const setStatus = setText(status);
+    const cost = costEntries(plans.length > 1 ? totalCost(plans) : planCost(first.kind));
+    return {
+      nodes: [h('div', { class: 'portrait portrait--plan' }, icon(first.kind === 'paving' ? 'road' : first.kind)),
+        h('div', { class: 'details' }, h('h2', {}, plans.length > 1 ? `${plans.length} outlines` : planName(first.kind, state.tier)), status,
+          plans.length > 1 && h('p', {}, [...counts].map(([name, count]) => `${count} × ${name}`).join(', ')),
+          h('div', { class: 'costs' }, ...cost.map(([kind, amount]) => h('span', { class: `cost res-${kind}` }, icon(kind), String(amount)))))],
+      update() {
+        const now = plans.map(({ id }) => state.plans.get(id)).filter((plan) => plan !== undefined);
+        const approved = now.filter((plan) => plan.approved).length;
+        setStatus(now.length === 1 ? planStatus(state, now[0]) : `${approved ? `${approved} approved` : 'None approved yet'}${approved && approved < now.length ? `, ${now.length - approved} only ideas` : ''}`);
       },
     };
   }
@@ -117,6 +170,79 @@ export function createSelection(context: HudContext): Component {
     return { nodes: [h('div', { class: 'beds', label: 'Beds' }, ...slots)], update: () => { for (const update of updates) update(); } };
   }
 
+  /** The dome's places, filled first, in the manner of a habitat's beds. */
+  function drawPlots(dome: Building): Drawing {
+    const farmers = farmersOf(state, dome);
+    const updates: (() => void)[] = [];
+    const slots = Array.from({ length: BUILDINGS[dome.kind].farmSlots ?? 0 }, (_, i) => {
+      const farmer = farmers[i];
+      if (!farmer) {
+        const empty = button({ class: 'bed bed--empty', label: 'Empty place. Assign a farmer', onclick: () => controller.pick({ buildingId: dome.id }) }, h('span', { class: 'bed-face' }, icon('plus')), h('b', {}, 'Empty'), h('small', {}, 'Assign'));
+        const picking = setClass(empty, 'is-active');
+        updates.push(() => picking(controller.picking?.buildingId === dome.id));
+        return empty;
+      }
+      const { id, person } = farmer;
+      const link = createPersonLink('', () => controller.visit(id));
+      const level = h('span', { class: 'bed-skill' });
+      const doing = h('small');
+      const setLevel = setText(level);
+      const setDoing = setText(doing);
+      const cold = setClass(link.node, 'is-cold');
+      const gifted = setClass(level, 'is-strong');
+      link.node.className = 'bed';
+      link.node.append(level, h('b', {}, person.first), doing);
+      tooltips.attach(link.node, () => {
+        const now = state.units.get(id);
+        return now ? { title: person.first, body: ACTIVITY[now.activity], facts: [`${SKILLS.farming.name} ${Math.floor(person.skills.farming)}`, 'Click to select'] } : null;
+      });
+      updates.push(() => {
+        const unit = state.units.get(id);
+        if (!unit) return;
+        link.set(unit);
+        const skill = Math.floor(person.skills.farming);
+        link.node.setAttribute('aria-label', `${person.first}, farming ${skill}`);
+        setLevel(skill);
+        gifted(skill >= 6);
+        setDoing(unit.activity === 'farming' ? 'Farming' : unit.activity === 'warming' ? 'Warming up' : 'On the way');
+        cold(unit.warmth < LOW_WARMTH);
+      });
+      const leave = button({ class: 'bed-leave', label: `Send ${person.first} away`, onclick: () => { controller.send({ type: 'stop', unitIds: [id] }); } }, icon('close'));
+      tooltips.attach(leave, () => ({ title: 'Stop farming', body: `${person.first} will wait for something else to do.` }));
+      return h('div', { class: 'bed-slot' }, link.node, leave);
+    });
+    return { nodes: [h('div', { class: 'beds beds--plots', label: 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };
+  }
+
+  /** A place in the wilds: what it is, what it takes, and what might be waiting. */
+  function drawSite(site: Site): Drawing {
+    const { name, description } = SITES[site.kind];
+    const done = site.progress >= 1;
+    const status = h('p');
+    const danger = h('p', { class: 'site-danger' });
+    const where = h('p');
+    const setStatus = setText(status);
+    const setDanger = setText(danger);
+    const setWhere = setText(where);
+    const quiet = setHidden(danger);
+    const search = done ? null : createBar('progress', 'Searched');
+    const portrait = h('div', { class: `portrait portrait--site${done ? ' is-done' : ''}` }, icon(site.kind));
+    return {
+      nodes: [portrait, h('div', { class: 'details details--site' }, h('h2', {}, name), h('p', { class: 'site-about' }, description), status, danger, where, search?.node,
+        done ? null : h('p', { class: 'site-order' }, 'Select people, then right-click it to send them.'))],
+      update() {
+        const now = state.sites.get(site.id);
+        if (!now) return;
+        const notes = siteNotes(state, now);
+        setStatus(notes.status);
+        setDanger(notes.danger ?? '');
+        quiet(notes.danger === null);
+        setWhere(`${Math.round(distance(now, HEARTH))} tiles ${compass(now.x - HEARTH.x, now.z - HEARTH.z)} of the Core, ${degrees(temperatureAt(state, now))} there`);
+        search?.set(now.progress, `${Math.floor(now.progress * 100)}%`);
+      },
+    };
+  }
+
   function drawPeople(units: Unit[]): Drawing {
     const tiles = units.slice(0, MAX_TILES).map(({ id, person }) => {
       const frame = createFace();
@@ -154,7 +280,8 @@ export function createSelection(context: HudContext): Component {
     };
   }
 
-  function drawThings(entities: Entity[]): Drawing {
+  function drawThings(things: Entity[]): Drawing {
+    const entities = things.filter((entity) => entity.type !== 'plan');
     const shown = entities.slice(0, MAX_TILES).map((entity) => {
       const { id } = entity.value;
       const node = button({ class: 'tile', label: nameOf(entity), onclick: (event) => controller.select([id], event.shiftKey) }, icon(entity.value.kind));
@@ -181,11 +308,11 @@ export function createSelection(context: HudContext): Component {
     };
   }
 
-  function statusOf(entity: Exclude<Entity, { type: 'unit' }>): string {
+  function statusOf(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): string {
     switch (entity.type) {
       case 'building': return buildingStatus(entity.value);
       case 'node': return `Yields ${NODES[entity.value.kind].yields}`;
-      case 'enemy': return ENEMIES[entity.value.kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth';
+      case 'enemy': return entity.value.dormant ? 'Asleep, until someone comes near' : ENEMIES[entity.value.kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth';
     }
   }
 
@@ -198,11 +325,16 @@ export function createSelection(context: HudContext): Component {
       if (def.heat) return 'Dark. It needs coal';
       return 'Not running';
     }
-    if (def.farmSlots) return building.workerIds.length ? `${building.workerIds.length} of ${def.farmSlots} workers tending` : 'Right-click with workers to farm';
+    if (def.farmSlots) {
+      const free = freePlots(state, building);
+      return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers feed more people` : 'Every place is taken';
+    }
     if (def.beds) {
       const residents = building.residentIds.map((id) => state.units.get(id)).filter((unit) => unit !== undefined);
       return householdStory(residents, state, freeBeds(building));
     }
+    if (building.kind === 'park') return 'Somewhere to sit under the lanterns';
+    if (building.kind === 'tree') return 'Lit from dusk to dawn';
     if (building.outfitting.length) return `Fitting out ${state.units.get(building.outfitting[0].unitId)?.person.first ?? 'someone'}`;
     if (def.heat) return 'Burning bright';
     return def.outfits ? 'Ready to arm your people' : def.needsHeat ? 'Warm and running' : 'Ready';
@@ -210,7 +342,9 @@ export function createSelection(context: HudContext): Component {
 
   function draw(entities: Entity[]): Drawing {
     const [first] = entities;
+    if (first.type === 'plan') return drawPlans(entities.map((entity) => entity.value as Plan));
     if (entities.length > 1) return first.type === 'unit' ? drawPeople(entities.map((entity) => entity.value as Unit)) : drawThings(entities);
+    if (first.type === 'site') return drawSite(first.value);
     return first.type === 'unit' ? drawPerson(context, first.value) : drawThing(first);
   }
 

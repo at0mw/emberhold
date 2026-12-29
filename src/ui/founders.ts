@@ -5,14 +5,18 @@ import type { Component, HudContext } from './context';
 import { listWords } from '../input/people';
 import { button, h, setText } from './dom';
 import { icon } from './icons';
-import { describePerson, introduction, SKILL_KINDS, skillIcon, suggestTeam, teamReport } from './people';
+import { createFace } from './portrait';
+import { bestShot, describePerson, introduction, SKILL_KINDS, skillIcon, suggestTeam, teamReport } from './people';
 
 const LEAVE_MS = 900;
 
 /** Choosing the five people the whole game is about. Shown between the title and the first day. */
 export function createFounders({ state, session, controller, tooltips }: HudContext): Component {
   const chosen = new Set<number>();
-  let cards: { candidate: Candidate; node: HTMLButtonElement }[] = [];
+  /** Handed the rifle by the player; otherwise it goes to the best shot of those chosen. */
+  let appointed: number | null = null;
+  let guardId: number | null = null;
+  let cards: { candidate: Candidate; node: HTMLButtonElement; slot: HTMLElement; showGuard(): void }[] = [];
   let pool: readonly Candidate[] = [];
   let drawn = '';
   let open = false;
@@ -23,20 +27,46 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   const counter = h('div', { class: 'counter' }, h('div', { class: 'pips' }, ...pips), countText);
   const strengths = h('div', { class: 'strengths' });
   const advice = h('div', { class: 'advice', live: 'polite' });
+  const guardFace = createFace();
+  const guardText = h('span');
+  const guard = button({ class: 'guard', onclick: passRifle }, guardFace.node, guardText, h('kbd', {}, 'G'));
   const reroll = button({ class: 'ghost', onclick: () => { if (controller.send({ type: 'rerollFounders' })) playSfx('gather'); } }, icon('dice'), 'Ten others', h('kbd', {}, 'R'));
   const suggest = button({ class: 'ghost', onclick: pickForMe }, icon('population'), 'Pick for me', h('kbd', {}, 'F'));
   const begin = button({ class: 'cta', onclick: settle }, icon('overdrive'), 'Begin');
   const element = h('section', { class: 'founders', role: 'dialog', label: 'Choose your founders', hidden: true },
     h('header', {}, h('div', {}, h('h1', {}, 'Who will keep the fire?'), h('p', {}, `Ten survivors made it to the Core. There is food and warmth for ${FOUNDERS === 5 ? 'five' : FOUNDERS}.`)), counter),
     grid,
-    h('footer', {}, h('div', { class: 'team' }, strengths, advice), h('div', { class: 'founder-actions' }, suggest, reroll, begin)));
+    h('footer', {}, h('div', { class: 'team' }, strengths, h('div', { class: 'team-notes' }, guard, advice)), h('div', { class: 'founder-actions' }, suggest, reroll, begin)));
   element.setAttribute('aria-modal', 'true');
   const setCount = setText(countText);
 
   tooltips.attach(reroll, () => ({ title: 'Ten other people', hotkey: 'R', body: 'Costs nothing. Your current choice is let go.' }));
   tooltips.attach(suggest, () => ({ title: 'Pick for me', hotkey: 'F', body: 'A well-rounded five from these ten.' }));
 
+  tooltips.attach(guard, () => ({
+    title: 'Your guard', hotkey: 'G', body: 'One of the five lands with a rifle, ready for the first night. The best shot has it unless you say otherwise.', facts: ['Click to pass it on', 'Or use the rifle on a portrait'],
+  }));
+
+  const team = () => cards.filter(({ candidate }) => chosen.has(candidate.id)).map(({ candidate }) => candidate);
+
+  function appoint(id: number) {
+    if (!chosen.has(id) || id === guardId) return;
+    appointed = id;
+    playSfx('gather');
+    refresh();
+  }
+
+  /** To whoever is in focus, or the next of those chosen. */
+  function passRifle() {
+    const focused = cards.find(({ node }) => node === document.activeElement)?.candidate.id;
+    if (focused !== undefined && chosen.has(focused) && focused !== guardId) return appoint(focused);
+    const ids = team().map(({ id }) => id);
+    const next = ids[(ids.indexOf(guardId ?? -1) + 1) % ids.length];
+    if (next !== undefined) appoint(next);
+  }
+
   function pickForMe() {
+    appointed = null;
     chosen.clear();
     for (const { id } of suggestTeam(pool, FOUNDERS)) chosen.add(id);
     playSfx('gather');
@@ -57,7 +87,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
 
   function settle() {
-    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen] })) return;
+    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen], guardId })) return;
     playSfx('arrived');
     // Read what follows as one motion: the cards fall away and the hold is there.
     element.classList.add('is-leaving');
@@ -67,14 +97,22 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
 
   function refresh() {
-    for (const { candidate, node } of cards) node.setAttribute('aria-checked', String(chosen.has(candidate.id)));
+    if (appointed !== null && !chosen.has(appointed)) appointed = null;
+    guardId = appointed ?? bestShot(team())?.id ?? null;
+    for (const { candidate, node, showGuard } of cards) { node.setAttribute('aria-checked', String(chosen.has(candidate.id))); showGuard(); }
+    const carrier = cards.find(({ candidate }) => candidate.id === guardId)?.candidate.person;
+    guard.hidden = !carrier;
+    if (carrier) {
+      guardFace.set(carrier, 'rifleman');
+      guardText.replaceChildren(h('b', {}, `${carrier.first} lands armed`), h('small', {}, `Shooting ${Math.floor(carrier.skills.shooting)}${carrier.traits.includes('deadeye') ? ', deadeye' : ''}`));
+    }
     pips.forEach((pip, i) => pip.classList.toggle('is-on', i < chosen.size));
     setCount(`${chosen.size} of ${FOUNDERS}`);
     begin.disabled = chosen.size !== FOUNDERS;
     element.classList.toggle('is-ready', !begin.disabled);
 
-    const team = cards.filter(({ candidate }) => chosen.has(candidate.id)).map(({ candidate }) => candidate.person);
-    const { best, strong, warnings } = teamReport(team);
+    const people = team().map(({ person }) => person);
+    const { best, strong, warnings } = teamReport(people);
     strengths.replaceChildren(...SKILL_KINDS.map((kind) => {
       const person = best[kind];
       const level = person?.skills[kind] ?? 0;
@@ -82,8 +120,8 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
         skillIcon(kind), h('div', {}, h('span', {}, SKILLS[kind].name), h('b', {}, person ? `${person.first} ${Math.floor(level)}` : 'No one yet')));
       return node;
     }));
-    const lines = !team.length ? [['', 'Skills, traits and a past. Choose people you would like to keep alive.']]
-      : team.length < FOUNDERS ? [['', `${FOUNDERS - team.length} more to choose.`]]
+    const lines = !people.length ? [['', 'Skills, traits and a past. Choose people you would like to keep alive.']]
+      : people.length < FOUNDERS ? [['', `${FOUNDERS - people.length} more to choose.`]]
         : warnings.length ? warnings.slice(0, 2).map((text) => ['is-warning', text])
           : [['is-good', `A good five${strong.length ? `, strong in ${listWords(strong.map((kind) => SKILLS[kind].name.toLowerCase()))}` : ', with no great gaps'}.`]];
     advice.replaceChildren(...lines.map(([tone, text]) => h('p', { class: tone }, tone === 'is-warning' ? icon('warn') : null, text)));
@@ -92,14 +130,31 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   function draw(candidates: readonly Candidate[]) {
     pool = candidates;
     chosen.clear();
+    appointed = null;
     cards = candidates.map((candidate, i) => {
       const { person } = candidate;
+      const frame = createFace();
       const node = button({ class: 'candidate', role: 'checkbox', label: `${person.first} ${person.last}`, describe: describePerson(person), onclick: () => toggle(candidate.id) },
-        ...introduction(person, tooltips), h('span', { class: 'tick' }, icon('check')), h('kbd', {}, String((i + 1) % 10)));
-      node.style.setProperty('--i', String(i));
-      return { candidate, node };
+        ...introduction(person, tooltips, frame.node), h('span', { class: 'tick' }, icon('check')), h('kbd', {}, String((i + 1) % 10)));
+      const rifleText = h('span');
+      const rifle = button({ class: 'rifle', hidden: true, onclick: () => appoint(candidate.id) }, icon('rifleman'), rifleText);
+      tooltips.attach(rifle, () => (candidate.id === guardId
+        ? { title: `${person.first} lands armed`, body: 'Ready for the first night. Give the rifle to someone else to change your mind.' }
+        : { title: `Give ${person.first} the rifle`, hotkey: 'G', body: `Shooting ${Math.floor(person.skills.shooting)}. Only one of the five lands armed.` }));
+      const slot = h('div', { class: 'candidate-slot' }, node, rifle);
+      slot.style.setProperty('--i', String(i));
+      const showGuard = () => {
+        const armed = candidate.id === guardId;
+        frame.set(person, armed ? 'rifleman' : 'worker');
+        slot.classList.toggle('is-guard', armed);
+        rifle.hidden = !chosen.has(candidate.id);
+        rifle.setAttribute('aria-pressed', String(armed));
+        rifle.setAttribute('aria-label', armed ? `${person.first} lands armed` : `Give ${person.first} the rifle`);
+        rifleText.textContent = armed ? 'Armed' : 'Arm';
+      };
+      return { candidate, node, slot, showGuard };
     });
-    grid.replaceChildren(...cards.map(({ node }) => node));
+    grid.replaceChildren(...cards.map(({ slot }) => slot));
     grid.scrollTop = 0;
     refresh();
   }
@@ -118,6 +173,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
     const digit = /^Digit([0-9])$/.exec(event.code);
     if (digit) { if (!event.repeat) { const card = cards[(Number(digit[1]) + 9) % 10]; if (card) { card.node.focus(); toggle(card.candidate.id); } } }
     else if (event.code === 'KeyR') { if (!event.repeat) reroll.click(); }
+    else if (event.code === 'KeyG') { if (!event.repeat) passRifle(); }
     else if (event.code === 'KeyF') { if (!event.repeat) pickForMe(); }
     else if (!moveFocus(event.code)) return;
     event.preventDefault();

@@ -28,6 +28,9 @@ function playEvent(event: GameEvent): void {
     case 'buildingDestroyed': playSfx('collapse', event.at); break;
     case 'equipped': playSfx('equipped', event.at); break;
     case 'arrived': playSfx('arrived'); break;
+    case 'siteFound': playSfx('found'); break;
+    case 'siteDone': playSfx('searched'); break;
+    case 'packWoken': playSfx('packWoken'); break;
     case 'paired': playSfx('paired'); break;
     case 'born': playSfx('born'); break;
     case 'grownUp': playSfx('arrived'); break;

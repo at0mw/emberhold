@@ -1,0 +1,54 @@
+import { BUILDINGS, PAVING, TIERS } from '../shared/config';
+import type { Cost, GameState, Plan, Tier, Vec2 } from '../shared/types';
+import type { Stage } from '../shared/view';
+import type { Rect } from './boxSelect';
+import { costEntries, missingFor } from './entities';
+import { toScreen } from './projection';
+
+type State = Readonly<GameState>;
+type Kind = Plan['kind'];
+
+export const planSize = (kind: Kind) => (kind === 'paving' ? 1 : BUILDINGS[kind].size);
+export const planCost = (kind: Kind): Cost => (kind === 'paving' ? PAVING.cost : BUILDINGS[kind].cost);
+export const planName = (kind: Kind, tier: Tier) => (kind === 'paving' ? PAVING.names[tier] : BUILDINGS[kind].name);
+
+/** The age an outline has to wait for, or null when it could be built today. */
+export function ageNeeded(kind: Kind, tier: Tier): string | null {
+  const needed = kind === 'paving' ? 1 : BUILDINGS[kind].tier;
+  return needed > tier ? TIERS[needed as 2 | 3].name : null;
+}
+
+export function planCentre({ kind, tx, ty }: Plan): Vec2 {
+  const half = planSize(kind) / 2;
+  return { x: tx + half, z: ty + half };
+}
+
+export function planAt(state: State, ground: Vec2 | null): Plan | null {
+  if (ground) for (const plan of state.plans.values()) {
+    const size = planSize(plan.kind);
+    if (ground.x >= plan.tx && ground.x < plan.tx + size && ground.z >= plan.ty && ground.z < plan.ty + size) return plan;
+  }
+  return null;
+}
+
+/** Outlines whose middle lies inside a screen rectangle. */
+export const plansInRect = (state: State, stage: Stage, rect: Rect): number[] =>
+  [...state.plans.values()].filter((plan) => {
+    const { x, y, visible } = toScreen(stage, planCentre(plan));
+    return visible && x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height;
+  }).map(({ id }) => id);
+
+/** What an outline is waiting for. */
+export function planStatus(state: State, { kind, approved }: Plan): string {
+  const age = ageNeeded(kind, state.tier);
+  if (!approved) return age ? `Only an idea. Needs the ${age}` : 'Only an idea';
+  if (age) return `Approved. Waiting for the ${age}`;
+  const missing = missingFor(state.stock, planCost(kind));
+  return `Approved. Waiting for ${missing.length ? missing.join(' and ') : kind === 'paving' ? 'its turn' : 'someone free'}`;
+}
+
+export function totalCost(plans: Iterable<Plan>): Cost {
+  const total: Cost = {};
+  for (const { kind } of plans) for (const [resource, amount] of costEntries(planCost(kind))) total[resource] = (total[resource] ?? 0) + amount;
+  return total;
+}

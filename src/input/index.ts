@@ -1,5 +1,6 @@
 import { Vector2 } from 'three';
 import { setListener } from '../audio';
+import { SITES } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { GamePort, Vec2 } from '../shared/types';
 import type { EntityLayer, Frame, InputController, Stage } from '../shared/view';
@@ -7,19 +8,24 @@ import { chooseSquad, unitsInRect } from './boxSelect';
 import { createCameraControl, type Pointer } from './camera';
 import { getController } from './controller';
 import { CURSORS } from './cursors';
-import { findEntity } from './entities';
+import { costEntries, findEntity, isExplored, positionOf } from './entities';
 import { bindHotkeys } from './hotkeys';
 import { attackMove, giveOrder, intentFor } from './orders';
-import { createOverlay } from './overlay';
+import { createOverlay, type Hint } from './overlay';
 import { canAct, freeBeds, habitatAt, nameList } from './people';
-import { createPlacement } from './placement';
+import { createPaving } from './paving';
+import { createPlacement, SPACING } from './placement';
+import { planAt, planCost, planName, plansInRect, planStatus } from './plans';
 import { cameraAxes, toNdc, toScreen } from './projection';
+import { forecast, isOutInWilds, siteNear, siteNotes } from './wilds';
 
 const DRAG_PX = 6;
+/** Tiles around a site's centre that count as pointing at it. */
+const SITE_REACH = 2;
 const DOUBLE_CLICK_MS = 350;
 const MAC = /Mac/.test(navigator.platform);
 
-type Gesture = { type: 'box' | 'pan' | 'rotate' | 'wall'; startX: number; startY: number; moved: boolean };
+type Gesture = { type: 'box' | 'pan' | 'rotate' | 'wall' | 'pave'; startX: number; startY: number; moved: boolean };
 
 export function createInput(
   canvas: HTMLCanvasElement, game: GamePort, session: Session, stage: Stage, entities: EntityLayer,
@@ -29,6 +35,9 @@ export function createInput(
   const held = new Set<string>();
   const camera = createCameraControl(stage, pointer, held);
   const placement = createPlacement(controller);
+  const paving = createPaving(controller);
+  /** Modifiers held right now; keys alone may change what is about to happen. */
+  const modifiers = { shift: false, alt: false };
   const overlay = createOverlay(canvas, stage, pointer);
   controller.feedback = overlay.feedback;
   bindHotkeys(controller, held);
@@ -39,9 +48,18 @@ export function createInput(
   let placedWithShift = false;
   let frameCount = 0;
   let cursor = '';
+  let hint: Hint | null = null;
 
   const groundUnder = (): Vec2 | null => stage.groundAt(toNdc(pointer.x, pointer.y, ndc));
-  const pickUnder = () => entities.pick(toNdc(pointer.x, pointer.y, ndc), stage.camera);
+  /** Whatever stands under the pointer, as far as anyone has seen it. */
+  function pickUnder(): number | null {
+    const { state } = game;
+    const id = entities.pick(toNdc(pointer.x, pointer.y, ndc), stage.camera);
+    const entity = findEntity(state, id);
+    if (entity && isExplored(state, positionOf(entity))) return id;
+    const ground = groundUnder();
+    return planAt(state, ground)?.id ?? siteNear(state, ground, SITE_REACH)?.id ?? null;
+  }
 
   function boxRect(g: Gesture) {
     return {
@@ -50,7 +68,11 @@ export function createInput(
     };
   }
 
-  const squadInBox = (g: Gesture) => chooseSquad(unitsInRect(game.state, stage, boxRect(g)));
+  /** While planning a box gathers outlines, unless there are only people in it. */
+  function squadInBox(g: Gesture): number[] {
+    const plans = session.planning ? plansInRect(game.state, stage, boxRect(g)) : [];
+    return plans.length ? plans : chooseSquad(unitsInRect(game.state, stage, boxRect(g)));
+  }
 
   function selectBox(g: Gesture, additive: boolean) {
     const ids = squadInBox(g);
@@ -73,7 +95,7 @@ export function createInput(
       controller.select(all.map((entity) => entity.id), shift);
       return;
     }
-    const own = target.type === 'unit' || target.type === 'building';
+    const own = target.type === 'unit' || target.type === 'building' || target.type === 'plan';
     controller.select([id], shift && own);
   }
 
@@ -86,19 +108,26 @@ export function createInput(
       canvas.setPointerCapture(event.pointerId);
     };
     if (button === 1) { event.preventDefault(); begin('pan'); return; }
-    if (button === 0 && altKey) { begin('rotate'); return; }
+    if (button === 0 && altKey && !session.paving) { begin('rotate'); return; }
     if (button === 2 || (button === 0 && MAC && event.ctrlKey)) {
+      const dragging = paving.dragging;
       gesture = null;
+      paving.release();
+      // The first right click only drops a stretch being dragged; the tool stays in hand.
+      if (dragging) return;
       if (!controller.cancelMode()) giveOrder(controller, pickUnder(), groundUnder());
       return;
     }
     if (button !== 0) return;
-    if (session.placing) {
+    if (session.paving) {
+      paving.press(groundUnder());
+      begin('pave');
+    } else if (session.placing) {
       placement.press(groundUnder());
-      if (session.placing.kind === 'barrier') begin('wall');
+      if (SPACING[session.placing.kind]) begin('wall');
       else {
         placement.track(groundUnder());
-        placedWithShift = placement.commit(shiftKey) && shiftKey;
+        placedWithShift = placement.commit(shiftKey) && shiftKey && !session.planning;
       }
     } else if (session.targeting) {
       const ground = groundUnder();
@@ -123,6 +152,7 @@ export function createInput(
     pointer.y = clientY;
     pointer.inside = true;
     pointer.overWorld = event.target === canvas;
+    Object.assign(modifiers, { shift: event.shiftKey, alt: event.altKey });
     if (gesture && Math.hypot(clientX - gesture.startX, clientY - gesture.startY) > DRAG_PX) gesture.moved = true;
   }
 
@@ -132,17 +162,21 @@ export function createInput(
     const finished = gesture;
     gesture = null;
     if (!controller.isPlaying()) return;
-    if (finished.type === 'wall') {
+    if (finished.type === 'pave') {
+      paving.track(groundUnder(), modifiers);
+      paving.commit();
+    } else if (finished.type === 'wall') {
       placement.track(groundUnder());
-      placedWithShift = placement.commit(event.shiftKey) && event.shiftKey;
+      placedWithShift = placement.commit(event.shiftKey) && event.shiftKey && !session.planning;
     } else if (finished.type === 'box') {
       if (finished.moved) selectBox(finished, event.shiftKey);
       else click(event.shiftKey);
     }
   });
-  addEventListener('pointercancel', () => { gesture = null; });
+  addEventListener('pointercancel', () => { gesture = null; paving.release(); });
+  for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (event) => { Object.assign(modifiers, { shift: event.shiftKey, alt: event.altKey }); });
   document.documentElement.addEventListener('pointerleave', () => { pointer.inside = false; });
-  addEventListener('blur', () => { pointer.inside = false; gesture = null; });
+  addEventListener('blur', () => { pointer.inside = false; gesture = null; paving.release(); Object.assign(modifiers, { shift: false, alt: false }); });
   addEventListener('keyup', (event) => {
     if (event.key !== 'Shift' || !placedWithShift) return;
     placedWithShift = false;
@@ -162,15 +196,15 @@ export function createInput(
     if (controller.attackMoveArmed) return CURSORS.attack;
     if (controller.assigningHome) return CURSORS.home;
     if (session.targeting) return CURSORS.target;
-    if (session.placing) return CURSORS.build;
-    const intent = intentFor(controller, session.hoverId);
-    if (intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
+    if (session.placing || session.paving) return CURSORS.build;
+    const intent = intentFor(controller, session.hoverId, groundUnder());
+    if (intent === 'search' || intent === 'explore' || intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
     return session.hoverId === null ? CURSORS.idle : CURSORS.hover;
   }
 
   /** What clicking a habitat would mean for the people selected. */
-  function homeHint(): { text: string; bad: boolean } | null {
-    if (!pointer.overWorld || session.placing || gesture) return null;
+  function homeHint(): Hint | null {
+    if (!pointer.overWorld || session.placing || session.paving || gesture) return null;
     const { state } = game;
     const home = habitatAt(state, session.hoverId, null);
     const people = controller.selectedUnits();
@@ -183,6 +217,40 @@ export function createInput(
     return { text: `${controller.assigningHome ? 'Move' : 'Right-click to move'} ${who} in. ${free} of ${home.residentIds.length + free} beds free`, bad: false };
   }
 
+  /** What is known about a place, and what the cold would do to whoever is sent to it. */
+  function wildsHint(): Hint | null {
+    if (!pointer.overWorld || session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || gesture?.moved) return null;
+    const { state } = game;
+    const people = controller.selectedUnits().map((id) => state.units.get(id)!);
+    const hovered = findEntity(state, session.hoverId);
+    if (hovered?.type === 'plan') {
+      const { kind } = hovered.value;
+      const hands = controller.selectedUnits('worker').length;
+      return {
+        title: planName(kind, state.tier), text: planStatus(state, hovered.value), bad: false,
+        notes: [{ text: costEntries(planCost(kind)).map(([resource, amount]) => `${amount} ${resource}`).join(', ') },
+          { text: hands ? 'Right-click to build it now' : 'Click to select', action: true }],
+      };
+    }
+    if (hovered?.type === 'site') {
+      const site = hovered.value;
+      const { name, description, searchTime } = SITES[site.kind];
+      const { status, danger } = siteNotes(state, site);
+      const cold = site.progress < 1 ? forecast(state, people, site, searchTime) : null;
+      return {
+        title: name, text: site.progress < 1 ? description : status, bad: false,
+        notes: site.progress < 1 ? [{ text: status }, ...(danger ? [{ text: danger, bad: true }] : []), ...(cold ? [cold] : []),
+          { text: people.length ? 'Right-click to search' : 'Select people, then right-click here', action: true }] : danger ? [{ text: danger, bad: true }] : [],
+      };
+    }
+    if (hovered?.type === 'enemy' && hovered.value.dormant) return { text: people.length ? 'Asleep. An attack would wake them all' : 'Asleep. Let it lie', bad: true };
+    const ground = groundUnder();
+    if (!ground || !people.length || hovered) return null;
+    const cold = forecast(state, people, ground);
+    if (!isExplored(state, ground)) return { text: 'Unexplored', bad: false, notes: cold ? [cold] : [] };
+    return cold?.bad && isOutInWilds(state, ground) ? cold : null;
+  }
+
   return {
     update(frame: Frame) {
       controller.prune();
@@ -192,20 +260,22 @@ export function createInput(
 
       const ground = playing && pointer.overWorld ? groundUnder() : null;
       placement.track(ground);
+      paving.track(ground, modifiers);
       if (session.targeting && ground) Object.assign(session.targeting, ground);
 
       // Picking is a raycast; every third frame is imperceptible.
       if (frameCount++ % 3 === 0) {
-        const busy = session.placing || session.targeting || gesture?.moved;
+        const busy = session.placing || session.paving || session.targeting || gesture?.moved;
         session.hoverId = playing && pointer.overWorld && !busy ? pickUnder() : null;
         const next = wantedCursor();
         if (next !== cursor) canvas.style.cursor = cursor = next;
+        hint = playing ? placement.hint() ?? paving.hint() ?? homeHint() ?? wildsHint() : null;
       }
 
       const dragged = gesture?.type === 'box' && gesture.moved ? gesture : null;
       session.boxed = new Set(dragged ? squadInBox(dragged) : []);
       overlay.box(dragged && boxRect(dragged));
-      overlay.hint(playing ? placement.hint() ?? homeHint() : null);
+      overlay.hint(hint);
       overlay.update(frame.dt);
 
       const { rx, rz } = cameraAxes(stage);

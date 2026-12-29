@@ -5,6 +5,7 @@ export type SfxName =
   | 'arrived' | 'paired' | 'born' | 'downed' | 'revived' | 'mourn' | 'skillUp'
   | 'rifle' | 'turret' | 'cannon' | 'flame' | 'melee' | 'enemyDeath' | 'collapse'
   | 'horn' | 'dawn' | 'storm' | 'alarm' | 'coalOut' | 'tierUp' | 'overdrive' | 'flare' | 'freezing'
+  | 'found' | 'searched' | 'packWoken' | 'saved' | 'pave' | 'unpave' | 'plan' | 'freeze' | 'unfreeze'
   | 'cleared' | 'won' | 'lost' | 'ignite';
 
 interface Voice { engine: Engine; out: AudioNode; at: number }
@@ -12,7 +13,7 @@ interface Voice { engine: Engine; out: AudioNode; at: number }
 /** Minimum gap between repeats, so forty rifles sound like a volley and not a buzz. */
 const GAP: Partial<Record<SfxName, number>> = {
   rifle: 0.07, turret: 0.09, cannon: 0.12, flame: 0.14, melee: 0.11, enemyDeath: 0.09, mourn: 2, downed: 1.5, arrived: 1.5, skillUp: 1,
-  collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, equipped: 0.3, place: 0.06, select: 0.05, error: 0.15,
+  found: 1.2, searched: 0.6, packWoken: 2, saved: 1, collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, equipped: 0.3, place: 0.06, select: 0.05, error: 0.15,
 };
 
 /** Small interface sounds need lifting to sit clear of the wind. */
@@ -146,6 +147,27 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
     [[293.7, 0], [261.6, 0.9], [220, 1.8], [174.6, 2.9]].forEach(([f, d]) => { tone(v, { type: 'triangle', from: f, gain: 0.085, attack: 0.12, length: 2.6, delay: d }); chime(v, f * 2, 0.018, d + 0.05, 2); });
     tone(v, { from: 73.4, gain: 0.13, attack: 0.8, length: 5.2 });
   } },
+
+  // The wilds: an open question, its answer, and the thing nobody wanted to hear.
+  found: { wet: 0.75, play: (v) => { chime(v, 440, 0.07, 0, 1.4); chime(v, 659.3, 0.07, 0.16, 1.6); chime(v, 987.8, 0.05, 0.36, 2.4); noise(v, { filter: 'bandpass', from: 700, to: 2200, q: 2, gain: 0.05, attack: 0.4, length: 1.4 }); } },
+  searched: { wet: 0.45, play: (v) => { noise(v, { filter: 'bandpass', from: 900, q: 4, gain: 0.2, length: 0.09 }); hearth(v, [349.2, 523.3, 587.3], 0.12); } },
+  packWoken: { wet: 0.85, play: (v) => {
+    // Ice cracks, then a howl that is answered, sliding against each other a semitone apart.
+    for (let i = 0; i < 4; i++) noise(v, { filter: 'bandpass', from: 3000 * vary(0.4), q: 10, gain: 0.34, length: 0.06, delay: i * 0.055 * vary(0.5) });
+    for (const [f, d, g] of [[311.1, 0.25, 0.1], [329.6, 0.55, 0.08], [466.2, 0.95, 0.06]]) {
+      tone(v, { type: 'triangle', from: f, to: f * 1.5, gain: g, attack: 0.25, length: 0.75, delay: d });
+      tone(v, { type: 'triangle', from: f * 1.5, to: f * 0.94, gain: g, attack: 0.05, length: 1.7, delay: d + 0.6 });
+    }
+    tone(v, { from: 62, to: 36, gain: 0.45, attack: 0.1, length: 2.6, delay: 0.2 });
+    noise(v, { filter: 'bandpass', from: 500, to: 1400, q: 5, gain: 0.12, attack: 0.5, length: 2.2, delay: 0.3 });
+  } },
+  saved: { wet: 0.25, play: (v) => { tone(v, { type: 'triangle', from: 880, gain: 0.014, length: 0.09 }); tone(v, { type: 'triangle', from: 1174.7, gain: 0.012, length: 0.16, delay: 0.07 }); } },
+  // Slabs knocked down one after another; lifting is the same work backwards, ending on a scrape.
+  pave: { wet: 0.12, play: (v) => { for (let i = 0; i < 3; i++) { const p = vary(0.08); tone(v, { from: 210 * p, to: 95, gain: 0.26, length: 0.08, delay: i * 0.075 }); noise(v, { filter: 'bandpass', from: 1500 * p, q: 5, gain: 0.24, length: 0.045, delay: i * 0.075 }); } } },
+  unpave: { wet: 0.12, play: (v) => { tone(v, { from: 110, to: 190, gain: 0.2, length: 0.1 }); noise(v, { filter: 'bandpass', from: 600, to: 1900, q: 2.5, gain: 0.2, attack: 0.05, length: 0.24 }); } },
+  plan: { wet: 0.05, play: (v) => { noise(v, { filter: 'bandpass', from: 2600 * vary(0.1), to: 3600, q: 3, gain: 0.07, attack: 0.02, length: 0.1 }); tone(v, { type: 'triangle', from: 660 * vary(0.03), gain: 0.03, length: 0.06, delay: 0.05 }); } },
+  freeze: { wet: 0.4, play: (v) => { tone(v, { from: 440, to: 220, gain: 0.08, length: 0.28 }); chime(v, 1174.7, 0.02, 0.05, 0.7); } },
+  unfreeze: { wet: 0.3, play: (v) => { tone(v, { from: 220, to: 440, gain: 0.08, length: 0.22 }); } },
 
   rifle: { wet: 0.12, play: (v) => { const p = vary(0.12); noise(v, { filter: 'bandpass', from: 2800 * p, to: 700, q: 0.7, gain: 0.26, length: 0.09 }); tone(v, { type: 'sawtooth', from: 1300 * p, to: 180, gain: 0.07, length: 0.08, cutoff: 3000 }); } },
   turret: { wet: 0.12, play: (v) => { const p = vary(0.07); tone(v, { from: 180 * p, to: 48, gain: 0.4, length: 0.13 }); noise(v, { filter: 'lowpass', from: 3200 * p, to: 400, gain: 0.24, length: 0.1 }); } },

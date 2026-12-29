@@ -4,6 +4,13 @@ import type { Feedback, PingKind } from './controller';
 import './overlay.css';
 import { toScreen } from './projection';
 
+export interface Hint {
+  text: string;
+  bad: boolean;
+  title?: string;
+  notes?: { text: string; bad?: boolean; action?: boolean }[];
+}
+
 const PING_SECONDS = 0.65;
 const MESSAGE_SECONDS = 1.7;
 
@@ -28,12 +35,12 @@ export function createOverlay(canvas: HTMLCanvasElement, stage: Stage, pointer: 
 
   const pings: { node: HTMLElement; point: Vec2; age: number }[] = [];
   let messageLeft = 0;
-  let hintText = '';
+  let drawnHint = '';
 
   const place = (node: HTMLElement, x: number, y: number) => { node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
   const beside = (node: HTMLElement, x: number, y: number) => {
     const flip = x + 22 + node.offsetWidth > innerWidth;
-    place(node, flip ? x - 12 - node.offsetWidth : x + 22, Math.min(Math.max(y + 14, 4), innerHeight - 34));
+    place(node, flip ? x - 12 - node.offsetWidth : x + 22, Math.min(Math.max(y + 14, 4), innerHeight - node.offsetHeight - 6));
   };
 
   const feedback: Feedback = {
@@ -63,15 +70,24 @@ export function createOverlay(canvas: HTMLCanvasElement, stage: Stage, pointer: 
       box.style.width = `${rect.width}px`;
       box.style.height = `${rect.height}px`;
     },
-    hint(content: { text: string; bad: boolean } | null) {
-      const text = content?.text ?? '';
-      if (text !== hintText) {
-        hintText = text;
-        hint.textContent = text;
-        hint.classList.toggle('is-shown', text !== '');
+    hint(content: Hint | null) {
+      const signature = content ? JSON.stringify(content) : '';
+      if (signature !== drawnHint) {
+        drawnHint = signature;
+        const line = (tag: 'strong' | 'p', text: string, className = '') => {
+          const node = document.createElement(tag);
+          node.className = className;
+          node.textContent = text;
+          return node;
+        };
+        hint.replaceChildren(...(content ? [
+          ...(content.title ? [line('strong', content.title)] : []), line('p', content.text),
+          ...(content.notes ?? []).map(({ text, bad, action }) => line('p', text, bad ? 'is-bad' : action ? 'is-action' : 'is-note')),
+        ] : []));
+        hint.classList.toggle('is-shown', content !== null);
+        hint.classList.toggle('is-bad', content?.bad ?? false);
       }
-      hint.classList.toggle('is-bad', content?.bad ?? false);
-      if (text) beside(hint, pointer.x, pointer.y);
+      if (content) beside(hint, pointer.x, pointer.y);
     },
     update(dt: number) {
       if (messageLeft > 0 && (messageLeft -= dt) <= 0) message.classList.remove('is-shown');

@@ -45,6 +45,19 @@ export function habitatAt(state: State, id: number | null, ground: Vec2 | null):
   return null;
 }
 
+/** The dome someone is tending, so that a click on a farmer under the glass still means the dome. */
+export function domeOf(state: State, unit: Unit): Building | null {
+  if (unit.activity !== 'farming') return null;
+  for (const building of state.buildings.values()) if (building.workerIds.includes(unit.id)) return building;
+  return null;
+}
+
+/** Everyone tending a dome or on their way to it. */
+export const farmersOf = (state: State, dome: Building): Unit[] =>
+  [...state.units.values()].filter((unit) => dome.workerIds.includes(unit.id) || (unit.kind === 'worker' && unit.targetId === dome.id && unit.activity !== 'building'));
+
+export const freePlots = (state: State, dome: Building) => (BUILDINGS[dome.kind].farmSlots ?? 0) - farmersOf(state, dome).length;
+
 export const UNIT_PLURAL: Record<UnitKind, string> = { child: 'children', worker: 'villagers', rifleman: 'riflemen', pyro: 'pyros', walker: 'walkers' };
 const UNIT_SINGULAR: Record<UnitKind, string> = { child: 'child', worker: 'villager', rifleman: 'rifleman', pyro: 'pyro', walker: 'walker' };
 export const countUnits = (kind: UnitKind, count: number) => `${count} ${(count === 1 ? UNIT_SINGULAR : UNIT_PLURAL)[kind]}`;

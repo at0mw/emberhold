@@ -2,12 +2,13 @@ import { FAMILY, NODES } from '../shared/config';
 import type { Unit } from '../shared/types';
 import { findEntity, nameOf } from '../input/entities';
 import { fullHealth, fullName } from '../input/people';
+import { warmthLeft } from '../input/wilds';
 import { createActions } from './actions';
 import { createBar } from './bar';
 import type { HudContext } from './context';
 import { button, h, setClass, setContent, setText } from './dom';
 import { icon } from './icons';
-import { ACTIVITY, childrenOf, createPersonLink, createSkills, LOW_WARMTH, traitChips } from './people';
+import { ACTIVITY, childrenOf, createPersonLink, createSkills, exposureOf, isSearching, LOW_WARMTH, traitChips } from './people';
 import { createFace } from './portrait';
 
 const LOW_MORALE = 35;
@@ -62,9 +63,15 @@ export function drawPerson(context: HudContext, unit: Unit) {
   }
 
   function statusText(now: Unit): string {
+    const doing = activityText(now);
+    return exposureOf(now, state) && now.activity !== 'downed' ? `In the wilds · ${doing}` : doing;
+  }
+
+  function activityText(now: Unit): string {
     if (now.activity === 'downed') return `Down. ${Math.ceil(now.downed ?? 0)}s left to save ${person.sex === 'female' ? 'her' : 'him'}`;
     if (now.warmth <= 0) return 'Freezing to death';
     const target = findEntity(state, now.targetId);
+    if (target?.type === 'site') return `${isSearching(now, state) ? 'Searching' : 'On the way to'} the ${nameOf(target)}`;
     const load = now.carrying && now.carrying.amount >= 1 ? now.carrying : null;
     if (now.activity === 'hauling' && load) return `Hauling ${Math.floor(load.amount)} ${load.kind}`;
     if (now.activity === 'gathering' && target?.type === 'node') return `Gathering ${NODES[target.value.kind].yields}${load ? ` · ${Math.floor(load.amount)}` : ''}`;
@@ -90,7 +97,8 @@ export function drawPerson(context: HudContext, unit: Unit) {
       setStatus(statusText(now));
       const full = fullHealth(now);
       hp.set(now.hp / full, `${Math.ceil(now.hp)} / ${full}`, now.hp / full < 0.35);
-      warmth.set(now.warmth / 100, `${Math.round(now.warmth)}%`, now.warmth < LOW_WARMTH);
+      const left = exposureOf(now, state) ? warmthLeft(state, now) : null;
+      warmth.set(now.warmth / 100, `${Math.round(now.warmth)}%${left === null ? '' : ` · ${Math.ceil(left)}s left`}`, now.warmth < LOW_WARMTH);
       morale.set(person.morale / 100, String(Math.round(person.morale)), person.morale < LOW_MORALE);
       growing?.set(person.growth, `${Math.max(1, Math.ceil((1 - person.growth) * FAMILY.growDays))} day${(1 - person.growth) * FAMILY.growDays > 1 ? 's' : ''} left`);
       const strongest = person.thoughts.slice(0, 3);

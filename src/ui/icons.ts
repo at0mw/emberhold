@@ -1,3 +1,15 @@
+import type { SiteKind } from '../shared/types';
+
+/** Places in the wilds, as single outlines so the map canvas can draw them too. */
+export const SITE_PATHS: Record<SiteKind, string> = {
+  shelter: 'M12 3L22 12.500H19V21H14.500V15H9.500V21H5V12.500H2z',
+  supplies: 'M3 5H21V9.500H14V13H10V9.500H3zM3 11.500H8V15H16V11.500H21V20H3z',
+  survivor: 'M12 2C16 5 17.500 8 17.500 12V15L22 19V22L15 19.500H9L2 22V19L6.500 15V12C6.500 8 8 5 12 2zM12 7.500A2.500 2.500 0 1 0 12 12.500A2.500 2.500 0 1 0 12 7.500z',
+  mast: 'M11 9H13L17.500 22H15L14 19H10L9 22H6.500zM12 3.500A2.500 2.500 0 1 1 12 8.500A2.500 2.500 0 1 1 12 3.500zM5 1.500L6.500 3A5 5 0 0 0 6.500 9L5 10.500A7 7 0 0 1 5 1.500zM19 1.500L17.500 3A5 5 0 0 1 17.500 9L19 10.500A7 7 0 0 0 19 1.500z',
+  den: 'M12 3C17 3 21 7 21 12V21H16.500L15 15.500L12.800 21H11.200L9 15.500L7.500 21H3V12C3 7 7 3 12 3zM7 10L10.500 13V10.500zM17 10L13.500 10.500V13z',
+};
+const sitePath = (kind: SiteKind) => `<path class="d" fill-rule="evenodd" d="${SITE_PATHS[kind]}"/>`;
+
 /**
  * Two-tone 24px glyphs. `d` shapes are solid currentColor, `s` shapes are a dimmer second tone,
  * `l` shapes are strokes.
@@ -49,9 +61,21 @@ const GLYPHS = {
   coalSeam: '<path class="s" d="M1 20l5-9 5 3 4-8 8 14z"/><path class="d" d="M6 11l3 5-3 4H1zM15 6l1 8 4 2z"/>',
   wreck: '<path class="s" d="M2 18l3-8 8-3 9 5-2 6z"/><path class="d" d="M5 10l8-3 1 5-9 3zM16 4l5-2-1.500 6zM4 18h16l1 2.500H3z"/>',
   cache: '<path class="s" d="M3 9h18v11H3z"/><path class="d" d="M3 5h18v4.500H3zM10 9h4v5h-4z"/>',
+  shelter: sitePath('shelter'), supplies: sitePath('supplies'), survivor: sitePath('survivor'), mast: sitePath('mast'), den: sitePath('den'),
+  wilds: '<circle class="l" cx="12" cy="12" r="9.500"/><path class="d" d="M17.500 6.500L14 14l-7.500 3.500L10 10z"/><circle class="k" cx="12" cy="12" r="1.500"/>',
+  // A nicer hold
+  park: '<path class="s" d="M2 18.500h20V22H2z"/><path class="d" d="M8.500 2.500a5.500 5.500 0 0 1 1.500 10.700V19H7v-5.800A5.500 5.500 0 0 1 8.500 2.500zM13.500 13.500h8v2h-1V19H19v-3.500h-3V19h-1.500v-3.500h-1z"/>',
+  tree: '<path class="s" d="M10.500 18h3v4.500h-3z"/><path class="d" d="M12 1.500l5 7h-2l4.500 6H17l3 4H4l3-4H4.500l4.500-6H7z"/><circle class="k" cx="10" cy="9.500" r="1.200"/><circle class="k" cx="14" cy="12.500" r="1.200"/><circle class="k" cx="9.500" cy="15.500" r="1.200"/>',
+  road: '<path class="s" d="M8 2h8l6 20H2z"/><path class="d" d="M8 2h8l.9 3H7.100zM6.200 8h11.600l.9 3H5.300zM4.400 14h15.200l.9 3H3.500zM2.600 20h18.800l.6 2H2z"/>',
+  unpave: '<path class="s" d="M8 2h8l6 20H2z"/><path class="l" d="M4 5l16 14M20 5L4 19"/>',
+  // Time and plans
+  freeze: '<path class="d" d="M6 3.500h4.500v17H6zM13.500 3.500H18v17h-4.500z"/>',
+  plan: '<path class="l" stroke-dasharray="3 2.200" d="M3.500 3.500h17v17h-17z"/><path class="d" d="M15.800 6.500l2.700 2.700-7.300 7.300-3.700 1 1-3.700z"/>',
   // Actions
+  search: '<circle class="l" cx="10" cy="10" r="6.500"/><path class="d" d="M14 15.500l1.500-1.500 6.500 6.500-1.500 1.500z"/>',
+  save: '<path class="s" d="M3 3h14l4 4v14H3z"/><path class="d" d="M7 3h8v6H7zM7 13h10v8H7z"/>',
   attack: '<path class="d" d="M4 3l10.500 10.500-2 2L3 5zM20 3L9.500 13.500l2 2L21 5z"/><path class="s" d="M7 13l4 4-1.500 1.500L8 17l-3 4-2-2 4-3-1.500-1.500zM17 13l-4 4 1.500 1.500L16 17l3 4 2-2-4-3 1.500-1.500z"/>',
-  stop: '<path class="s" d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path class="d" d="M8 8h3v8H8zM13 8h3v8h-3z"/>',
+  stop: '<path class="s" d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path class="d" d="M8 8h8v8H8z"/>',
   demolish: '<path class="s" d="M3 21l1-7h7v7zM13 21v-5l5-2 3 7z"/><path class="d" d="M13 2L6 11h4l-1 6 8-9h-4.500z"/>',
   upgrade: '<path class="d" d="M12 2l9 9h-5v4H8v-4H3z"/><path class="s" d="M8 17h8v4.500H8z"/>',
   overdrive: '<path class="d" d="M12.500 1c5.500 5 7 8 7 12a7.500 7.500 0 0 1-15 0c0-3 1.500-5 3.300-6.800.4 2 1.200 3 2.400 3.600C10 6.500 11 4 12.500 1z"/><path class="k" d="M12 12c2.200 1.800 3 3 3 4.600a3 3 0 0 1-6 0c0-1.600 1.500-2.800 3-4.600z"/>',

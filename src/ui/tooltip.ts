@@ -26,7 +26,9 @@ export function createTooltips(root: HTMLElement) {
 
   function render() {
     const content = source?.() ?? null;
-    if (!owner?.isConnected || !content) return hide();
+    if (!owner?.isConnected) return hide();
+    // The map has something to say only over some of its places.
+    if (!content) { tip.hidden = true; signature = ''; return; }
     const next = JSON.stringify(content);
     if (next !== signature) {
       signature = next;
@@ -56,7 +58,7 @@ export function createTooltips(root: HTMLElement) {
     }
     const above = a.top - height - 10;
     const x = Math.min(Math.max(8, a.left + a.width / 2 - width / 2), innerWidth - width - 8);
-    tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(above > 8 ? above : a.bottom + 10)}px)`;
+    tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(above > 8 && a.top > innerHeight / 3 ? above : a.bottom + 10)}px)`;
   }
 
   function hide() {

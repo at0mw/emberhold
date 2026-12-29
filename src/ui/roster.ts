@@ -34,7 +34,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
     tooltips.attach(node, () => {
       const unit = state.units.get(id);
       return unit ? {
-        title: fullName(person), body: ACTIVITY[unit.activity], warning: troubleOf(unit)?.text,
+        title: fullName(person), body: ACTIVITY[unit.activity], warning: troubleOf(unit, state)?.text,
         facts: [`Health ${Math.ceil(unit.hp)}`, `Warmth ${Math.round(unit.warmth)}%`, `Morale ${Math.round(person.morale)}`, 'Double-click to go there'],
       } : null;
     });
@@ -42,14 +42,14 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
     const setTrouble = setContent(trouble);
     const setHp = setVar(node, '--hp');
     const setWarmth = setVar(node, '--warmth');
-    const flags = { selected: setClass(node, 'is-selected'), cold: setClass(node, 'is-cold'), urgent: setClass(node, 'is-urgent'), hurt: setClass(node, 'is-hurt'), idle: setClass(node, 'is-idle') };
+    const flags = { selected: setClass(node, 'is-selected'), cold: setClass(node, 'is-cold'), urgent: setClass(node, 'is-urgent'), hurt: setClass(node, 'is-hurt'), idle: setClass(node, 'is-idle'), wilds: setClass(node, 'is-wilds') };
     return {
       node,
       update(unit: Unit) {
         frame.set(person, unit.kind);
         const glyph = activityIcon(unit, state);
         setDoing(glyph, () => [icon(glyph)]);
-        const problem = troubleOf(unit);
+        const problem = troubleOf(unit, state);
         const seconds = unit.downed === null ? '' : `${Math.ceil(unit.downed)}s`;
         setTrouble(seconds || (problem?.icon ?? ''), () => (seconds ? [seconds] : problem ? [icon(problem.icon)] : []));
         setHp(unit.hp / fullHealth(unit));
@@ -58,6 +58,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
         flags.cold(unit.warmth < LOW_WARMTH);
         flags.urgent(problem?.urgent ?? false);
         flags.hurt(problem?.icon === 'help');
+        flags.wilds(problem?.icon === 'wilds');
         flags.idle(unit.kind === 'worker' && unit.activity === 'idle');
       },
     };

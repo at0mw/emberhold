@@ -1,7 +1,12 @@
 import { BUILDINGS } from '../shared/config';
-import type { Vec2 } from '../shared/types';
+import type { BuildingKind, Vec2 } from '../shared/types';
+import { playSfx } from '../audio';
+import { isAmenity, neighbours } from './comfort';
 import type { Controller } from './controller';
-import { costEntries, isWarm, missingFor, notEnough } from './entities';
+import { ageNeeded } from './plans';
+import { costEntries, isExplored, isWarm, missingFor, notEnough } from './entities';
+
+const UNSEEN = { ok: false, reason: 'Nobody has explored here yet. Send someone to look first' } as const;
 
 interface Tile { tx: number; ty: number }
 
@@ -19,13 +24,19 @@ export function wallLine(from: Tile, to: Tile): Tile[] {
   return tiles;
 }
 
-/** Keeps session.placing in step with the pointer and turns it into build orders. */
+/** Things set down in rows by dragging: a wall must have no gaps, an avenue should leave room to walk through. */
+export const SPACING: Partial<Record<BuildingKind, number>> = { barrier: 1, tree: 2 };
+
+/** Keeps session.placing in step with the pointer and turns it into build orders, or outlines while planning. */
 export function createPlacement(controller: Controller) {
   const { session, game } = controller;
   let anchor: Tile | null = null;
   let problem: string | null = null;
 
   const tileUnder = (point: Vec2, size: number): Tile => ({ tx: Math.round(point.x - size / 2), ty: Math.round(point.z - size / 2) });
+
+  const seen = ({ tx, ty }: Tile, size: number) =>
+    [[0.5, 0.5], [size - 0.5, 0.5], [0.5, size - 0.5], [size - 0.5, size - 0.5]].every(([dx, dz]) => isExplored(game.state, { x: tx + dx, z: ty + dz }));
 
   return {
     /** Text to show beside the pointer: a reason, or a running total for walls. */
@@ -36,6 +47,12 @@ export function createPlacement(controller: Controller) {
       if (placing.tiles.length < 2) {
         const { size, needsHeat } = BUILDINGS[placing.kind];
         const [{ tx, ty }] = placing.tiles;
+        const age = ageNeeded(placing.kind, game.state.tier);
+        if (age) return { text: `To be built in the ${age}`, bad: false };
+        if (isAmenity(placing.kind)) {
+          const near = neighbours(game.state, placing.kind, { x: tx + size / 2, z: ty + size / 2 });
+          return { text: near > 1 ? `Makes ${near} homes and workplaces nicer` : near ? 'Makes one home or workplace nicer' : 'No home or workplace near enough to enjoy it', bad: false };
+        }
         const cold = needsHeat && !isWarm(game.state, { x: tx + size / 2, z: ty + size / 2 });
         return cold ? { text: 'Too cold to run here', bad: true } : null;
       }
@@ -51,10 +68,11 @@ export function createPlacement(controller: Controller) {
       if (!ground) { placing.tiles = []; return; }
       const { cost, size } = BUILDINGS[placing.kind];
       const here = tileUnder(ground, size);
-      const line = anchor ? wallLine(anchor, here) : [here];
-      let affordable = Math.min(...costEntries(cost).map(([kind, amount]) => Math.floor(game.state.stock[kind] / amount)));
+      const line = anchor ? wallLine(anchor, here).filter((_, i) => i % (SPACING[placing.kind] ?? 1) === 0) : [here];
+      let affordable = session.planning ? Infinity : Math.min(...costEntries(cost).map(([kind, amount]) => Math.floor(game.state.stock[kind] / amount)));
       placing.tiles = line.map((tile) => {
-        const legal = game.canPlace(placing.kind, tile.tx, tile.ty);
+        // Asked first, so a refusal never gives away what stands in the dark.
+        const legal = seen(tile, size) ? (session.planning ? game.canPlan(placing.kind, tile.tx, tile.ty) : game.canPlace(placing.kind, tile.tx, tile.ty)) : UNSEEN;
         if (!legal.ok) problem ??= legal.reason;
         else if (affordable <= 0) problem ??= notEnough(missingFor(game.state.stock, cost));
         const valid = legal.ok && affordable > 0;
@@ -67,7 +85,7 @@ export function createPlacement(controller: Controller) {
 
     press(ground: Vec2 | null) {
       const { placing } = session;
-      if (placing?.kind === 'barrier' && ground) anchor = tileUnder(ground, BUILDINGS.barrier.size);
+      if (placing && SPACING[placing.kind] && ground) anchor = tileUnder(ground, BUILDINGS[placing.kind].size);
     },
 
     /** Returns true if anything was founded. */
@@ -79,6 +97,12 @@ export function createPlacement(controller: Controller) {
       if (!tiles.length) {
         if (problem) controller.feedback.fail(problem);
         return false;
+      }
+      if (session.planning) {
+        // The outline stays in hand: ideas come in numbers, and cost nothing.
+        if (!controller.send({ type: 'plan', kind: placing.kind, at: tiles.map(({ tx, ty }) => ({ tx, ty })) })) return false;
+        playSfx('plan');
+        return true;
       }
       const workerIds = controller.selectedUnits('worker');
       let founded = 0;

@@ -13,9 +13,11 @@ import { createMemorial } from './memorial';
 import { createMinimap } from './minimap';
 import { createObjectives } from './objectives';
 import { createPicker } from './picker';
+import { createPlanBar, createStillness } from './planBar';
 import { createPodOffer } from './pod';
 import { createPowers } from './powers';
 import { createRoster } from './roster';
+import { createSavedNote } from './saved';
 import { createEndScreen, createPauseMenu, createTitle } from './screens';
 import { createGroups, createSelection } from './selection';
 import './styles/base.css';
@@ -47,23 +49,29 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
   const roster = createRoster(context);
   const offer = createPodOffer(context);
   const memorial = createMemorial(context);
+  const planBar = createPlanBar(context);
+  const stillness = createStillness(context);
+  const saved = createSavedNote();
   const founders = createFounders(context);
   const title = createTitle(context);
   const pause = createPauseMenu(context, objectives);
   const end = createEndScreen(context);
 
   const play = h('div', { class: 'play' },
-    resources.element, dial.element, status.element, objectives.element, roster.element, alerts.element, offer.element, memorial.element,
+    resources.element, dial.element, status.element, objectives.element, roster.element, alerts.element, offer.element, memorial.element, planBar.element, stillness.element, saved.element,
     h('div', { class: 'dock' }, commands.element, h('div', { class: 'dock-main' }, picker.element, groups.element, selection.element)),
     h('div', { class: 'compass' }, powers.element, minimap.element));
   root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element);
 
-  const inPlay: Component[] = [resources, dial, status, objectives, alerts, commands, picker, groups, selection, powers, minimap, roster, offer, memorial];
+  const inPlay: Component[] = [resources, dial, status, objectives, alerts, commands, picker, groups, selection, powers, minimap, roster, offer, memorial, planBar, stillness, saved];
   const always: Component[] = [frost, founders, pause, end];
   const started = setClass(root, 'is-started');
   const founding = setClass(root, 'is-founding');
   const roomy = setClass(root, 'has-roster');
   const offering = setClass(root, 'has-offer');
+  const planning = setClass(root, 'is-planning');
+  const frozen = setClass(root, 'is-frozen');
+  const atlas = setClass(root, 'has-atlas');
   const paused = setClass(root, 'is-paused');
   const over = setClass(root, 'is-over');
 
@@ -73,6 +81,9 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
       founding(game.state.founding !== null);
       roomy(context.controller.rosterOpen);
       offering(game.state.pod.offer !== null && context.controller.offerOpen);
+      planning(session.planning);
+      frozen(session.frozen);
+      atlas(context.controller.atlasOpen);
       paused(session.paused);
       over(game.state.status !== 'playing');
       if (session.started && !game.state.founding) for (const component of inPlay) component.update(frame);

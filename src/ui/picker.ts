@@ -1,12 +1,13 @@
-import { BUILDINGS, UNITS } from '../shared/config';
+import { playSfx } from '../audio';
+import { BUILDINGS, skillFactor, SKILLS, TRAITS, UNITS } from '../shared/config';
 import type { Building, Outfit, Unit } from '../shared/types';
-import { freeBeds, fullName } from '../input/people';
+import { farmersOf, freeBeds, freePlots, fullName } from '../input/people';
 import type { Component, HudContext } from './context';
 import { button, h, setContent, setHidden, setText } from './dom';
 import { icon } from './icons';
 import { createFace } from './portrait';
 
-/** A list of people to choose from: for an empty bed, or to take up arms. */
+/** A list of people to choose from: for an empty bed, a place in a dome, or to take up arms. */
 export function createPicker({ state, controller }: HudContext): Component {
   const title = h('h2');
   const note = h('p');
@@ -37,12 +38,32 @@ export function createPicker({ state, controller }: HudContext): Component {
     if (!picking || !building) return;
     const adults = [...state.units.values()].filter((unit) => unit.kind !== 'child' && unit.activity !== 'downed');
     if (picking.outfit) return showArms(building, picking.outfit, adults);
+    if (BUILDINGS[building.kind].farmSlots) return showFarm(building, adults);
     const free = freeBeds(building);
     if (free <= 0) { controller.picking = null; return; }
     setTitle('Who sleeps here?');
     setNote(`${free} of ${BUILDINGS[building.kind].beds} beds free. Partners and children come along.`);
     const people = adults.filter((unit) => !building.residentIds.includes(unit.id)).map((unit) => ({ unit, housing: housing(unit, building) })).sort((a, b) => a.housing[1] - b.housing[1]);
     show(people.map(({ unit, housing: [detail, rank] }) => ({ unit, detail, tone: rank < 2 ? 'is-warm' : '', choose: () => controller.assignHome([unit.id], building) })));
+  }
+
+  function showFarm(dome: Building, adults: Unit[]) {
+    const free = freePlots(state, dome);
+    if (free <= 0) { controller.picking = null; return; }
+    setTitle('Who tends this dome?');
+    setNote(`${free} of ${BUILDINGS[dome.kind].farmSlots} places free. Best growers first.`);
+    const here = new Set(farmersOf(state, dome).map(({ id }) => id));
+    const yieldOf = ({ person }: Unit) => skillFactor(person.skills.farming) * (person.traits.includes('greenThumb') ? 1.3 : 1);
+    const people = adults.filter((unit) => unit.kind === 'worker' && !here.has(unit.id)).sort((a, b) => yieldOf(b) - yieldOf(a));
+    show(people.map((unit) => {
+      const level = Math.floor(unit.person.skills.farming);
+      const gifted = unit.person.traits.includes('greenThumb');
+      return {
+        unit, tone: level >= 6 || gifted ? 'is-warm' : '',
+        detail: `${SKILLS.farming.name} ${level}${gifted ? `, ${TRAITS.greenThumb.name.toLowerCase()}` : unit.activity === 'farming' ? ', in another dome' : ''}`,
+        choose: () => { if (controller.send({ type: 'interact', unitIds: [unit.id], targetId: dome.id })) playSfx('gather'); },
+      };
+    }));
   }
 
   function showArms(building: Building, outfit: Outfit, adults: Unit[]) {

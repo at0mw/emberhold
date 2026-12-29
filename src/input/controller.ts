@@ -1,6 +1,7 @@
 import { playSfx } from '../audio';
 import { BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
+import type { SavedView } from '../storage';
 import type { Building, BuildingKind, Command, GamePort, Outfit, PowerKind, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
 import { spareSettled } from './boxSelect';
@@ -8,7 +9,7 @@ import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnoug
 import { canAct, freeBeds, isSoldier } from './people';
 import { toScreen } from './projection';
 
-export type PingKind = 'move' | 'work' | 'attack';
+export type PingKind = 'move' | 'work' | 'attack' | 'search' | 'explore';
 
 /** Implemented by the pointer overlay; the controller only announces. */
 export interface Feedback {
@@ -16,7 +17,7 @@ export interface Feedback {
   ping(point: Vec2, kind: PingKind): void;
 }
 
-/** Choosing a person from a list: for a bed in `buildingId`, or to take `outfit` there. */
+/** Choosing a person from a list: for a bed or a place in the dome at `buildingId`, or to take `outfit` there. */
 export interface Picking { buildingId: number; outfit?: Outfit }
 
 /** Everything the player can do, shared by the keyboard, the mouse and the HUD buttons. */
@@ -34,6 +35,10 @@ export interface Controller {
   rosterOpen: boolean;
   /** Whether the passengers on offer are spread out or tucked away for later. */
   offerOpen: boolean;
+  /** Whether the map shows all the land known so far, rather than the land around the view. */
+  atlasOpen: boolean;
+  /** The most people the hold has ever had, for the final reckoning. */
+  peak: number;
   readonly groups: ReadonlyMap<number, ReadonlySet<number>>;
   lastAlert: { point: Vec2; at: number } | null;
   /** True while orders and hotkeys should reach the world. */
@@ -47,6 +52,18 @@ export interface Controller {
   selectedBuildings(): number[];
   beginPlacing(kind: BuildingKind): void;
   usePower(power: PowerKind): void;
+  /** Take up the paving tool, or switch it between laying and lifting. */
+  pave(lift?: boolean): void;
+  /** Stop or start time, with everything else still working. */
+  toggleFreeze(): void;
+  /** Enter or leave plan mode. Time stops meanwhile, unless the player says otherwise. */
+  setPlanning(on: boolean): void;
+  selectedPlans(): number[];
+  /** Give the word for outlines to be built, or take it back. */
+  approve(planIds: number[], approved: boolean, workerIds?: number[]): boolean;
+  unplan(planIds: number[]): void;
+  /** Tell the player why something cannot be done. */
+  refuse(reason: string): void;
   equip(outfit: Outfit, unitIds?: number[], buildingId?: number): void;
   goHome(): void;
   armAssignHome(): void;
@@ -68,6 +85,9 @@ export interface Controller {
   /** Select the workers or soldiers in view, or everywhere. */
   selectForce(force: 'worker' | 'military', everywhere: boolean, additive: boolean): void;
   focusAlertOrCore(): void;
+  /** The player's own arrangement of things, to be kept with a saved game and put back with it. */
+  arrangement(): SavedView;
+  arrange(view: SavedView): void;
   /** Drop dead ids from selection, groups and armed modes. */
   prune(): void;
 }
@@ -87,6 +107,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
   const groups = new Map<number, Set<number>>();
   let lastIdle = -1;
   let alertVisited = false;
+  /** Whether time should stand still once planning is over. */
+  let frozenAfterwards = false;
 
   const controller: Controller = {
     session, game, groups,
@@ -97,6 +119,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     picking: null,
     rosterOpen: false,
     offerOpen: true,
+    atlasOpen: false,
+    peak: 0,
     lastAlert: null,
 
     isPlaying: () => session.started && !session.paused && state.status === 'playing' && !state.founding,
@@ -124,6 +148,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       controller.assigningHome = false;
       controller.picking = null;
       session.placing = null;
+      session.paving = null;
       if (incoming.length) playSfx('select');
     },
 
@@ -147,6 +172,12 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
 
     beginPlacing(kind) {
       const def = BUILDINGS[kind];
+      if (session.planning) {
+        controller.cancelMode();
+        session.placing = { kind, tiles: [] };
+        playSfx('click');
+        return;
+      }
       if (!controller.selectedUnits('worker').length) return fail('Select a worker to build');
       if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as 2 | 3].name}`);
       const missing = missingFor(state.stock, def.cost);
@@ -167,6 +198,45 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
         playSfx('click');
       } else controller.send({ type: 'power', power, x: stage.target.x, z: stage.target.z });
     },
+
+    pave(lift = false) {
+      if (session.paving) session.paving.lift = lift;
+      else {
+        controller.cancelMode();
+        session.paving = { lift, tiles: [] };
+      }
+      playSfx('click');
+    },
+
+    toggleFreeze() {
+      session.frozen = !session.frozen;
+      // Said in so many words, so it outlasts plan mode.
+      if (session.planning) frozenAfterwards = session.frozen;
+      playSfx(session.frozen ? 'freeze' : 'unfreeze');
+    },
+
+    setPlanning(on) {
+      if (on === session.planning) return;
+      controller.cancelMode();
+      if (on) frozenAfterwards = session.frozen;
+      session.planning = on;
+      session.frozen = on || frozenAfterwards;
+      playSfx(on ? 'open' : 'click');
+    },
+
+    selectedPlans: () => [...session.selection].filter((id) => state.plans.has(id)),
+
+    approve(planIds, approved, workerIds = []) {
+      if (!planIds.length || !controller.send({ type: 'approve', planIds, approved, workerIds })) return false;
+      playSfx(approved ? 'gather' : 'click');
+      return true;
+    },
+
+    unplan(planIds) {
+      if (planIds.length && controller.send({ type: 'unplan', planIds })) playSfx('unpave');
+    },
+
+    refuse: fail,
 
     equip(outfit, unitIds = controller.selectedUnits().filter((id) => state.units.get(id)!.kind !== outfit), buildingId) {
       if (unitIds.length && controller.send({ type: 'equip', unitIds, outfit, buildingId })) playSfx('gather');
@@ -241,6 +311,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     requestDemolish() {
+      const plans = controller.selectedPlans();
+      if (plans.length) return controller.unplan(plans);
       const id = controller.selectedBuildings()[0];
       const building = state.buildings.get(id);
       if (!building) return;
@@ -256,8 +328,9 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     cancelMode() {
-      const active = session.placing || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.demolishArmed !== null;
+      const active = session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.demolishArmed !== null;
       session.placing = null;
+      session.paving = null;
       session.targeting = null;
       controller.attackMoveArmed = false;
       controller.demolishArmed = null;
@@ -309,6 +382,18 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       if (core) stage.focus(buildingCentre(core));
     },
 
+    arrangement: () => ({
+      focus: { x: stage.target.x, z: stage.target.z }, peak: controller.peak,
+      groups: [...groups].filter(([, ids]) => ids.size).map(([index, ids]) => [index, [...ids]]),
+    }),
+
+    arrange({ focus, groups: kept, peak }) {
+      stage.focus(focus);
+      controller.peak = peak;
+      for (const [index, ids] of kept) groups.set(index, new Set(ids));
+      controller.prune();
+    },
+
     prune() {
       for (const id of session.selection) if (!findEntity(state, id)) session.selection.delete(id);
       for (const group of groups.values()) {
@@ -319,7 +404,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       if (controller.attackMoveArmed && !controller.selectedUnits('military').length) controller.attackMoveArmed = false;
       if (controller.assigningHome && !controller.selectedUnits().length) controller.assigningHome = false;
       if (controller.picking && !session.selection.has(controller.picking.buildingId)) controller.picking = null;
-      if (session.placing && !controller.selectedUnits('worker').length) session.placing = null;
+      if (session.placing && !session.planning && !controller.selectedUnits('worker').length) session.placing = null;
     },
   };
 

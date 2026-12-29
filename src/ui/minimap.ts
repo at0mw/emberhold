@@ -1,64 +1,115 @@
+import { isExplored } from '../input/entities';
 import { attackMove, giveOrder } from '../input/orders';
 import { cameraAxes } from '../input/projection';
-import { BUILDINGS, CLIMATE, MAP_SIZE, NODES } from '../shared/config';
-import type { ResourceKind, Vec2 } from '../shared/types';
+import { distance, forecast, HEARTH, siteNotes } from '../input/wilds';
+import { planSize } from '../input/plans';
+import { BUILDINGS, CLIMATE, MAP_SIZE, NODES, SITES, WAVE_RADIUS } from '../shared/config';
+import type { ResourceKind, Site, SiteKind, Vec2 } from '../shared/types';
 import type { Component, HudContext } from './context';
-import { compass, h } from './dom';
+import { button, compass, h, setClass } from './dom';
+import { icon, SITE_PATHS } from './icons';
 
 const REDRAW_SECONDS = 0.08;
 const HEAT_SECONDS = 0.5;
-/** Share of the radius taken by the map; the rest is the bezel where wave arrows ride. */
+/** Share of the radius taken by the map; the rest is the bezel. */
 const INNER = 0.92;
-const HALF = MAP_SIZE / 2;
+/** Tiles from the middle of the map to its rim close to home: just enough to see an attack gather. */
+const NEAR_REACH = WAVE_RADIUS + 6;
+/** The view may stray this far from the middle before the map moves along with it. */
+const SLACK = 24;
+/** At its widest the map shows all that has been explored, between these limits. */
+const WIDEST = 128;
+const MARGIN = 10;
+/** How quickly the map settles after a change of scale or place, per second. */
+const SETTLE = 9;
+/** Radius in map units within which the pointer is on a site. */
+const SITE_REACH = 9;
 const NODE_COLOUR: Record<ResourceKind, string> = { wood: '#5f8f86', coal: '#11161d', steel: '#c3d3e2', food: '#a8d66a' };
+const UNSEEN = [6, 12, 20];
+const PAVED = [176, 156, 128];
+const SITE_COLOUR: Record<SiteKind, string> = { shelter: '#ffc46b', supplies: '#b9e07c', survivor: '#ffd9e6', mast: '#9fd6ff', den: '#ff8d75' };
+const SITE_MARKS = Object.fromEntries(Object.entries(SITE_PATHS).map(([kind, path]) => [kind, new Path2D(path)])) as Record<SiteKind, Path2D>;
 
 /** A brass compass: the map turns with the camera, so up is always where you are looking. */
-export function createMinimap({ state, session, stage, controller, beacons }: HudContext): Component {
-  const canvas = h('canvas', { label: 'Minimap. Click to move the view, right-click to order.', role: 'img' });
-  const element = h('section', { class: 'minimap', label: 'Map' }, canvas);
+export function createMinimap({ state, session, stage, controller, beacons, tooltips }: HudContext): Component {
+  const canvas = h('canvas', { label: 'Minimap. Click to move the view, right-click to order, scroll to see further.', role: 'img' });
+  const reachButton = button({ class: 'map-reach', role: 'switch', label: 'Show all the land known', onclick: () => { controller.atlasOpen = !controller.atlasOpen; } }, icon('wilds'));
+  const element = h('section', { class: 'minimap', label: 'Map' }, canvas, reachButton);
+  const wide = setClass(reachButton, 'is-on');
   const ctx = canvas.getContext('2d')!;
-  const heat = document.createElement('canvas');
-  heat.width = heat.height = MAP_SIZE;
-  const heatCtx = heat.getContext('2d')!;
-  const pixels = heatCtx.createImageData(MAP_SIZE, MAP_SIZE);
+  const land = document.createElement('canvas');
+  land.width = land.height = MAP_SIZE;
+  const landCtx = land.getContext('2d')!;
+  const pixels = landCtx.createImageData(MAP_SIZE, MAP_SIZE);
 
   let size = 0;
   let scale = 1;
   let axes = { fx: 0, fz: -1, rx: 1, rz: 0 };
   let sinceDraw = Infinity;
-  let sinceHeat = Infinity;
-  let drawnHeat = '';
+  let sinceLand = Infinity;
+  let drawnLand = '';
+  /** What the map shows: its middle, and tiles from there to the rim. */
+  const shown = { ...HEARTH, reach: NEAR_REACH };
+  let known = NEAR_REACH;
+  let hovered: Site | null = null;
 
   const observer = new ResizeObserver(() => {
     const ratio = Math.min(devicePixelRatio, 2);
     size = Math.round(canvas.clientWidth * ratio);
     canvas.width = canvas.height = size;
-    scale = (size * INNER * Math.SQRT1_2) / MAP_SIZE;
     sinceDraw = Infinity;
   });
   observer.observe(canvas);
 
   const project = (x: number, z: number): [number, number] => {
-    const dx = x - HALF;
-    const dz = z - HALF;
+    const dx = x - shown.x;
+    const dz = z - shown.z;
     return [size / 2 + (dx * axes.rx + dz * axes.rz) * scale, size / 2 - (dx * axes.fx + dz * axes.fz) * scale];
   };
 
   function unproject(event: PointerEvent): Vec2 {
     const rect = canvas.getBoundingClientRect();
-    const u = ((event.clientX - rect.left) / rect.width - 0.5) * size / scale;
-    const v = -((event.clientY - rect.top) / rect.height - 0.5) * size / scale;
+    let u = ((event.clientX - rect.left) / rect.width - 0.5) * size / scale;
+    let v = -((event.clientY - rect.top) / rect.height - 0.5) * size / scale;
+    // The bezel stands for the rim of the map beneath it.
+    const beyond = Math.max(1, Math.hypot(u, v) / shown.reach);
+    u /= beyond;
+    v /= beyond;
     const clamp = (value: number) => Math.min(MAP_SIZE - 0.5, Math.max(0.5, value));
-    return { x: clamp(HALF + u * axes.rx + v * axes.fx), z: clamp(HALF + u * axes.rz + v * axes.fz) };
+    return { x: clamp(shown.x + u * axes.rx + v * axes.fx), z: clamp(shown.z + u * axes.rz + v * axes.fz) };
+  }
+
+  function siteUnder(event: PointerEvent): Site | null {
+    const rect = canvas.getBoundingClientRect();
+    const px = ((event.clientX - rect.left) / rect.width) * size;
+    const py = ((event.clientY - rect.top) / rect.height) * size;
+    let best: Site | null = null;
+    let nearest = (SITE_REACH * size) / 200;
+    for (const site of state.sites.values()) {
+      if (!site.found || distance(site, shown) > shown.reach) continue;
+      const [sx, sy] = project(site.x, site.z);
+      const d = Math.hypot(sx - px, sy - py);
+      if (d < nearest) { nearest = d; best = site; }
+    }
+    return best;
+  }
+
+  /** Orders given from afar skip the hint at the cursor, so say afterwards what it would have said. */
+  function order(target: Site | null, point: Vec2) {
+    const people = controller.selectedUnits().map((id) => state.units.get(id)!);
+    giveOrder(controller, target?.id ?? null, point);
+    const cold = forecast(state, people, target ?? point, target ? SITES[target.kind].searchTime : 0);
+    if (cold?.bad) controller.feedback.fail(cold.text);
   }
 
   let dragging = false;
   canvas.addEventListener('pointerdown', (event) => {
     if (!controller.isPlaying()) return;
     event.preventDefault();
-    const point = unproject(event);
+    const site = siteUnder(event);
+    const point = site ? { x: site.x, z: site.z } : unproject(event);
     if (event.button === 2 || event.ctrlKey) {
-      if (!controller.cancelMode()) giveOrder(controller, null, point);
+      if (!controller.cancelMode()) order(site, point);
     } else if (event.button === 0) {
       if (controller.attackMoveArmed) return attackMove(controller, null, point);
       if (session.targeting) {
@@ -70,81 +121,156 @@ export function createMinimap({ state, session, stage, controller, beacons }: Hu
       stage.focus(point);
     }
   });
-  canvas.addEventListener('pointermove', (event) => { if (dragging) stage.focus(unproject(event)); });
+  canvas.addEventListener('pointermove', (event) => { hovered = siteUnder(event); if (dragging) stage.focus(unproject(event)); });
+  canvas.addEventListener('pointerleave', () => { hovered = null; });
   for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => { dragging = false; });
+  canvas.addEventListener('wheel', (event) => { if (event.deltaY) controller.atlasOpen = event.deltaY > 0; }, { passive: true });
 
-  function paintHeat() {
-    const signature = `${state.heatVersion}|${Math.round(state.weather.ambient * 2)}`;
-    if (signature === drawnHeat) return;
-    drawnHeat = signature;
+  tooltips.attach(canvas, () => {
+    if (!hovered || dragging) return null;
+    const { status, danger } = siteNotes(state, hovered);
+    const { name, description } = SITES[hovered.kind];
+    return { title: name, body: hovered.progress < 1 ? description : status, facts: [`${Math.round(distance(hovered, HEARTH))} tiles from the Core`, ...(hovered.progress < 1 ? [status, 'Right-click to send people'] : [])], warning: danger };
+  });
+  tooltips.attach(reachButton, () => ({
+    title: controller.atlasOpen ? 'Back to the land around' : 'All the land known', hotkey: 'Shift M', body: 'Scrolling over the map does the same.',
+  }));
+
+  function paintLand() {
+    const signature = `${state.heatVersion}|${state.exploredVersion}|${state.pavedVersion}|${Math.round(state.weather.ambient * 2)}`;
+    if (signature === drawnLand) return;
+    drawnLand = signature;
     const { data } = pixels;
     const { ambient } = state.weather;
+    const paint = (i: number, r: number, g: number, b: number) => { data[i * 4] = r; data[i * 4 + 1] = g; data[i * 4 + 2] = b; data[i * 4 + 3] = 255; };
+    let furthest = 0;
     for (let i = 0; i < state.heat.length; i++) {
+      if (!state.explored[i]) { paint(i, UNSEEN[0], UNSEEN[1], UNSEEN[2]); continue; }
+      const dx = (i % MAP_SIZE) + 0.5 - HEARTH.x;
+      const dz = Math.floor(i / MAP_SIZE) + 0.5 - HEARTH.z;
+      furthest = Math.max(furthest, dx * dx + dz * dz);
       const temperature = ambient + state.heat[i] - CLIMATE.comfort;
       // Warm ground glows; a narrow band below comfort shows where thaw is creeping.
       const warm = Math.min(1, Math.max(0, temperature / 30));
       const inside = temperature >= 0;
       const near = Math.max(0, 1 + temperature / 12);
-      data[i * 4] = inside ? 150 + 95 * warm : 34 + 40 * near;
-      data[i * 4 + 1] = inside ? 84 + 74 * warm : 56 + 22 * near;
-      data[i * 4 + 2] = inside ? 40 + 36 * warm : 84 + 4 * near;
-      data[i * 4 + 3] = 255;
+      const colour = [inside ? 150 + 95 * warm : 36 + 40 * near, inside ? 84 + 74 * warm : 60 + 22 * near, inside ? 40 + 36 * warm : 90 + 4 * near];
+      const [r, g, b] = state.paved[i] ? colour.map((value, channel) => value * 0.5 + PAVED[channel] * 0.5) : colour;
+      paint(i, r, g, b);
     }
-    heatCtx.putImageData(pixels, 0, 0);
+    known = Math.min(WIDEST, Math.max(NEAR_REACH + MARGIN, Math.sqrt(furthest) + MARGIN));
+    landCtx.putImageData(pixels, 0, 0);
+  }
+
+  /** Home stays put while the view is over it, and the map comes along once the view leaves. */
+  function follow(dt: number) {
+    const { atlasOpen } = controller;
+    const out = distance(stage.target, HEARTH);
+    const pull = atlasOpen ? 0 : Math.max(0, 1 - SLACK / Math.max(SLACK, out));
+    const goal = { x: HEARTH.x + (stage.target.x - HEARTH.x) * pull, z: HEARTH.z + (stage.target.z - HEARTH.z) * pull, reach: atlasOpen ? known : NEAR_REACH };
+    // Moving the map under a pointer that is dragging over it would run away with the view.
+    if (!dragging) {
+      const blend = 1 - Math.exp(-dt * SETTLE);
+      shown.x += (goal.x - shown.x) * blend;
+      shown.z += (goal.z - shown.z) * blend;
+      shown.reach += (goal.reach - shown.reach) * blend;
+    }
+    scale = (size * INNER) / 2 / shown.reach;
+    wide(atlasOpen);
   }
 
   function draw(now: number) {
     const unit = size / 200;
+    const inTiles = () => ctx.setTransform(scale * axes.rx, -scale * axes.fx, scale * axes.rz, -scale * axes.fz, size / 2, size / 2);
     const dot = (x: number, z: number, radius: number, colour: string) => {
       const [sx, sy] = project(x, z);
       ctx.fillStyle = colour;
       ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
     };
+    const inView = (point: Vec2) => distance(point, shown) < shown.reach + 2;
+    const detail = Math.min(1, NEAR_REACH / shown.reach);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
-    ctx.setTransform(scale * axes.rx, -scale * axes.fx, scale * axes.rz, -scale * axes.fz, size / 2, size / 2);
-    ctx.drawImage(heat, -HALF, -HALF);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, (size / 2) * INNER, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = `rgb(${UNSEEN.join()})`;
+    ctx.fillRect(0, 0, size, size);
+    inTiles();
+    ctx.drawImage(land, -shown.x, -shown.z);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    for (const node of state.nodes.values()) dot(node.x, node.z, (node.kind === 'pine' ? 0.8 : 1.7) * unit, NODE_COLOUR[NODES[node.kind].yields]);
+    for (const node of state.nodes.values()) if (inView(node) && isExplored(state, node)) dot(node.x, node.z, (node.kind === 'pine' ? 0.8 : 1.7) * unit * (0.4 + 0.6 * detail), NODE_COLOUR[NODES[node.kind].yields]);
 
-    ctx.save();
-    ctx.setTransform(scale * axes.rx, -scale * axes.fx, scale * axes.rz, -scale * axes.fz, size / 2, size / 2);
+    inTiles();
     for (const building of state.buildings.values()) {
       const { size: tiles } = BUILDINGS[building.kind];
-      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : building.operational ? '#ffe2ad' : '#8ba3b8';
+      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : building.kind === 'park' || building.kind === 'tree' ? '#8fcf8a' : building.operational ? '#ffe2ad' : '#8ba3b8';
       if (session.selection.has(building.id)) ctx.fillStyle = '#ffffff';
-      ctx.fillRect(building.tx - HALF, building.ty - HALF, tiles, tiles);
+      ctx.fillRect(building.tx - shown.x, building.ty - shown.z, tiles, tiles);
     }
-    ctx.restore();
+    if (session.planning) for (const plan of state.plans.values()) {
+      ctx.fillStyle = plan.approved ? 'rgba(255,196,107,0.75)' : 'rgba(159,214,255,0.6)';
+      ctx.fillRect(plan.tx - shown.x, plan.ty - shown.z, planSize(plan.kind), planSize(plan.kind));
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawSites(unit);
 
-    for (const u of state.units.values()) dot(u.x, u.z, 1.3 * unit, session.selection.has(u.id) ? '#ffffff' : u.activity === 'downed' ? '#ff5b42' : u.kind === 'worker' ? '#ffd27d' : u.kind === 'child' ? '#ffb3d1' : '#8df0c2');
-    for (const enemy of state.enemies.values()) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * unit, '#ff4b36');
+    for (const enemy of state.enemies.values()) if (isExplored(state, enemy)) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * unit, enemy.dormant ? '#7f93b8' : '#ff4b36');
 
     for (const beacon of beacons) {
       if (beacon.kind === 'wave') continue;
       const [sx, sy] = project(beacon.point.x, beacon.point.z);
       const pulse = (now * 1.4) % 1;
-      ctx.strokeStyle = `rgba(${beacon.kind === 'cold' ? '150,215,255' : beacon.kind === 'pod' ? '255,214,140' : '255,75,54'},${1 - pulse})`;
+      ctx.strokeStyle = `rgba(${beacon.kind === 'cold' || beacon.kind === 'site' ? '150,215,255' : beacon.kind === 'pod' ? '255,214,140' : '255,75,54'},${1 - pulse})`;
       ctx.lineWidth = 2 * unit;
       ctx.beginPath();
       ctx.arc(sx, sy, (3 + pulse * 14) * unit, 0, Math.PI * 2);
       ctx.stroke();
     }
-
     drawView(unit);
+    ctx.restore();
+
+    // People are never lost from the map: those beyond its edge wait on the rim.
+    for (const u of state.units.values()) {
+      const [sx, sy] = project(u.x, u.z);
+      const out = Math.max(1, Math.hypot(sx - size / 2, sy - size / 2) / ((size / 2) * (INNER - 0.02)));
+      const radius = (out > 1 ? 2 : 1.3) * unit;
+      ctx.fillStyle = session.selection.has(u.id) ? '#ffffff' : u.activity === 'downed' ? '#ff5b42' : u.kind === 'worker' ? '#ffd27d' : u.kind === 'child' ? '#ffb3d1' : '#8df0c2';
+      ctx.fillRect(size / 2 + (sx - size / 2) / out - radius, size / 2 + (sy - size / 2) / out - radius, radius * 2, radius * 2);
+    }
     drawEntries(unit, now);
     drawNorth(unit);
+  }
+
+  function drawSites(unit: number) {
+    const across = 13 * unit;
+    for (const site of state.sites.values()) {
+      if (!site.found || distance(site, shown) > shown.reach) continue;
+      const [sx, sy] = project(site.x, site.z);
+      const done = site.progress >= 1;
+      // A lit shelter goes on being useful; everything else is only history.
+      ctx.globalAlpha = done && site.kind !== 'shelter' ? 0.35 : 1;
+      ctx.fillStyle = 'rgba(5,11,19,0.82)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, across * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      if (session.selection.has(site.id) || site === hovered) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2 * unit; ctx.stroke(); }
+      ctx.save();
+      ctx.translate(sx - across / 2, sy - across / 2);
+      ctx.scale(across / 24, across / 24);
+      ctx.fillStyle = done && site.kind !== 'shelter' ? '#9fb2c3' : SITE_COLOUR[site.kind];
+      ctx.fill(SITE_MARKS[site.kind], 'evenodd');
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
   }
 
   function drawView(unit: number) {
     const corners = stage.viewCorners();
     if (!corners.length) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, (size / 2) * INNER, 0, Math.PI * 2);
-    ctx.clip();
     ctx.beginPath();
     for (const corner of corners) ctx.lineTo(...project(corner.x, corner.z));
     ctx.closePath();
@@ -153,31 +279,33 @@ export function createMinimap({ state, session, stage, controller, beacons }: Hu
     ctx.strokeStyle = 'rgba(255,244,222,0.9)';
     ctx.lineWidth = 1.3 * unit;
     ctx.stroke();
-    ctx.restore();
   }
 
-  /** Angle on screen from the map centre to a world point. */
-  const bearing = (point: Vec2) => {
-    const [sx, sy] = project(point.x, point.z);
-    return Math.atan2(sy - size / 2, sx - size / 2);
-  };
-
+  /** An arrow where each wave gathers, or on the rim when that is off the map, pointing the way it will walk. */
   function drawEntries(unit: number, now: number) {
     const { wave } = state;
     const urgent = wave.active || wave.timeUntil < 25;
-    const reach = urgent ? 2.5 * Math.abs(Math.sin(now * 4)) : 0;
+    const sway = urgent ? 2.5 * Math.abs(Math.sin(now * 4)) : 0;
+    const [hx, hy] = project(HEARTH.x, HEARTH.z);
     for (const entry of wave.entries) {
+      const [ex, ey] = project(entry.x, entry.z);
+      const out = Math.max(1, Math.hypot(ex - size / 2, ey - size / 2) / (size / 2 - 7 * unit));
+      const x = size / 2 + (ex - size / 2) / out;
+      const y = size / 2 + (ey - size / 2) / out;
       ctx.save();
-      ctx.translate(size / 2, size / 2);
-      ctx.rotate(bearing(entry));
-      ctx.translate(size / 2 - (2 + reach) * unit, 0);
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(y - hy, x - hx));
+      ctx.translate(6 * unit - sway * unit, 0);
       ctx.beginPath();
       ctx.moveTo(-13 * unit, 0);
       ctx.lineTo(0, -7 * unit);
       ctx.lineTo(-3 * unit, 0);
       ctx.lineTo(0, 7 * unit);
       ctx.closePath();
-      ctx.fillStyle = urgent ? '#ff4b36' : '#a34b46';
+      ctx.fillStyle = urgent ? '#ff4b36' : '#c2524b';
+      ctx.strokeStyle = 'rgba(5,11,19,0.8)';
+      ctx.lineWidth = 1.2 * unit;
+      ctx.stroke();
       ctx.shadowColor = '#ff4b36';
       ctx.shadowBlur = urgent ? 8 * unit : 0;
       ctx.fill();
@@ -201,11 +329,13 @@ export function createMinimap({ state, session, stage, controller, beacons }: Hu
     element,
     update({ dt, elapsed }) {
       sinceDraw += dt;
-      sinceHeat += dt;
+      sinceLand += dt;
       if (!size || sinceDraw < REDRAW_SECONDS) return;
+      const step = Math.min(sinceDraw, 1);
       sinceDraw = 0;
       axes = cameraAxes(stage);
-      if (sinceHeat >= HEAT_SECONDS) { sinceHeat = 0; paintHeat(); }
+      if (sinceLand >= HEAT_SECONDS) { sinceLand = 0; paintLand(); }
+      follow(step);
       draw(elapsed);
     },
   };
@@ -213,7 +343,7 @@ export function createMinimap({ state, session, stage, controller, beacons }: Hu
 
 /** "the north-east", or "the north and west", for a set of wave entries. */
 export function describeEntries(entries: readonly Vec2[]): string {
-  const names = [...new Set(entries.map((entry) => compass(entry.x - HALF, entry.z - HALF)))];
+  const names = [...new Set(entries.map((entry) => compass(entry.x - HEARTH.x, entry.z - HEARTH.z)))];
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   return list ? `the ${list}` : 'the dark';
 }

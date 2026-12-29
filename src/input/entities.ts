@@ -1,12 +1,15 @@
-import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES } from '../shared/config';
-import type { Building, Cost, Enemy, GameState, ResourceKind, ResourceNode, Stockpile, Unit, Vec2 } from '../shared/types';
+import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, SITES } from '../shared/config';
+import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Unit, Vec2 } from '../shared/types';
 import { fullHealth, fullName } from './people';
+import { planCentre, planName } from './plans';
 
 export type Entity =
   | { type: 'unit'; value: Unit }
   | { type: 'building'; value: Building }
   | { type: 'enemy'; value: Enemy }
-  | { type: 'node'; value: ResourceNode };
+  | { type: 'node'; value: ResourceNode }
+  | { type: 'site'; value: Site }
+  | { type: 'plan'; value: Plan };
 
 type State = Readonly<GameState>;
 
@@ -19,10 +22,15 @@ export function findEntity(state: State, id: number | null): Entity | null {
   const enemy = state.enemies.get(id);
   if (enemy) return { type: 'enemy', value: enemy };
   const node = state.nodes.get(id);
-  return node ? { type: 'node', value: node } : null;
+  if (node) return { type: 'node', value: node };
+  const site = state.sites.get(id);
+  if (site) return site.found ? { type: 'site', value: site } : null;
+  const plan = state.plans.get(id);
+  return plan ? { type: 'plan', value: plan } : null;
 }
 
 export function positionOf(entity: Entity): Vec2 {
+  if (entity.type === 'plan') return planCentre(entity.value);
   if (entity.type !== 'building') return { x: entity.value.x, z: entity.value.z };
   return buildingCentre(entity.value);
 }
@@ -38,6 +46,7 @@ export function maxHp(entity: Entity): number {
     case 'building': return BUILDINGS[entity.value.kind].hp;
     case 'enemy': return ENEMIES[entity.value.kind].hp;
     case 'node': return entity.value.maxAmount;
+    case 'site': case 'plan': return 1;
   }
 }
 
@@ -47,6 +56,8 @@ export function nameOf(entity: Entity): string {
     case 'building': return BUILDINGS[entity.value.kind].name;
     case 'enemy': return ENEMIES[entity.value.kind].name;
     case 'node': return NODES[entity.value.kind].name;
+    case 'site': return SITES[entity.value.kind].name;
+    case 'plan': return planName(entity.value.kind, 1);
   }
 }
 
@@ -55,12 +66,17 @@ export function findCore(state: State): Building | null {
   return null;
 }
 
-export function temperatureAt(state: State, point: Vec2): number {
-  const tx = Math.floor(point.x);
-  const ty = Math.floor(point.z);
-  const inside = tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE;
-  return state.weather.ambient + (inside ? state.heat[ty * MAP_SIZE + tx] : 0);
+/** Row-major index of the tile under a point, or -1 beyond the map. */
+function tileIndex({ x, z }: Vec2): number {
+  const tx = Math.floor(x);
+  const ty = Math.floor(z);
+  return tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE ? ty * MAP_SIZE + tx : -1;
 }
+
+export const temperatureAt = (state: State, point: Vec2) => state.weather.ambient + (state.heat[tileIndex(point)] ?? 0);
+
+/** Whether anyone has seen this place. What lies elsewhere must not be hinted at. */
+export const isExplored = (state: State, point: Vec2) => state.explored[tileIndex(point)] === 1;
 
 export const isWarm = (state: State, point: Vec2) => temperatureAt(state, point) >= CLIMATE.comfort;
 

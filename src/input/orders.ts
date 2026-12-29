@@ -2,21 +2,23 @@ import { playSfx } from '../audio';
 import { BUILDINGS, UNITS } from '../shared/config';
 import type { Building, GameState, Vec2 } from '../shared/types';
 import type { Controller } from './controller';
-import { findEntity, positionOf, type Entity } from './entities';
-import { habitatAt } from './people';
+import { findEntity, isExplored, positionOf, type Entity } from './entities';
+import { domeOf, habitatAt } from './people';
 
-export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'none';
+export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'search' | 'explore' | 'none';
 
-/** Someone seen through a melted roof stands for their house, unless they need help themselves. */
+/** Someone seen through a melted roof stands for their house or dome, unless they need help themselves. */
 function resolve(state: Readonly<GameState>, targetId: number | null): { target: Entity | null; home: Building | null } {
   const target = findEntity(state, targetId);
   if (target?.type === 'unit' && target.value.activity === 'downed') return { target, home: null };
+  const dome = target?.type === 'unit' ? domeOf(state, target.value) : null;
+  if (dome) return { target: { type: 'building', value: dome }, home: null };
   const home = habitatAt(state, targetId, null);
   return { target: home ? { type: 'building', value: home } : target, home };
 }
 
 /** What a right click on `targetId` would do. Drives both the order and the cursor that promises it. */
-export function intentFor(controller: Controller, targetId: number | null): Intent {
+export function intentFor(controller: Controller, targetId: number | null, ground: Vec2 | null = null): Intent {
   const { state } = controller.game;
   const workers = controller.selectedUnits('worker');
   const military = controller.selectedUnits('military').length > 0;
@@ -32,7 +34,9 @@ export function intentFor(controller: Controller, targetId: number | null): Inte
       if (progress < 1 || hp < def.hp || def.farmSlots || carrying) return 'build';
     }
     if (home && home.progress >= 1) return 'home';
-    return 'move';
+    if (target?.type === 'plan' && workers.length) return 'build';
+    if (target?.type === 'site' && target.value.progress < 1) return 'search';
+    return !target && ground && !isExplored(state, ground) ? 'explore' : 'move';
   }
   return 'none';
 }
@@ -40,7 +44,7 @@ export function intentFor(controller: Controller, targetId: number | null): Inte
 /** The contextual right click, from the world or the minimap (which has no target). */
 export function giveOrder(controller: Controller, targetId: number | null, ground: Vec2 | null): void {
   const { game: { state }, feedback } = controller;
-  const intent = intentFor(controller, targetId);
+  const intent = intentFor(controller, targetId, ground);
   const { target, home } = resolve(state, targetId);
   const point = target ? positionOf(target) : ground;
   if (!point || intent === 'none') return;
@@ -61,12 +65,23 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
     return;
   }
 
+  if (intent === 'build' && target?.type === 'plan') {
+    if (controller.approve([target.value.id], true, controller.selectedUnits('worker'))) feedback.ping(point, 'work');
+    return;
+  }
+  if (intent === 'search' && target) {
+    if (!controller.send({ type: 'interact', unitIds: controller.selectedUnits(), targetId: target.value.id })) return;
+    feedback.ping(point, 'search');
+    playSfx('gather');
+    return;
+  }
+
   const workers = controller.selectedUnits('worker');
   const military = controller.selectedUnits('military');
-  if (intent === 'move') {
+  if (intent === 'move' || intent === 'explore') {
     const destination = ground ?? point;
     if (controller.send({ type: 'move', unitIds: [...workers, ...military], x: destination.x, z: destination.z })) {
-      feedback.ping(destination, 'move');
+      feedback.ping(destination, intent);
       playSfx('move');
     }
     return;

@@ -1,13 +1,14 @@
-import { BUILDINGS, POD, TIERS, UNITS } from '../shared/config';
+import { BUILDINGS, PAVING, POD, TIERS, UNITS } from '../shared/config';
 import type { BuildingKind, Cost, Outfit, ResourceKind, Tier } from '../shared/types';
+import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
 import type { Controller } from './controller';
 import { costEntries, missingFor } from './entities';
-import { canAct, freeBeds, isSoldier, outfitPlaces } from './people';
+import { canAct, freeBeds, freePlots, isSoldier, outfitPlaces } from './people';
 
 /** One button of the command grid. The same list answers hotkeys, so the two can never disagree. */
 export interface CommandSpec {
   id: string;
-  /** Position in the 4 x 3 grid, or null for what is done to people, shown in their own panel. */
+  /** Position in the 5 x 3 grid, or null for what is done to people, shown in their own panel. */
   slot: number | null;
   hotkey: string;
   icon: string;
@@ -20,24 +21,31 @@ export interface CommandSpec {
   locked: string | null;
   active: boolean;
   tone?: 'danger' | 'tier';
+  /** A few letters in the corner, for outlines of a later age. */
+  badge?: string;
   run(shift: boolean): void;
 }
 
-export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop'];
+export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop', 'park', 'tree'];
+/** Below the two rows of buildings, which follow the number keys. */
+const ROAD_SLOT = 10;
 
 export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
 const ARMS = [['rifleman', 'T'], ['pyro', 'Y'], ['walker', 'U']] as const;
 
 const tierLock = (required: Tier, current: Tier) => (required > current ? `Requires the ${TIERS[required as 2 | 3].name}` : null);
 
-function buildingFacts(kind: BuildingKind): string[] {
+function buildingFacts(kind: BuildingKind, tier: Tier): string[] {
   const def = BUILDINGS[kind];
   const facts = [`${def.hp} hp`];
   if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${def.heat.radius}`, `${Math.round(def.heat.coalPerSecond * 60)} coal/min`);
   if (def.weapon) facts.push(`${Math.round(def.weapon.damage / def.weapon.cooldown)} dps`, `Range ${def.weapon.range}`);
+  if (def.farmSlots) facts.push(`Room for ${def.farmSlots} farmers`);
   if (def.needsHeat) facts.push('Needs heat');
   if (kind === 'barrier') facts.push('Drag to draw a line');
+  if (kind === 'tree') facts.push('Drag to plant a row');
+  if (isAmenity(kind)) facts.push(...amenityFacts(kind, tier), ...(tier < 3 ? ['Grows nicer by itself with each age'] : []));
   return facts;
 }
 
@@ -55,27 +63,31 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   const military = controller.selectedUnits('military').length > 0;
   const commands: CommandSpec[] = [];
 
+  if (session.paving) return pavingCommands(controller);
+  if (session.planning) return [...planningCommands(controller), ...(workers || military ? peopleCommands(controller) : [])];
+  if (controller.selectedPlans().length) return outlineCommands(controller, 0);
   if (workers) {
     BUILD_ORDER.forEach((kind, slot) => {
       const def = BUILDINGS[kind];
       commands.push({
         id: `build:${kind}`, slot, hotkey: def.hotkey, icon: kind, label: def.name, description: def.description,
-        facts: buildingFacts(kind), cost: def.cost, missing: missingFor(state.stock, def.cost),
+        facts: buildingFacts(kind, state.tier), cost: def.cost, missing: missingFor(state.stock, def.cost),
         locked: tierLock(def.tier, state.tier), active: session.placing?.kind === kind,
         run: () => controller.beginPlacing(kind),
       });
     });
   }
+  if (workers || !session.selection.size) commands.push(roadCommand(controller, workers ? ROAD_SLOT : 0));
   if (military) {
     commands.push({
-      id: 'attackMove', slot: workers ? 8 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
+      id: 'attackMove', slot: workers ? ROAD_SLOT + 2 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
       description: 'March to a point, fighting anything met on the way.', facts: [], missing: [], locked: null,
       active: controller.attackMoveArmed, run: () => controller.armAttackMove(),
     });
   }
   if (workers || military) {
     commands.push({
-      id: 'stop', slot: workers ? 9 : 1, hotkey: 'H', icon: 'stop', label: 'Halt',
+      id: 'stop', slot: workers ? ROAD_SLOT + 1 : 1, hotkey: 'H', icon: 'stop', label: 'Halt',
       description: 'Drop current orders and hold here.', facts: [], missing: [], locked: null, active: false,
       run: () => controller.stop(),
     });
@@ -103,6 +115,13 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       run: () => controller.pick({ buildingId: building.id }),
     });
   }
+  if (def.farmSlots) {
+    commands.push({
+      id: 'farmers', slot: 0, hotkey: '1', icon: 'greenhouse', label: 'Assign a farmer', description: 'Choose who tends this dome, best growers first.', facts: [], missing: [],
+      locked: unfinished ?? (freePlots(state, building) > 0 ? null : 'Every place is taken'), active: controller.picking !== null,
+      run: () => controller.pick({ buildingId: building.id }),
+    });
+  }
   if (building.kind === 'core') {
     const { cooldown, offer, incoming } = state.pod;
     commands.push({
@@ -116,11 +135,12 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   if (building.kind === 'core' && state.tier < 3) {
     const next = (state.tier + 1) as 2 | 3;
     const tier = TIERS[next];
+    const gains = nextAge(state.tier)!;
     const unlocks = next === 2 ? 'Unlocks the Mech Workshop, Pyros and Orbital Flare.' : 'The Core burns hotter than it ever has.';
     commands.push({
       id: `tier:${next}`, slot: 3, hotkey: 'T', icon: 'upgrade', label: `Advance to the ${tier.name}`,
       description: `${unlocks} Core heat reaches further.`,
-      facts: [`${tier.time}s`, `+${tier.coreRadiusBonus} heat radius`, `+${tier.coreHeatBonus}° heat`],
+      facts: [`${tier.time}s`, `+${tier.coreRadiusBonus} heat radius`, `+${tier.coreHeatBonus}° heat`, `Every road becomes a ${gains.road.toLowerCase()}, ${gains.speed} faster on foot`, `Parks and trees give ${gains.comfort} more comfort`],
       cost: tier.cost, missing: missingFor(state.stock, tier.cost),
       locked: state.tierProgress === null ? null : 'Already advancing', active: state.tierProgress !== null, tone: 'tier',
       run: () => controller.upgradeTier(),
@@ -135,6 +155,64 @@ export function commandsFor(controller: Controller): CommandSpec[] {
     });
   }
   return commands;
+}
+
+function roadCommand({ session, game: { state }, pave }: Controller, slot: number): CommandSpec {
+  const next = nextAge(state.tier);
+  return {
+    id: 'pave', slot, hotkey: PAVING.hotkey, icon: 'road', label: PAVING.names[state.tier], cost: PAVING.cost,
+    missing: session.planning ? [] : missingFor(state.stock, PAVING.cost),
+    description: `Drag out a road, or hold Shift to fill a square. Your people walk ${roadSpeed(state.tier)} faster on it, the frozen no faster at all. Homes and workplaces are nicer for it.`,
+    facts: ['Price per tile', 'Laid at once, no builder needed', ...(next ? [`Next age: ${next.road.toLowerCase()}, ${next.speed} faster, by itself`] : [])],
+    locked: null, active: session.paving?.lift === false, run: () => pave(false),
+  };
+}
+
+/** While the paving tool is out the grid is about nothing else. */
+function pavingCommands(controller: Controller): CommandSpec[] {
+  const { session, pave } = controller;
+  const { lift } = session.paving!;
+  const base = { facts: [], missing: [], locked: null };
+  return [
+    { ...roadCommand(controller, 0), hotkey: lift ? PAVING.hotkey : '' },
+    {
+      ...base, id: 'unpave', slot: 1, hotkey: lift ? '' : PAVING.hotkey, icon: 'unpave', label: session.planning ? 'Rub out roads' : 'Lift paving', active: lift, tone: 'danger',
+      description: session.planning ? 'Drag over outlined roads to remove them. Holding Alt does the same.' : 'Drag over paving to take it up and recover some of the cost. Holding Alt does the same.', run: () => pave(true),
+    },
+    { ...base, id: 'endPaving', slot: 2, hotkey: 'Esc', icon: 'check', label: 'Done', description: 'Put the paving away.', active: false, run: () => { controller.cancelMode(); } },
+  ];
+}
+
+/** Everything that can ever be built, as outlines, whatever the age and whoever is selected. */
+function planningCommands(controller: Controller): CommandSpec[] {
+  const { session, game: { state } } = controller;
+  return [
+    ...BUILD_ORDER.map((kind, slot): CommandSpec => {
+      const { name, hotkey, description, cost, tier } = BUILDINGS[kind];
+      const later = tierLock(tier, state.tier);
+      return {
+        id: `build:${kind}`, slot, hotkey, icon: kind, label: name, description, cost, missing: [], locked: null, active: session.placing?.kind === kind,
+        facts: [...buildingFacts(kind, state.tier), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: later ? `Age ${'I'.repeat(tier)}` : undefined,
+        run: () => controller.beginPlacing(kind),
+      };
+    }),
+    roadCommand(controller, ROAD_SLOT),
+    ...(controller.selectedPlans().length ? outlineCommands(controller, ROAD_SLOT + 1) : []),
+  ];
+}
+
+/** What can be done with the outlines selected. */
+function outlineCommands(controller: Controller, slot: number): CommandSpec[] {
+  const { state } = controller.game;
+  const plans = controller.selectedPlans();
+  const waiting = plans.filter((id) => !state.plans.get(id)!.approved);
+  const base = { facts: [], missing: [], locked: null, active: false };
+  return [
+    waiting.length
+      ? { ...base, id: 'approve', slot, hotkey: 'G', icon: 'hammer', label: 'Build this', description: 'Give the word. Whoever is free builds it as soon as the stock allows, oldest first.', tone: 'tier', run: () => { controller.approve(waiting, true); } }
+      : { ...base, id: 'holdBack', slot, hotkey: 'G', icon: 'stop', label: 'Hold back', description: 'Keep the outline, but build nothing for now.', run: () => { controller.approve(plans, false); } },
+    { ...base, id: 'unplan', slot: slot + 1, hotkey: 'Del', icon: 'close', label: 'Rub out', description: 'Remove the outline. Nothing is lost.', tone: 'danger', run: () => controller.unplan(plans) },
+  ];
 }
 
 /** Changing outfit and going home: whatever makes sense for everyone selected. */

@@ -7,4 +7,10 @@ export const preferences = {
     preferences.edgePan = value;
     save('edgePan', value ? '1' : '0');
   },
+  /** Stop time by itself when someone goes down or an attack begins. */
+  autoFreeze: load('autoFreeze') === '1',
+  setAutoFreeze(value: boolean) {
+    preferences.autoFreeze = value;
+    save('autoFreeze', value ? '1' : '0');
+  },
 };

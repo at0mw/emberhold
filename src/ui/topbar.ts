@@ -63,6 +63,8 @@ export function createStatus({ state, session, controller, tooltips }: HudContex
     class: 'stat stat--button', label: 'Game speed',
     onclick: () => { session.speed = (session.speed % 3 + 1) as 1 | 2 | 3; },
   }, speedText);
+  const freeze = button({ class: 'stat stat--button', role: 'switch', label: 'Stop time', onclick: () => controller.toggleFreeze() }, icon('freeze'));
+  const plan = button({ class: 'stat stat--button', role: 'switch', label: 'Plan mode', onclick: () => controller.setPlanning(!session.planning) }, icon('plan'));
   const heat = button({ class: 'stat stat--button', label: 'Heat overlay', onclick: () => { session.heatOverlay = !session.heatOverlay; } }, icon('heat'));
   const curfew = button({ class: 'stat stat--button', role: 'switch', label: 'Curfew', onclick: () => controller.toggleCurfew() }, icon('moon'));
   const menu = button({ class: 'stat stat--button', label: 'Menu', onclick: () => { session.paused = true; } }, icon('menu'));
@@ -73,6 +75,8 @@ export function createStatus({ state, session, controller, tooltips }: HudContex
   }));
   tooltips.attach(idle, () => ({ title: 'Idle villagers', hotkey: '.', body: 'Jump to the next one with nothing to do. Shift selects them all.' }));
   tooltips.attach(speed, () => ({ title: 'Game speed', hotkey: '+ / −', body: 'Click to cycle.' }));
+  tooltips.attach(freeze, () => ({ title: session.frozen ? 'Let time run' : 'Stop time', hotkey: 'Space', body: 'Look around, give orders and build while everything stands still.' }));
+  tooltips.attach(plan, () => ({ title: 'Plan', hotkey: 'F', body: 'Sketch buildings and roads as outlines, with time stopped. They cost nothing until you say build.', facts: state.plans.size ? [`${state.plans.size} outlined`] : [] }));
   tooltips.attach(heat, () => ({ title: 'Heat overlay', hotkey: 'Tab', body: 'See exactly where it is warm enough to live.' }));
   tooltips.attach(curfew, () => ({
     title: state.curfew ? 'Curfew is on' : 'Curfew is off', hotkey: 'L',
@@ -88,13 +92,17 @@ export function createStatus({ state, session, controller, tooltips }: HudContex
   const setSpeed = setText(speedText);
   const full = setClass(population, 'is-low');
   const anyIdle = setClass(idle, 'is-calling');
+  const still = setClass(freeze, 'is-on');
+  const sketching = setClass(plan, 'is-on');
   const fast = setClass(speed, 'is-on');
   const overlay = setClass(heat, 'is-on');
   const nightly = setClass(curfew, 'is-on');
   const roster = setClass(population, 'is-on');
   let curfewOn: boolean | null = null;
+  let frozen: boolean | null = null;
+  let planning: boolean | null = null;
   return {
-    element: h('section', { class: 'panel status', label: 'Hold status' }, population, idle, curfew, heat, speed, menu),
+    element: h('section', { class: 'panel status', label: 'Hold status' }, population, idle, curfew, heat, plan, freeze, speed, menu),
     update() {
       const waiting = idleWorkers(state).length;
       setPeople(state.population);
@@ -107,6 +115,10 @@ export function createStatus({ state, session, controller, tooltips }: HudContex
       full(state.population > state.beds);
       anyIdle(waiting > 0);
       fast(session.speed > 1);
+      still(session.frozen);
+      sketching(session.planning);
+      if (session.frozen !== frozen) freeze.setAttribute('aria-checked', String(frozen = session.frozen));
+      if (session.planning !== planning) plan.setAttribute('aria-checked', String(planning = session.planning));
       overlay(session.heatOverlay);
     },
   };
