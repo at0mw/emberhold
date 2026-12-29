@@ -28,3 +28,15 @@ Gather (wood, coal, steel, food) → extend heat with pylons → domes and habit
 | Entities | `src/render/entities` | building, unit, enemy and node models, animation, combat effects |
 | Interface | `src/ui`, `src/input`, `src/audio` | HUD, selection, orders, placement, minimap, sound |
 | Integration | `src/main.ts`, `src/shared` | wiring, playtest, balance |
+
+## Settlers
+The hold is a handful of named people, not a workforce. Losing one should hurt.
+
+- **Founders.** Pick 5 of 10 generated people, each with looks, a past, skills and traits. Rerolls are free.
+- **Outfits, not units.** Anyone can take a rifle at the Core or Armoury, or pilot a walker, and later stand down. Skill, traits and morale decide how good they are. Nothing trains people from thin air.
+- **Homes.** Habitats have 4 beds. People are housed automatically (couples and children together) and can be reassigned by hand. Workers go home at dusk unless ordered otherwise (curfew).
+- **Families.** Housed adults who arrived in the hold may pair up; a warm, fed couple (a woman and a man) can raise children, who grow up in a few days. Nobody grows old.
+- **Orbit.** Between births, call a pod and choose one of three passengers.
+- **Downed, not dead.** People fall before they die and can be saved for a short while. Those lost are remembered by name.
+- **Look inside.** Zoom in close and roofs melt away to show who is home.
+- **Simple on purpose.** Costs are still paid from the shared stock; nobody hauls materials to building sites.

@@ -10,7 +10,9 @@ export type Cost = Partial<Stockpile>;
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
   | 'barracks' | 'workshop' | 'turret' | 'barrier';
-export type UnitKind = 'worker' | 'rifleman' | 'pyro' | 'walker';
+/** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
+export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
+export type UnitKind = Outfit | 'child';
 export type EnemyKind = 'husk' | 'stalker' | 'breaker';
 export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache';
 export type PowerKind = 'overdrive' | 'flare';
@@ -18,13 +20,64 @@ export type Tier = 1 | 2 | 3;
 
 export interface Vec2 { x: number; z: number }
 
+export type Sex = 'female' | 'male';
+export type SkillKind = 'labour' | 'building' | 'farming' | 'shooting';
+export type TraitKind =
+  | 'hardy' | 'frail' | 'thickBlooded' | 'coldSensitive' | 'swift' | 'greenThumb' | 'deadeye'
+  | 'tireless' | 'cheerful' | 'gloomy' | 'brave' | 'quickLearner';
+
+/** Indices are into the palettes in config.APPEARANCE; `hairStyle` is 0..HAIR_STYLES-1. */
+export interface Appearance { skin: number; hair: number; hairStyle: number; coat: number }
+
+export interface Person {
+  first: string;
+  last: string;
+  sex: Sex;
+  look: Appearance;
+  /** One sentence of past, e.g. "Kept the lights on at a polar relay for nine winters." */
+  story: string;
+  /** 0..10, fractional; grows with practice. */
+  skills: Record<SkillKind, number>;
+  traits: TraitKind[];
+  /** 0..100. Scales work and combat, see MORALE. */
+  morale: number;
+  /** Short first-person reasons for the current morale, strongest first, at most 4. */
+  thoughts: { text: string; effect: number }[];
+  /** Unit id. Only adults who arrived in the hold pair up; people raised here never do. */
+  partnerId: number | null;
+  parentIds: number[];
+  /** Habitat this person lives in. */
+  homeId: number | null;
+  /** 0..1 for a child growing up; 1 for adults. */
+  growth: number;
+  kills: number;
+  /** Day they joined the hold or were born. */
+  since: number;
+}
+
+/** Someone who could join: a founder to pick, or a passenger in orbit. */
+export interface Candidate { id: number; person: Person }
+
+export interface Fallen { person: Person; outfit: UnitKind; day: number; cause: 'frozen' | 'killed' }
+
 export type UnitActivity =
   | 'idle' | 'moving' | 'gathering' | 'hauling' | 'building' | 'farming'
-  | 'attacking' | 'warming'; // warming = worker has auto-retreated to a warm spot
+  | 'attacking'
+  | 'warming' // auto-retreated to a warm spot
+  | 'resting' // at home
+  | 'arming' // changing outfit at a building
+  | 'tending' // reviving a downed person
+  | 'playing' // children
+  | 'downed';
 
 export interface Unit {
   id: number;
   kind: UnitKind;
+  person: Person;
+  /** Habitat they are inside, standing or lying at a HOME_SLOTS position, else null. */
+  insideId: number | null;
+  /** Seconds left to be saved while downed, else null. */
+  downed: number | null;
   x: number; z: number;
   /** Position at the previous tick, for render interpolation. */
   prevX: number; prevZ: number;
@@ -61,10 +114,10 @@ export interface Building {
   operational: boolean;
   /** Turret aim; same convention as Unit.heading. */
   heading: number;
-  queue: UnitKind[];
-  /** 0..1 progress of queue[0]. */
-  trainProgress: number;
-  rally: Vec2 | null;
+  /** People changing outfit here, first in line first; only that one's `progress` (0..1) advances. */
+  outfitting: { unitId: number; outfit: Outfit; progress: number }[];
+  /** Habitats: unit ids that live here (at most BuildingDef.beds). */
+  residentIds: number[];
   /** Greenhouse workers currently tending. */
   workerIds: number[];
 }
@@ -104,15 +157,34 @@ export interface Weather {
 
 export interface PowerState { cooldown: number; active: number }
 
+/** Calling new people down from orbit. */
+export interface PodState {
+  /** Seconds until another call may be made. */
+  cooldown: number;
+  /** Passengers to choose one from after a call, else null. */
+  offer: Candidate[] | null;
+  /** A chosen passenger on the way down. */
+  incoming: { candidate: Candidate; at: Vec2; eta: number } | null;
+}
+
 export interface GameState {
   time: number;
+  /** Non-null until the founders are chosen; the world stands still meanwhile and `units` is empty. */
+  founding: Candidate[] | null;
+  pod: PodState;
+  /** Everyone lost, oldest first. */
+  fallen: Fallen[];
+  /** While true, workers without orders given that night go home from dusk to dawn. */
+  curfew: boolean;
   status: 'playing' | 'won' | 'lost';
   tier: Tier;
   /** 0..1 while the core is upgrading, else null. */
   tierProgress: number | null;
   stock: Stockpile;
+  /** Everyone alive, children included. */
   population: number;
-  populationCap: number;
+  /** Beds in operational habitats. */
+  beds: number;
   /** Net coal burn per second at present. */
   coalBurn: number;
   units: Map<number, Unit>;
@@ -137,9 +209,16 @@ export type Command =
   | { type: 'stop'; unitIds: number[] }
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
-  | { type: 'train'; buildingId: number; unit: UnitKind }
-  | { type: 'cancelTrain'; buildingId: number }
-  | { type: 'rally'; buildingId: number; x: number; z: number }
+  /** Exactly FOUNDERS ids from state.founding. */
+  | { type: 'settle'; candidateIds: number[] }
+  | { type: 'rerollFounders' }
+  /** null leaves home. Partners and their children move together when there is room. */
+  | { type: 'assignHome'; unitIds: number[]; buildingId: number | null }
+  /** Walk to the nearest building offering the outfit (or `buildingId`), pay for it and change. 'worker' stands down for a refund. */
+  | { type: 'equip'; unitIds: number[]; outfit: Outfit; buildingId?: number }
+  | { type: 'callPod' }
+  | { type: 'acceptPod'; candidateId: number }
+  | { type: 'curfew'; on: boolean }
   | { type: 'upgradeTier' }
   | { type: 'power'; power: PowerKind; x: number; z: number };
 
@@ -149,9 +228,16 @@ export type CommandResult = { ok: true } | { ok: false; reason: string };
 export type GameEvent =
   | { type: 'shot'; from: Vec2; to: Vec2; shooter: UnitKind | 'turret'; }
   | { type: 'melee'; at: Vec2 }
-  | { type: 'death'; entity: UnitKind | EnemyKind; at: Vec2 }
+  /** `name` is set for people. */
+  | { type: 'death'; entity: UnitKind | EnemyKind; at: Vec2; name?: string }
   | { type: 'buildingPlaced' | 'buildingComplete' | 'buildingDestroyed'; kind: BuildingKind; at: Vec2 }
-  | { type: 'trained'; unit: UnitKind; at: Vec2 }
+  | { type: 'equipped'; unitId: number; unit: Outfit; at: Vec2 }
+  | { type: 'arrived'; unitId: number; at: Vec2 }
+  | { type: 'paired'; unitIds: [number, number]; at: Vec2 }
+  | { type: 'born'; unitId: number; at: Vec2 }
+  | { type: 'grownUp'; unitId: number; at: Vec2 }
+  | { type: 'downed' | 'revived'; unitId: number; at: Vec2 }
+  | { type: 'skillUp'; unitId: number; skill: SkillKind; level: number }
   | { type: 'waveIncoming'; number: number; entries: Vec2[] }
   | { type: 'waveCleared'; number: number }
   | { type: 'stormWarning' | 'stormStart' | 'stormEnd' }

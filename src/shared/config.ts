@@ -1,4 +1,4 @@
-import type { BuildingKind, Cost, EnemyKind, NodeKind, PowerKind, ResourceKind, Stockpile, Tier, UnitKind } from './types';
+import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, ResourceKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
 
 export const MAP_SIZE = 96;
 export const TICK_RATE = 20;
@@ -6,11 +6,11 @@ export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
 export const NIGHT_START = 0.62;
 export const FINAL_WAVE = 10;
-export const MAX_POPULATION = 80;
+export const MAX_POPULATION = 40;
+export const FOUNDERS = 5;
+export const FOUNDER_POOL = 10;
 
 export const START_STOCK: Stockpile = { food: 250, wood: 300, coal: 250, steel: 100 };
-export const START_WORKERS = 6;
-export const START_RIFLEMEN = 2;
 
 /** Temperatures in °C. A tile is warm when ambient + heat >= COMFORT. */
 export const CLIMATE = {
@@ -52,8 +52,8 @@ export interface BuildingDef {
   needsHeat: boolean;
   /** Heat emitted at the centre, fading smoothly to 0 at radius (tiles from centre). */
   heat?: { output: number; radius: number; coalPerSecond: number };
-  population?: number;
-  trains?: UnitKind[];
+  beds?: number;
+  outfits?: Outfit[];
   dropOff?: boolean;
   farmSlots?: number;
   weapon?: Weapon;
@@ -61,17 +61,18 @@ export interface BuildingDef {
 export interface Weapon { damage: number; range: number; cooldown: number; splash?: number }
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
-  core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, population: 10, trains: ['worker'], dropOff: true },
-  habitat: { name: 'Habitat', description: 'Insulated bunks and warm windows. Raises population by 6.', hotkey: 'Q', size: 2, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, population: 6 },
+  core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
+  habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: 'Q', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
   depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: 'W', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
   greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 4 workers. Needs heat.', hotkey: 'E', size: 3, hp: 300, cost: { wood: 80, steel: 20 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 4 },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: 'R', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
-  barracks: { name: 'Barracks', description: 'Trains riflemen and pyros. Needs heat.', hotkey: 'A', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, trains: ['rifleman', 'pyro'] },
+  barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: 'A', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: 'S', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
   barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen burn on it. Recharges when left alone.', hotkey: 'D', size: 1, hp: 1000, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
-  workshop: { name: 'Mech Workshop', description: 'Assembles Warden walkers. Needs heat.', hotkey: 'F', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, trains: ['walker'] },
+  workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: 'F', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
 };
 
+/** `cost` and `trainTime` are for changing into the outfit. */
 export interface UnitDef {
   name: string;
   description: string;
@@ -80,7 +81,6 @@ export interface UnitDef {
   speed: number;
   radius: number;
   cost: Cost;
-  population: number;
   trainTime: number;
   tier: Tier;
   /** Multiplies warmth loss: lower is better insulated. */
@@ -89,10 +89,67 @@ export interface UnitDef {
 }
 
 export const UNITS: Record<UnitKind, UnitDef> = {
-  worker: { name: 'Worker', description: 'Gathers, builds, repairs and tends the domes.', hotkey: 'Q', hp: 50, speed: 3, radius: 0.3, cost: { food: 50 }, population: 1, trainTime: 10, tier: 1, exposure: 1 },
-  rifleman: { name: 'Rifleman', description: 'Railgun infantry in heated armour.', hotkey: 'Q', hp: 90, speed: 3.1, radius: 0.32, cost: { food: 50, steel: 25 }, population: 1, trainTime: 12, tier: 1, exposure: 0.4, weapon: { damage: 11, range: 7, cooldown: 0.9 } },
-  pyro: { name: 'Pyro', description: 'Short-range flamethrower. Devastating against packs.', hotkey: 'W', hp: 140, speed: 2.9, radius: 0.35, cost: { food: 60, coal: 40, steel: 20 }, population: 1, trainTime: 15, tier: 2, exposure: 0.2, weapon: { damage: 9, range: 3, cooldown: 0.35, splash: 1.3 } },
-  walker: { name: 'Warden Walker', description: 'Bipedal siege mech with a furnace for a heart.', hotkey: 'Q', hp: 650, speed: 2, radius: 0.8, cost: { food: 100, coal: 80, steel: 180 }, population: 4, trainTime: 32, tier: 2, exposure: 0, weapon: { damage: 48, range: 8.5, cooldown: 1.6, splash: 1.6 } },
+  child: { name: 'Child', description: 'Stays near home and grows up in a few days.', hotkey: '', hp: 40, speed: 2.8, radius: 0.22, cost: {}, trainTime: 0, tier: 1, exposure: 0.8 },
+  worker: { name: 'Worker', description: 'Gathers, builds, repairs and tends the domes.', hotkey: 'Q', hp: 50, speed: 3, radius: 0.3, cost: {}, trainTime: 2, tier: 1, exposure: 1 },
+  rifleman: { name: 'Rifleman', description: 'Railgun infantry in heated armour.', hotkey: 'Q', hp: 90, speed: 3.1, radius: 0.32, cost: { steel: 25 }, trainTime: 5, tier: 1, exposure: 0.4, weapon: { damage: 11, range: 7, cooldown: 0.9 } },
+  pyro: { name: 'Pyro', description: 'Short-range flamethrower. Devastating against packs.', hotkey: 'W', hp: 140, speed: 2.9, radius: 0.35, cost: { coal: 40, steel: 30 }, trainTime: 7, tier: 2, exposure: 0.2, weapon: { damage: 9, range: 3, cooldown: 0.35, splash: 1.3 } },
+  walker: { name: 'Warden Walker', description: 'Siege mech with a furnace for a heart. If it falls, its pilot bails out.', hotkey: 'Q', hp: 650, speed: 2, radius: 0.8, cost: { coal: 80, steel: 180 }, trainTime: 20, tier: 2, exposure: 0, weapon: { damage: 48, range: 8.5, cooldown: 1.6, splash: 1.6 } },
+};
+
+export const SKILLS: Record<SkillKind, { name: string; description: string }> = {
+  labour: { name: 'Labour', description: 'Chops, mines and salvages faster.' },
+  building: { name: 'Building', description: 'Builds and repairs faster.' },
+  farming: { name: 'Farming', description: 'Grows more food in the domes.' },
+  shooting: { name: 'Shooting', description: 'Hits harder and fires faster when armed.' },
+};
+/** Work or fire rate multiplier at a skill level: 0.7 at 0, 1 at 3, 1.7 at 10. */
+export const skillFactor = (level: number) => 0.7 + level * 0.1;
+
+export const TRAITS: Record<TraitKind, { name: string; description: string; good: boolean }> = {
+  hardy: { name: 'Hardy', description: '+30% health', good: true },
+  frail: { name: 'Frail', description: '-20% health', good: false },
+  thickBlooded: { name: 'Thick-blooded', description: 'Freezes 40% slower', good: true },
+  coldSensitive: { name: 'Feels the cold', description: 'Freezes 30% faster', good: false },
+  swift: { name: 'Swift', description: 'Moves 20% faster', good: true },
+  greenThumb: { name: 'Green thumb', description: 'Farms 30% better', good: true },
+  deadeye: { name: 'Deadeye', description: '+20% weapon damage', good: true },
+  tireless: { name: 'Tireless', description: 'Works 15% faster at everything', good: true },
+  cheerful: { name: 'Cheerful', description: '+15 morale', good: true },
+  gloomy: { name: 'Gloomy', description: '-12 morale', good: false },
+  brave: { name: 'Brave', description: 'Loses no morale to battle or grief', good: true },
+  quickLearner: { name: 'Quick learner', description: 'Skills grow twice as fast', good: true },
+};
+
+/** Morale 0..100 maps linearly onto a work and combat multiplier. */
+export const MORALE = { base: 55, factorAtZero: 0.75, factorAtFull: 1.2 };
+
+/** Saved within `seconds` by another adult tending them for `tendTime`, else lost. Children are pulled out of danger by the enemy ignoring them. */
+export const DOWNED = { seconds: 40, tendTime: 4, reviveHealth: 0.35 };
+
+/** Days from birth to adulthood, and the seconds a warm, fed, housed couple takes to have a child. */
+export const FAMILY = { growDays: 2.5, childEvery: 200, childFood: 60, maxChildren: 2 };
+
+export const POD = { cost: { food: 80, steel: 40 } as Cost, cooldown: 170, passengers: 3, eta: 12 };
+
+/** sRGB hex. */
+export const APPEARANCE = {
+  skin: [0xf3cfb3, 0xe0ac86, 0xc68a5e, 0x9a623c, 0x6f4429, 0x4f3020],
+  hair: [0x1d1815, 0x3d2718, 0x6e4322, 0xa8602c, 0xd9b070, 0x9b9ea3],
+  /** Accent on scarves, hats and home furnishings; work coats themselves stay hi-vis yellow. */
+  coat: [0xc8452f, 0x2f7f8c, 0x7a4c96, 0x4c8a45, 0xd06a9a, 0x35569c, 0xe8e0cf, 0x8c5a34],
+};
+export const HAIR_STYLES = 5;
+
+/**
+ * Where people stand or lie in a habitat, in tiles from its centre. `heading` as in Unit.
+ * The door is on the +z side. Resident i sleeps at beds[i]; `floor` spots are for those awake.
+ */
+export const HOME_SLOTS = {
+  beds: [{ x: -0.95, z: -0.9 }, { x: -0.35, z: -0.9 }, { x: 0.35, z: -0.9 }, { x: 0.95, z: -0.9 }],
+  floor: [
+    { x: -0.75, z: 0.45, heading: 1.57 }, { x: 0.05, z: 0.45, heading: -1.57 },
+    { x: 0.75, z: 0.1, heading: 1.2 }, { x: 0.45, z: 0.85, heading: -2.4 },
+  ],
 };
 
 export interface EnemyDef {
