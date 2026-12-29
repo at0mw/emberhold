@@ -25,6 +25,21 @@ export function button(props: Props, ...children: Child[]): HTMLButtonElement {
   return node;
 }
 
+/** Hands a file to the browser's downloads. False when it will not take one. */
+export function offerFile(name: string, type: string, text: string): boolean {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = h('a', { hidden: true });
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return true;
+  } catch { return false; }
+}
+
 /** Setters that touch the DOM only when the value really changed. */
 export function setText(node: Node): (value: string | number) => void {
   let last: string | null = null;

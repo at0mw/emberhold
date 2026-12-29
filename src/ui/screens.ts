@@ -11,8 +11,9 @@ import type { Book } from './book';
 import { composeVolume } from './book/volume';
 import { saveBook } from './book/file';
 import { createShelf } from './shelf';
-import { lastSave, readBooks, turnedAway } from '../storage';
+import { lastSave, readBooks, readSave, turnedAway } from '../storage';
 import { since } from './saved';
+import { createExport, createImport } from './transfer';
 import { load, save } from './storage';
 import { face } from './portrait';
 
@@ -129,12 +130,16 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
     return spark;
   }));
   sparks.setAttribute('aria-hidden', 'true');
-  const choices = h('div', { class: 'title-actions' }, start, fresh, past, howButton);
+  const bring = createImport({
+    here: readSave, leave: () => true,
+    onAsk(asking) { unfold(null); choices.hidden = asking; },
+  });
+  const choices = h('div', { class: 'title-actions' }, start, fresh, past, bring.opener, howButton);
   const element = h('section', { class: 'title', label: 'Emberhold' }, sparks,
     h('div', { class: 'title-block' },
       wordmark(),
       h('p', {}, `One fire. ${FINAL_WAVE === 10 ? 'Ten' : FINAL_WAVE} nights. Keep your people warm.`),
-      kept, turnedNote, choices, question, how, shelf.element),
+      kept, turnedNote, choices, question, bring.element, how, shelf.element),
     h('footer', {}, 'Best with sound, a mouse and a full screen'));
 
   function begin() {
@@ -196,6 +201,8 @@ export function createPauseMenu({ session, state, actions }: HudContext, guide: 
   } }, icon('save'), 'Save');
   let refused = false;
   const saveNote = h('div', { class: 'save-row' }, saveButton, savedText);
+  const bring = createImport({ here: () => (state.founding ? readSave() : { day: state.weather.day, population: state.population }), leave: actions.save });
+  const transfer = h('div', { class: 'transfer' }, createExport(actions.save, bring.tell), bring.opener, bring.element);
   function describeSave() {
     const latest = lastSave();
     setSaved(refused || latest?.ok === false ? 'Could not save. This browser is not letting the game keep anything here, so leaving the page ends this hold.'
@@ -217,7 +224,7 @@ export function createPauseMenu({ session, state, actions }: HudContext, guide: 
 
   const element = h('section', { class: 'modal', role: 'dialog', label: 'Paused', hidden: true },
     h('div', { class: 'panel sheet' },
-      h('div', { class: 'sheet-side' }, h('h2', {}, 'Paused'), resume, saveNote,
+      h('div', { class: 'sheet-side' }, h('h2', {}, 'Paused'), resume, saveNote, transfer,
         slider('Volume', getVolume('master'), (value) => setVolume('master', value)),
         slider('Music', getVolume('music'), (value) => setVolume('music', value)),
         slider('Wind and fire', getVolume('ambience'), (value) => setVolume('ambience', value)),
@@ -237,6 +244,7 @@ export function createPauseMenu({ session, state, actions }: HudContext, guide: 
         if (open) {
           confirming = false;
           refused = false;
+          bring.reset();
           saveNote.classList.toggle('is-bad', lastSave()?.ok === false);
           describeSave();
           restart.textContent = 'Start over';

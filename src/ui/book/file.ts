@@ -1,4 +1,5 @@
 import { portraitMarkup } from '../portrait';
+import { offerFile } from '../dom';
 import { chapters, founderNames, outcome, type Character, type Volume } from './volume';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -29,16 +30,4 @@ ${days}
 }
 
 /** False when the browser will not hand out files. */
-export function saveBook(book: Volume): boolean {
-  try {
-    const url = URL.createObjectURL(new Blob([bookPage(book)], { type: 'text/html' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `emberhold-day-${book.day}.html`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    return true;
-  } catch { return false; }
-}
+export const saveBook = (book: Volume): boolean => offerFile(`emberhold-day-${book.day}.html`, 'text/html', bookPage(book));
