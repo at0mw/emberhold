@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -222,6 +222,9 @@ export interface GameState {
   /** 1 where someone has been close enough to see, row-major like `heat`. Never goes back to 0. */
   explored: Uint8Array;
   exploredVersion: number;
+  /** 1 where paving is laid, row-major like `heat`. Its looks and bonuses follow `tier`, see COMFORT. */
+  paved: Uint8Array;
+  pavedVersion: number;
   sites: Map<number, Site>;
   weather: Weather;
   wave: WaveInfo;
@@ -235,6 +238,8 @@ export type Command =
   /** Context order on an entity: gather a node, build/repair/farm a building, or attack an enemy. */
   | { type: 'interact'; unitIds: number[]; targetId: number }
   | { type: 'stop'; unitIds: number[] }
+  /** Lays paving on every legal, unpaved tile given, as far as the stock allows; `lift` takes it up for a refund. At once, without workers. */
+  | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean }
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
   /** Exactly FOUNDERS ids from state.founding. `guardId`, one of them, lands already armed as a rifleman at no cost. */
@@ -287,4 +292,8 @@ export interface GamePort {
   dispatch(command: Command): CommandResult;
   /** Placement legality only (terrain, overlap, map bounds, tier); affordability is reported by dispatch. */
   canPlace(kind: BuildingKind, tx: number, ty: number): CommandResult;
+  /** Whether paving may be laid on the tile: explored, in bounds, not under a resource or building, not paved yet. */
+  canPave(tx: number, ty: number): CommandResult;
+  /** 0..COMFORT.most: how pleasant the surroundings of a point are at the current age. */
+  comfortAt(x: number, z: number): number;
 }

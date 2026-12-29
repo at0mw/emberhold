@@ -94,6 +94,27 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: '6', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
   barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen burn on it. Recharges when left alone.', hotkey: '7', size: 1, hp: 1000, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
   workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: '8', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
+  park: { name: 'Park', description: 'Benches, lanterns and living green. Lifts the spirits of everyone nearby.', hotkey: '9', size: 3, hp: 200, cost: { wood: 70, steel: 10 }, buildTime: 14, tier: 1, needsHeat: false },
+  tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
+};
+
+/**
+ * Making the hold a nice place to live. Everything here improves by itself with the age.
+ * Comfort at a point adds up what is near it; living and working in it lifts morale, and so work and fighting.
+ */
+export const COMFORT = {
+  /** Comfort given to points within `radius` of the centre, fading to 0 at its edge. Repeats of a kind count for less. */
+  park: { amount: 9, radius: 11 }, tree: { amount: 2.5, radius: 6 },
+  /** At most, when the ground within 4 tiles is well paved. */
+  paving: 4,
+  most: 18,
+  byTier: { 1: 1, 2: 1.35, 3: 1.75 } as Record<Tier, number>,
+};
+/** Per tile. `speed` multiplies the walking speed of people (never the frozen); `names` are shown to the player. */
+export const PAVING = {
+  hotkey: 'R', cost: { wood: 2 } as Cost,
+  speed: { 1: 1.25, 2: 1.4, 3: 1.6 } as Record<Tier, number>,
+  names: { 1: 'Boardwalk', 2: 'Cobbled road', 3: 'Heated causeway' } as Record<Tier, string>,
 };
 
 /** `cost` and `trainTime` are for changing into the outfit. */

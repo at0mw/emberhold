@@ -42,6 +42,11 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Domes too.** Greenhouses are 4 x 4 with room for 6, and their glass melts away up close to show who is farming.
 - **Simple on purpose.** Costs are still paid from the shared stock; nobody hauls materials to building sites.
 
+## A nicer hold
+- **Paving.** Drag out roads and squares, laid at once. People walk faster on it and choose it; the frozen gain nothing.
+- **Parks and lantern trees.** Comfort for homes and workplaces nearby, which lifts morale and with it work and fighting.
+- **Grows with the age.** Boardwalk, then cobbles, then a heated causeway; parks and trees grow richer too. No upgrading by hand, and the bonuses rise with the looks.
+
 ## The wilds
 - **Four times the land.** 192 x 192 tiles. Waves still gather WAVE_RADIUS from the Core, so defending feels the same; distance is for exploring.
 - **Unexplored until seen.** People reveal land as they walk, and it stays revealed. Nothing can be ordered, built or seen in land nobody has explored.
