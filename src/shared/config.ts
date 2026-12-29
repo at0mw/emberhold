@@ -1,4 +1,4 @@
-import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
+import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
 
 export const MAP_SIZE = 192;
 /** Waves gather out of the dark this far from the Core, wherever the map ends. */
@@ -24,6 +24,7 @@ export const SITES: Record<SiteKind, { name: string; description: string; count:
   survivor: { name: 'Crashed pod', description: 'Someone may still be alive in there.', count: 4, searchTime: 6, near: 38, far: 85 },
   mast: { name: 'Radio mast', description: 'Climb it to see the land around.', count: 3, searchTime: 6, near: 45, far: 75 },
   den: { name: 'Frozen den', description: 'A rich wreck. Something sleeps around it.', count: 5, searchTime: 9, near: 48, far: 88 },
+  tower: { name: 'Heat tower', description: 'Dead for a century. Relight it and spring comes back to the land around it.', count: 8, searchTime: 14, near: 50, far: 84 },
 };
 export const BURROWS = {
   /** Nothing may be built or paved this close to the middle of one. */
@@ -55,12 +56,49 @@ export const EMBERS = {
 };
 /** Armed people working by day do so at this rate: the rifle stays on their back. */
 export const ARMED_WORK = 0.75;
+export const MODES: Record<GameMode, { name: string; description: string }> = {
+  endless: { name: 'Endless', description: 'Hold out for as long as you like. Great goals to chase, and life goes on after them.' },
+  tenNights: { name: 'Ten Nights', description: 'The original challenge. Every night is worse than the last.' },
+  peaceful: { name: 'Peaceful', description: 'No raids. Only the cold, the wilds and whatever you want to build.' },
+};
+/** Endless and peaceful. A year is one round, starting mild; `ambient` is added to the air, `raids` scales what comes. */
+export const SEASONS: Record<SeasonKind, { name: string; days: number; ambient: number; raids: number }> = {
+  mild: { name: 'The Mild', days: 5, ambient: 0, raids: 0.9 },
+  cold: { name: 'The Cold', days: 4, ambient: -7, raids: 1 },
+  deepWinter: { name: 'Deep Winter', days: 3, ambient: -16, raids: 1.1 },
+};
+export const RANKS: Record<0 | 1 | 2, { name: string; hp: number; damage: number; size: number }> = {
+  0: { name: '', hp: 1, damage: 1, size: 1 }, 1: { name: 'Scarred', hp: 1.9, damage: 1.35, size: 1.1 }, 2: { name: 'Champion', hp: 4, damage: 1.9, size: 1.25 },
+};
+/** Raiders alive at once at most; beyond that raids grow in rank. */
+export const MAX_RAIDERS = 90;
+/** Adults age `yearsPerDay`; from `old` on they slow down a little, and from `frail` on may die in their sleep. */
+export const LIFE = { yearsPerDay: 1, comesOfAge: 18, arrive: [20, 46] as [number, number], old: 62, frail: 74, oldest: 96 };
+export const HEARTH = {
+  /** Costs of stages 2 to 5; the first is the building itself. */
+  stages: 5,
+  costs: [
+    { wood: 300, steel: 300, coal: 200 }, { wood: 400, steel: 450, coal: 350 }, { wood: 550, steel: 650, coal: 500 }, { food: 500, wood: 800, steel: 900, coal: 800 },
+  ] as Cost[],
+  raiseTime: 120,
+  /** By stages finished. Its heat needs no coal and outlasts the Core's fire. */
+  heat: [0, 30, 38, 46, 54, 64], radius: [0, 12, 17, 23, 30, 40],
+};
+export const SPRING = {
+  /** Paid from the stock when people get to work on a tower. */
+  cost: { coal: 120, steel: 60 } as Cost,
+  /** Stages of the Great Hearth needed, by order of distance from the Core: the nearest can be lit at once. */
+  needsHearth: [0, 0, 1, 2, 3, 4, 4, 5],
+  radius: 40, days: 1.5,
+  /** °C added to thawed land. */
+  warmth: 16,
+};
 export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
 export const NIGHT_START = 0.62;
 export const FINAL_WAVE = 10;
-export const MAX_POPULATION = 40;
+export const MAX_POPULATION = 60;
 export const FOUNDERS = 5;
 export const FOUNDER_POOL = 10;
 
@@ -126,6 +164,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: '8', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
   park: { name: 'Park', description: 'Benches, lanterns and living green. Lifts the spirits of everyone nearby.', hotkey: '9', size: 3, hp: 200, cost: { wood: 70, steel: 10 }, buildTime: 14, tier: 1, needsHeat: false },
   tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
+  hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 3, needsHeat: false },
 };
 
 /**

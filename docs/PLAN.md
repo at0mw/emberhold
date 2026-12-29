@@ -74,7 +74,7 @@ One founder lands with a rifle, chosen on the founder screen (the best shot by d
 - **Story book.** Births, couples, deaths, raids, ages and discoveries write themselves into a book, a page a day, with names and pasts. It is saved with the game and can be kept when the game ends.
 - **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
 
-## Round two: a hold that lasts (next)
+## Round two: a hold that lasts (in progress)
 The game no longer ends at night ten. Only losing the hold ends it; every goal is optional, and play always goes on after one is reached.
 
 - **Modes, chosen at the start.** Endless (default), Ten Nights (the original, as a quick challenge) and Peaceful (few or no raids).
@@ -86,7 +86,7 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 
 ### Great goals
 - **The Great Hearth.** At the highest age, a monument built in stages. Each stage warms more land and draws a bigger raid.
-- **Bring back spring.** Relight old heat towers across the map. Each thaws its land for good: snow gives way to green and the woods return. Progress is visible on the whole map. Works with regrowth (round three).
+- **Bring back spring.** Relight old heat towers across the map. Each thaws its land for good: snow gives way to green and the woods return. Progress is visible on the whole map. Works with regrowth (round three). The nearest towers can be relit at once; those further out need stages of the Great Hearth, so home and expeditions take turns.
 
 ## Round three: living woods (later)
 - **Regrowth.** Saplings slowly spread from surviving trees, never near buildings or roads. A forest felled to the last tree is gone unless replanted.

@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -17,6 +17,11 @@ export type EnemyKind = 'husk' | 'stalker' | 'breaker';
 export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache';
 export type PowerKind = 'overdrive' | 'flare';
 export type Tier = 1 | 2 | 3;
+/** endless: only losing ends it. tenNights: the original challenge, won after FINAL_WAVE. peaceful: no raids; packs in the wilds still sleep there. */
+export type GameMode = 'endless' | 'tenNights' | 'peaceful';
+export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
+/** Reaching one is a celebration and never ends the game, except tenNights in its own mode. */
+export type GoalKind = 'tenNights' | 'hearth' | 'spring';
 
 export interface Vec2 { x: number; z: number }
 
@@ -58,12 +63,14 @@ export interface Person {
   kills: number;
   /** Day they joined the hold or were born. */
   since: number;
+  /** Years; see LIFE. Children are aged by `growth` until they come of age. Stands still when ageing is off. */
+  age: number;
 }
 
 /** Someone who could join: a founder to pick, or a passenger in orbit. */
 export interface Candidate { id: number; person: Person }
 
-export interface Fallen { id: number; person: Person; outfit: UnitKind; day: number; cause: 'frozen' | 'killed' }
+export interface Fallen { id: number; person: Person; outfit: UnitKind; day: number; cause: 'frozen' | 'killed' | 'sickness' | 'age' }
 
 export type UnitActivity =
   | 'idle' | 'moving' | 'gathering' | 'hauling' | 'building' | 'farming'
@@ -106,6 +113,8 @@ export interface Unit {
    * them, or null for near the Core. `always`: on duty by day too, and never off working. Walkers always are.
    */
   guard: { post: Vec2 | null; always: boolean };
+  /** 0..1 while ill, 1 being the worst; null when well. The sick work slowly and get better by resting somewhere warm. */
+  sick: number | null;
 }
 
 export interface Enemy {
@@ -120,6 +129,8 @@ export interface Enemy {
   heading: number;
   hp: number;
   attacking: boolean;
+  /** Tougher raiders, sent instead of ever more of them: 1 scarred, 2 a champion. See RANKS. */
+  rank: 0 | 1 | 2;
 }
 
 export interface Building {
@@ -159,6 +170,8 @@ export interface WaveInfo {
   /** World positions where the next/current wave arrives. Known in advance so the UI can warn. */
   entries: Vec2[];
   enemiesRemaining: number;
+  /** What tonight (or, by night, this night) brings; known from dawn. 'none' on quiet nights, when `entries` is empty. */
+  scale: 'none' | 'small' | 'raid' | 'great';
 }
 
 export interface Weather {
@@ -175,6 +188,49 @@ export interface Weather {
   ambient: number;
 }
 
+export interface Season {
+  kind: SeasonKind;
+  /** 1-based day within the season, and how many it has. */
+  day: number;
+  length: number;
+  next: SeasonKind;
+  /** 1-based. A year is one round of the seasons. */
+  year: number;
+}
+
+export type HappeningKind = 'trader' | 'refugees' | 'sickness' | 'lostExpedition' | 'wedding';
+/** Something that comes up and asks for a decision. Time runs on; it settles itself with `fallback` when `eta` runs out. */
+export interface Happening {
+  id: number;
+  kind: HappeningKind;
+  title: string;
+  /** A finished short paragraph naming the people involved. */
+  text: string;
+  personIds: number[];
+  /** Newcomers it would bring, to show their faces. */
+  strangers: Candidate[];
+  at: Vec2 | null;
+  choices: { id: string; label: string; /** What it costs and brings, in plain words. */ detail: string; cost: Cost; refusal: string | null }[];
+  fallback: string;
+  /** Seconds left to choose. */
+  eta: number;
+}
+
+export interface Goal {
+  /** 0..1 */
+  progress: number;
+  /** Day it was reached, else null. */
+  reached: number | null;
+}
+
+/** The Great Hearth: placed once as a building at the last age, then raised in HEARTH.stages. */
+export interface HearthState {
+  /** Stages finished; 0 until the foundations are done, which are stage 1. */
+  stage: number;
+  /** 0..1 for the next stage while it is being built, else null. */
+  raising: number | null;
+}
+
 export interface PowerState { cooldown: number; active: number }
 
 /**
@@ -182,8 +238,9 @@ export interface PowerState { cooldown: number; active: number }
  * shelter: an old stove to relight, giving a warm stop for good. supplies: a crate for the stock.
  * survivor: someone stranded who joins the hold. mast: reveals the land around it.
  * den: a rich wreck with a sleeping pack around it.
+ * tower: an old heat tower to relight, which brings spring to the land around it. See SPRING.
  */
-export type SiteKind = 'shelter' | 'supplies' | 'survivor' | 'mast' | 'den';
+export type SiteKind = 'shelter' | 'supplies' | 'survivor' | 'mast' | 'den' | 'tower';
 
 export interface Site {
   id: number;
@@ -197,6 +254,10 @@ export interface Site {
   loot: Partial<Stockpile> | null;
   /** survivor sites, until rescued. */
   person: Person | null;
+  /** Towers: stages of the Great Hearth needed before it can be relit; 0 for all else. */
+  needsHearth: number;
+  /** Towers: 0..1, how far the thaw has spread since it was relit. */
+  thaw: number;
 }
 
 /** A hole in the frozen ground that raiders climb out of. It cannot be destroyed, built on or paved over. */
@@ -209,7 +270,7 @@ export interface Burrow {
 
 export type ChapterKind =
   | 'founding' | 'arrival' | 'birth' | 'grownUp' | 'pairing' | 'death' | 'rescue'
-  | 'raid' | 'raidWon' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'ending';
+  | 'raid' | 'raidWon' | 'quietNight' | 'season' | 'goal' | 'wedding' | 'visitor' | 'sickness' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'ending';
 
 /** One line of the hold's story, written as it happens. */
 export interface Entry {
@@ -257,7 +318,18 @@ export interface GameState {
   fallen: Fallen[];
   /** While true, workers without orders given that night go home from dusk to dawn. */
   curfew: boolean;
+  /** 'won' only in the tenNights mode. */
   status: 'playing' | 'won' | 'lost';
+  mode: GameMode;
+  /** Whether people grow old. */
+  ageing: boolean;
+  season: Season;
+  happening: Happening | null;
+  goals: Record<GoalKind, Goal>;
+  hearth: HearthState;
+  /** 0 snow .. 255 spring, row-major like `heat`: land won back by relit towers. */
+  thaw: Uint8Array;
+  thawVersion: number;
   tier: Tier;
   /** 0..1 while the core is upgrading, else null. */
   tierProgress: number | null;
@@ -323,7 +395,7 @@ export type Command =
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
   /** Exactly FOUNDERS ids from state.founding. `guardId`, one of them, lands already armed as a rifleman at no cost. */
-  | { type: 'settle'; candidateIds: number[]; guardId: number | null }
+  | { type: 'settle'; candidateIds: number[]; guardId: number | null; mode?: GameMode; ageing?: boolean }
   | { type: 'rerollFounders' }
   /** null leaves home. Partners and their children move together when there is room. */
   | { type: 'assignHome'; unitIds: number[]; buildingId: number | null }
@@ -333,6 +405,10 @@ export type Command =
   | { type: 'acceptPod'; candidateId: number }
   | { type: 'curfew'; on: boolean }
   | { type: 'upgradeTier' }
+  /** Pays for the next stage of the Great Hearth; people with building work raise it. A great raid comes that night. */
+  | { type: 'raiseHearth' }
+  | { type: 'choose'; happeningId: number; choiceId: string }
+  | { type: 'ageing'; on: boolean }
   | { type: 'power'; power: PowerKind; x: number; z: number };
 
 /** `reason` is short player-facing text, e.g. "Not enough steel". */
@@ -371,6 +447,14 @@ export type GameEvent =
   | { type: 'coalLow'; secondsLeft: number; tonight: boolean }
   | { type: 'relit' }
   | { type: 'tierUp'; tier: Tier }
+  | { type: 'hearthRaised'; stage: number; at: Vec2 }
+  | { type: 'towerRelit'; siteId: number; at: Vec2 }
+  | { type: 'goalReached'; goal: GoalKind }
+  | { type: 'seasonChanged'; season: SeasonKind }
+  | { type: 'quietNight'; day: number }
+  | { type: 'happening'; id: number }
+  | { type: 'happeningOver'; id: number; choiceId: string; outcome: string }
+  | { type: 'fellSick' | 'recovered'; unitId: number; at: Vec2 }
   | { type: 'power'; power: PowerKind; at: Vec2 }
   | { type: 'gameOver'; won: boolean };
 

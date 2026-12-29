@@ -213,14 +213,17 @@ export interface World {
 export function createWorld(seed: number): World {
   return {
     state: {
-      time: 0, founding: null, pod: { cooldown: 0, offer: null, incoming: null }, fallen: [], curfew: true, status: 'playing', tier: 1, tierProgress: null,
+      time: 0, founding: null, pod: { cooldown: 0, offer: null, incoming: null }, fallen: [], curfew: true, status: 'playing',
+      mode: 'endless', ageing: true, season: { kind: 'mild', day: 1, length: 5, next: 'cold', year: 1 }, happening: null,
+      goals: { tenNights: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null } },
+      hearth: { stage: 0, raising: null }, thaw: new Uint8Array(MAP_SIZE * MAP_SIZE), thawVersion: 0, tier: 1, tierProgress: null,
       stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, embers: 1,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
       sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: EMBERS.startingTarget, steel: null },
       weather: { timeOfDay: 0, day: 1, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
-      wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0 },
+      wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0, scale: 'raid' },
       powers: { overdrive: { cooldown: 0, active: 0 }, flare: { cooldown: 0, active: 0 } },
       kills: 0, lost: 0,
     },
@@ -248,7 +251,7 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
     thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null,
-    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false },
+    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, sick: null,
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;
@@ -274,7 +277,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2): SimEnemy {
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
     ...createMover('enemy', at, def.hp, def.radius, def.speed),
-    id: w.nextId++, kind, dormant: false, emerging: 0, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    id: w.nextId++, kind, dormant: false, emerging: 0, rank: 0, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);
@@ -330,7 +333,7 @@ export function removeNode(w: World, node: ResourceNode) {
 }
 
 export function addSite(w: World, site: Pick<SimSite, 'kind' | 'x' | 'z' | 'contents' | 'person'>): SimSite {
-  const added: SimSite = { id: w.nextId++, ...site, found: false, progress: 0, loot: null, searchers: 0 };
+  const added: SimSite = { id: w.nextId++, ...site, found: false, progress: 0, loot: null, searchers: 0, needsHearth: 0, thaw: 0 };
   w.state.sites.set(added.id, added);
   w.nav.occupy(siteRect(added), added.id, 'node');
   return added;
