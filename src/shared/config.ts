@@ -1,6 +1,30 @@
-import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, ResourceKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
+import type { BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
 
-export const MAP_SIZE = 96;
+export const MAP_SIZE = 192;
+/** Waves gather out of the dark this far from the Core, wherever the map ends. */
+export const WAVE_RADIUS = 46;
+
+/** The land beyond the hold. Distances in tiles from the Core. */
+export const WILDS = {
+  /** Explored from the start. */
+  homeRadius: 26,
+  /** Colder by this many °C per tile beyond `coldFrom`, up to `coldest`. */
+  coldFrom: 40, coldPerTile: 0.25, coldest: 14,
+  /** How far people see; armed people and walkers scout a little further. */
+  sight: 11, soldierSight: 14,
+  /** Sleeping packs notice people this close. */
+  wakeRadius: 7,
+  /** Relit shelters: warmth, free of coal. */
+  shelterHeat: { radius: 5, heat: 60 },
+  mastReveal: 34,
+};
+export const SITES: Record<SiteKind, { name: string; description: string; count: number; searchTime: number; near: number; far: number }> = {
+  shelter: { name: 'Old shelter', description: 'Relight its stove for a warm stop on the way out.', count: 7, searchTime: 4, near: 34, far: 78 },
+  supplies: { name: 'Supply crate', description: 'Whatever is inside goes straight to the hold.', count: 9, searchTime: 5, near: 30, far: 88 },
+  survivor: { name: 'Crashed pod', description: 'Someone may still be alive in there.', count: 4, searchTime: 6, near: 38, far: 85 },
+  mast: { name: 'Radio mast', description: 'Climb it to see the land around.', count: 3, searchTime: 6, near: 45, far: 75 },
+  den: { name: 'Frozen den', description: 'A rich wreck. Something sleeps around it.', count: 5, searchTime: 9, near: 48, far: 88 },
+};
 export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */

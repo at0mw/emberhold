@@ -93,6 +93,8 @@ export interface Unit {
 }
 
 export interface Enemy {
+  /** Asleep in the wilds until someone comes near or hurts it. Not part of any wave. */
+  dormant: boolean;
   id: number;
   kind: EnemyKind;
   x: number; z: number;
@@ -157,6 +159,28 @@ export interface Weather {
 
 export interface PowerState { cooldown: number; active: number }
 
+/**
+ * Places out in the wilds worth the walk.
+ * shelter: an old stove to relight, giving a warm stop for good. supplies: a crate for the stock.
+ * survivor: someone stranded who joins the hold. mast: reveals the land around it.
+ * den: a rich wreck with a sleeping pack around it.
+ */
+export type SiteKind = 'shelter' | 'supplies' | 'survivor' | 'mast' | 'den';
+
+export interface Site {
+  id: number;
+  kind: SiteKind;
+  x: number; z: number;
+  /** Seen by someone; views and input ignore sites that are not. */
+  found: boolean;
+  /** 0..1 while people search it; 1 is done for good. */
+  progress: number;
+  /** Shown when it is done: what is inside, or null until then. */
+  loot: Partial<Stockpile> | null;
+  /** survivor sites, until rescued. */
+  person: Person | null;
+}
+
 /** Calling new people down from orbit. */
 export interface PodState {
   /** Seconds until another call may be made. */
@@ -191,10 +215,14 @@ export interface GameState {
   enemies: Map<number, Enemy>;
   buildings: Map<number, Building>;
   nodes: Map<number, ResourceNode>;
-  /** °C added above ambient per tile, row-major [ty * MAP_SIZE + tx]. Temperature = ambient + heat. */
+  /** °C added above ambient per tile, row-major [ty * MAP_SIZE + tx]; negative in the deep wilds, see WILDS. Temperature = ambient + heat. */
   heat: Float32Array;
   /** Increments whenever `heat` changes, so the renderer can re-upload lazily. */
   heatVersion: number;
+  /** 1 where someone has been close enough to see, row-major like `heat`. Never goes back to 0. */
+  explored: Uint8Array;
+  exploredVersion: number;
+  sites: Map<number, Site>;
   weather: Weather;
   wave: WaveInfo;
   powers: Record<PowerKind, PowerState>;
@@ -209,8 +237,8 @@ export type Command =
   | { type: 'stop'; unitIds: number[] }
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
-  /** Exactly FOUNDERS ids from state.founding. */
-  | { type: 'settle'; candidateIds: number[] }
+  /** Exactly FOUNDERS ids from state.founding. `guardId`, one of them, lands already armed as a rifleman at no cost. */
+  | { type: 'settle'; candidateIds: number[]; guardId: number | null }
   | { type: 'rerollFounders' }
   /** null leaves home. Partners and their children move together when there is room. */
   | { type: 'assignHome'; unitIds: number[]; buildingId: number | null }
@@ -233,6 +261,10 @@ export type GameEvent =
   | { type: 'buildingPlaced' | 'buildingComplete' | 'buildingDestroyed'; kind: BuildingKind; at: Vec2 }
   | { type: 'equipped'; unitId: number; unit: Outfit; at: Vec2 }
   | { type: 'arrived'; unitId: number; at: Vec2 }
+  | { type: 'siteFound'; siteId: number; at: Vec2 }
+  | { type: 'siteDone'; siteId: number; at: Vec2 }
+  /** A sleeping pack has noticed someone. */
+  | { type: 'packWoken'; at: Vec2 }
   | { type: 'paired'; unitIds: [number, number]; at: Vec2 }
   | { type: 'born'; unitId: number; at: Vec2 }
   | { type: 'grownUp'; unitId: number; at: Vec2 }

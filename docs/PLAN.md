@@ -40,3 +40,16 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Downed, not dead.** People fall before they die and can be saved for a short while. Those lost are remembered by name.
 - **Look inside.** Zoom in close and roofs melt away to show who is home.
 - **Simple on purpose.** Costs are still paid from the shared stock; nobody hauls materials to building sites.
+
+## The wilds
+- **Four times the land.** 192 x 192 tiles. Waves still gather WAVE_RADIUS from the Core, so defending feels the same; distance is for exploring.
+- **Unexplored until seen.** People reveal land as they walk, and it stays revealed. Nothing can be ordered, built or seen in land nobody has explored.
+- **Worth the walk.** Shelters to relight, supplies, stranded survivors, radio masts, and dens guarded by sleeping packs. Right-click one to send people.
+- **Dangerous.** The deep wilds are colder, packs wake when people come near, and help is far away. Shelters are the stepping stones.
+- **Optional.** The hold can be won without leaving home; exploring is the faster, riskier way to grow.
+
+## Saving
+One save, in the browser: at each dawn, from the pause menu and when the page is left. The title offers Continue. A finished game clears it.
+
+## A guard from the start
+One founder lands with a rifle, chosen on the founder screen (the best shot by default), so the first night is no surprise.
