@@ -3,7 +3,12 @@ import type { BuildingKind, PowerKind } from './types';
 /** Player-side state that is not simulation: written by src/input and src/ui, read by src/render. */
 export interface Session {
   started: boolean;
+  /** The menu is open; nothing else reacts. */
   paused: boolean;
+  /** Time stands still, but looking around, orders, building and planning all work. */
+  frozen: boolean;
+  /** Plan mode: `placing` and `paving` outline instead of building, and the tile grid is shown. */
+  planning: boolean;
   speed: 1 | 2 | 3;
   selection: Set<number>;
   hoverId: number | null;
@@ -18,6 +23,6 @@ export interface Session {
 }
 
 export const createSession = (): Session => ({
-  started: false, paused: false, speed: 1, selection: new Set(), hoverId: null, boxed: new Set(),
+  started: false, paused: false, frozen: false, planning: false, speed: 1, selection: new Set(), hoverId: null, boxed: new Set(),
   placing: null, paving: null, targeting: null, heatOverlay: false,
 });

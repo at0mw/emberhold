@@ -181,6 +181,18 @@ export interface Site {
   person: Person | null;
 }
 
+/** A see-through outline of something to build later. Costs nothing, blocks nothing. */
+export interface Plan {
+  id: number;
+  kind: BuildingKind | 'paving';
+  tx: number; ty: number;
+  /**
+   * False: only an idea, never built by itself. True: approved, and started as soon as the stock can pay
+   * and someone is free, oldest approval first.
+   */
+  approved: boolean;
+}
+
 /** Calling new people down from orbit. */
 export interface PodState {
   /** Seconds until another call may be made. */
@@ -226,6 +238,7 @@ export interface GameState {
   paved: Uint8Array;
   pavedVersion: number;
   sites: Map<number, Site>;
+  plans: Map<number, Plan>;
   weather: Weather;
   wave: WaveInfo;
   powers: Record<PowerKind, PowerState>;
@@ -240,6 +253,11 @@ export type Command =
   | { type: 'stop'; unitIds: number[] }
   /** Lays paving on every legal, unpaved tile given, as far as the stock allows; `lift` takes it up for a refund. At once, without workers. */
   | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean }
+  /** Outlines each legal spot given, partial success being fine. Works for ages not reached yet. */
+  | { type: 'plan'; kind: Plan['kind']; at: { tx: number; ty: number }[] }
+  /** `workerIds` go and build what they can afford at once; empty leaves it to whoever is free. */
+  | { type: 'approve'; planIds: number[]; approved: boolean; workerIds: number[] }
+  | { type: 'unplan'; planIds: number[] }
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
   /** Exactly FOUNDERS ids from state.founding. `guardId`, one of them, lands already armed as a rifleman at no cost. */
@@ -294,6 +312,8 @@ export interface GamePort {
   canPlace(kind: BuildingKind, tx: number, ty: number): CommandResult;
   /** Whether paving may be laid on the tile: explored, in bounds, not under a resource or building, not paved yet. */
   canPave(tx: number, ty: number): CommandResult;
+  /** As canPlace or canPave, but ignoring the age and refusing overlap with other plans. */
+  canPlan(kind: Plan['kind'], tx: number, ty: number): CommandResult;
   /** 0..COMFORT.most: how pleasant the surroundings of a point are at the current age. */
   comfortAt(x: number, z: number): number;
 }
