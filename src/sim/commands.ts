@@ -1,13 +1,14 @@
-import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, MAX_POPULATION, TIERS, UNITS } from '../shared/config';
-import type { BuildingKind, Command, CommandResult, Vec2 } from '../shared/types';
+import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/config';
+import type { BuildingKind, Command, CommandResult, Outfit, Vec2 } from '../shared/types';
+import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
 import { buildingCentre, distance, eachTile, footprint, inBounds } from './geometry';
+import { assignHome } from './homes';
 import { formationSlots } from './movement';
 import { orderInteract } from './orders';
+import { orderEquip } from './outfits';
 import { usePower } from './powers';
-import { queuedPopulation } from './production';
-import { MAX_QUEUE } from './tuning';
 import { goIdle, setOrder } from './workers';
-import { addBuilding, credit, missingResource, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
+import { addBuilding, credit, missingResource, isAdult, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
 
 const OK: CommandResult = { ok: true };
 const fail = (reason: string): CommandResult => ({ ok: false, reason });
@@ -17,15 +18,25 @@ type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
 
 export function dispatch(w: World, command: Command): CommandResult {
   if (w.state.status !== 'playing') return fail('The game is over');
+  if (w.state.founding) {
+    if (command.type === 'settle') return result(settle(w, command.candidateIds));
+    if (command.type !== 'rerollFounders') return fail('Choose your founders first');
+    rerollFounders(w);
+    return OK;
+  }
   switch (command.type) {
     case 'move': return move(w, command);
     case 'interact': return interact(w, command);
     case 'stop': return stop(w, command);
     case 'build': return build(w, command);
     case 'demolish': return withBuilding(w, command.buildingId, (b) => demolish(w, b));
-    case 'train': return withBuilding(w, command.buildingId, (b) => train(w, b, command));
-    case 'cancelTrain': return withBuilding(w, command.buildingId, (b) => cancelTrain(w, b));
-    case 'rally': return withBuilding(w, command.buildingId, (b) => rally(b, command));
+    case 'settle':
+    case 'rerollFounders': return fail('The hold is already founded');
+    case 'assignHome': return house(w, command);
+    case 'equip': return equip(w, command);
+    case 'callPod': return result(callPod(w));
+    case 'acceptPod': return result(acceptPod(w, command.candidateId));
+    case 'curfew': w.state.curfew = !!command.on; return OK;
     case 'upgradeTier': return upgradeTier(w);
     case 'power': return result(usePower(w, command.power, command));
     default: return fail('Unknown order');
@@ -54,15 +65,26 @@ function livingUnits(w: World, ids: number[]): SimUnit[] {
   return [...new Set(ids)].map((id) => w.state.units.get(id)).filter((u): u is SimUnit => u !== undefined);
 }
 
+/** Those who can carry out an order now, or why none of them can. */
+function ableUnits(w: World, ids: number[]): SimUnit[] | string {
+  const units = livingUnits(w, ids);
+  const able = units.filter((u) => u.downed === null && isAdult(u));
+  if (able.length > 0) return able;
+  if (units.length === 0) return 'Nobody selected';
+  const { person, downed } = units[0];
+  return downed !== null ? `${person.first} is down and needs help` : `${person.first} is still a child, let them play`;
+}
+
 function withBuilding(w: World, id: number, act: (b: SimBuilding) => CommandResult) {
   const building = w.state.buildings.get(id);
   return building ? act(building) : fail('That building is gone');
 }
 
 function move(w: World, command: CommandOf<'move'>) {
-  const units = livingUnits(w, command.unitIds);
-  if (units.length === 0) return fail('No units selected');
+  const units = ableUnits(w, command.unitIds);
+  if (typeof units === 'string') return fail(units);
   if (!isPoint(command)) return fail('Outside the map');
+  markOrdered(w, units);
   const slots = formationSlots(w, units, clampToMap(command));
   units.forEach((u, i) => setOrder(u, { type: 'move', to: slots[i], attack: !!command.attackMove }));
   for (const u of units) u.activity = 'idle';
@@ -70,20 +92,32 @@ function move(w: World, command: CommandOf<'move'>) {
 }
 
 function interact(w: World, command: CommandOf<'interact'>) {
-  const units = livingUnits(w, command.unitIds);
-  if (units.length === 0) return fail('No units selected');
+  const able = ableUnits(w, command.unitIds);
+  if (typeof able === 'string') return fail(able);
+  // One pair of hands is enough for someone who is down.
+  const patient = w.state.units.get(command.targetId);
+  const units = patient ? able.sort((a, b) => distance(a, patient) - distance(b, patient)) : able;
   let accepted = false, reason = 'Nothing to do there';
   for (const u of units) {
     const refusal = orderInteract(w, u, command.targetId);
-    if (refusal === null) accepted = true;
-    else reason = refusal;
+    if (refusal === null) {
+      accepted = true;
+      markOrdered(w, [u]);
+      if (patient) break;
+    } else reason = refusal;
   }
   return accepted ? OK : fail(reason);
 }
 
+/** Orders given after dark keep people up until they are done. */
+function markOrdered(w: World, units: SimUnit[]) {
+  for (const u of units) u.orderedAt = w.state.time;
+}
+
 function stop(w: World, command: CommandOf<'stop'>) {
-  const units = livingUnits(w, command.unitIds);
-  if (units.length === 0) return fail('No units selected');
+  const units = ableUnits(w, command.unitIds);
+  if (typeof units === 'string') return fail(units);
+  markOrdered(w, units);
   units.forEach(goIdle);
   return OK;
 }
@@ -99,8 +133,9 @@ function build(w: World, { kind, tx, ty, workerIds }: CommandOf<'build'>) {
   const at = buildingCentre(site);
   w.events.push({ type: 'buildingPlaced', kind, at });
 
-  const crew = livingUnits(w, workerIds).filter((u) => u.kind === 'worker');
+  const crew = livingUnits(w, workerIds).filter((u) => u.kind === 'worker' && u.downed === null);
   if (crew.length === 0) crew.push(...nearestIdleWorker(w, at));
+  markOrdered(w, crew);
   for (const u of crew) orderInteract(w, u, site.id);
   return OK;
 }
@@ -108,7 +143,7 @@ function build(w: World, { kind, tx, ty, workerIds }: CommandOf<'build'>) {
 /** A site placed with nobody selected still gets a builder if anyone is free. */
 function nearestIdleWorker(w: World, at: Vec2): SimUnit[] {
   return [...w.state.units.values()]
-    .filter((u) => u.kind === 'worker' && u.order.type === 'idle')
+    .filter((u) => u.kind === 'worker' && u.downed === null && u.order.type === 'idle')
     .sort((a, b) => distance(a, at) - distance(b, at))
     .slice(0, 1);
 }
@@ -117,41 +152,23 @@ function demolish(w: World, b: SimBuilding) {
   if (b.kind === 'core') return fail('The Core cannot be demolished');
   // An untouched site returns everything; the refund falls to the demolition rate as work completes.
   credit(w, BUILDINGS[b.kind].cost, 1 - (1 - DEMOLISH_REFUND) * b.progress);
-  for (const kind of b.queue) credit(w, UNITS[kind].cost, 1);
   removeBuilding(w, b);
   return OK;
 }
 
-function train(w: World, b: SimBuilding, { unit }: CommandOf<'train'>) {
-  const def = UNITS[unit];
-  const building = BUILDINGS[b.kind];
-  if (!def || !building.trains?.includes(unit)) return fail(`${building.name} cannot train that`);
-  if (b.progress < 1) return fail('Still under construction');
-  if (w.state.tier < def.tier) return fail(`${def.name} needs the ${TIERS[def.tier as 2 | 3].name}`);
-  if (b.queue.length >= MAX_QUEUE) return fail('Training queue is full');
-  const population = w.state.population + queuedPopulation(w) + def.population;
-  if (population > MAX_POPULATION) return fail('Population limit reached');
-  if (population > w.state.populationCap) return fail('Not enough warm housing');
-  const missing = missingResource(w, def.cost);
-  if (missing) return fail(`Not enough ${missing}`);
-  credit(w, def.cost, -1);
-  b.queue.push(unit);
-  return OK;
+function house(w: World, { unitIds, buildingId }: CommandOf<'assignHome'>) {
+  const people = livingUnits(w, unitIds);
+  if (people.length === 0) return fail('Nobody selected');
+  return result(assignHome(w, people, buildingId));
 }
 
-function cancelTrain(w: World, b: SimBuilding) {
-  const unit = b.queue.pop();
-  if (!unit) return fail('Nothing in training');
-  credit(w, UNITS[unit].cost, 1);
-  if (b.queue.length === 0) b.trainProgress = 0;
-  return OK;
-}
+const isOutfit = (kind: string): kind is Outfit => kind in UNITS && kind !== 'child';
 
-function rally(b: SimBuilding, command: CommandOf<'rally'>) {
-  if (!BUILDINGS[b.kind].trains) return fail('Only training buildings can rally');
-  if (!isPoint(command)) return fail('Outside the map');
-  b.rally = clampToMap(command);
-  return OK;
+function equip(w: World, { unitIds, outfit, buildingId }: CommandOf<'equip'>) {
+  if (!isOutfit(outfit)) return fail('There is no such outfit');
+  const units = ableUnits(w, unitIds);
+  if (typeof units === 'string') return fail(units);
+  return result(orderEquip(w, units, outfit, buildingId));
 }
 
 function upgradeTier(w: World) {

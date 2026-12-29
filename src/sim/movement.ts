@@ -1,6 +1,6 @@
 import { UNITS, WARMTH } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { distance, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
+import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
 import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -78,7 +78,9 @@ function solvePaths(w: World) {
   let done = 0;
   while (done < w.pathQueue.length && w.nav.expanded < PATH_BUDGET) {
     const m = w.pathQueue[done++];
-    if (m.hp > 0 && m.needsPath && m.goal) solvePath(w, m, m.goal);
+    // Under a roof people walk straight to their spot.
+    if (isExempt(m)) m.needsPath = false;
+    else if (m.hp > 0 && m.needsPath && m.goal) solvePath(w, m, m.goal);
   }
   w.pathQueue.splice(0, done);
 }
@@ -87,21 +89,23 @@ function solvePath(w: World, m: Mover, goal: Goal) {
   const { nav } = w;
   m.needsPath = false;
   m.pathVersion = nav.version;
-  const from = tileAt(m.x, m.z);
+  // Someone still stepping out of a building sets off from where they will emerge.
+  const start = m.side === 'unit' && !nav.isFreeAt('unit', m.x, m.z) ? wayOut(w, m).to ?? m : m;
+  const from = tileAt(start.x, start.z);
   if ('rect' in goal) {
     const reachable = m.side === 'enemy' || nav.canReachRect(from, goal.rect);
-    const path = reachable ? nav.findPath(m.side, m, goal.rect, true) : null;
+    const path = reachable ? nav.findPath(m.side, start, goal.rect, true) : null;
     m.unreachable = !path;
     m.path = path ?? [];
     return;
   }
   const { x, z } = goal.point;
-  if (nav.lineClear(m.side, m.x, m.z, x, z)) {
+  if (nav.lineClear(m.side, start.x, start.z, x, z)) {
     m.path = [goal.point];
     return;
   }
   const tile = m.side === 'enemy' ? tileAt(x, z) : nav.nearestFree(m.side, x, z, from);
-  const path = tile === null ? null : nav.findPath(m.side, m, tileRect(tile), false);
+  const path = tile === null ? null : nav.findPath(m.side, start, tileRect(tile), false);
   m.unreachable = !path;
   m.path = path ?? [];
   // End on the exact point when it is standable, otherwise settle for the closest tile.
@@ -177,12 +181,20 @@ function walk(m: Mover, to: Vec2, length: number, free: (x: number, z: number) =
   return 0;
 }
 
-/** Hurry out of a tile that something was built on. */
-function evict(w: World, m: Mover) {
+/** Where someone on a blocked tile leaves it: homes by the door, anything else by the shortest way, in a hurry. */
+function wayOut(w: World, m: Mover): { to: Vec2 | null; speed: number } {
+  const building = w.state.buildings.get(w.nav.occupantAt(tileAt(m.x, m.z)));
+  if (m.side === 'unit' && building?.kind === 'habitat' && building.progress >= 1) {
+    const door = doorstep(building);
+    if (w.nav.isFreeAt('unit', door.x, door.z)) return { to: door, speed: m.speed };
+  }
   const tile = w.nav.nearestFree(m.side, m.x, m.z);
-  if (tile === null) return;
-  walk(m, tileCentre(tile), EVICT_SPEED * DT, () => true);
-  if (m.goal && !m.needsPath) requestPath(w, m);
+  return { to: tile === null ? null : tileCentre(tile), speed: EVICT_SPEED };
+}
+
+function evict(w: World, m: Mover) {
+  const { to, speed } = wayOut(w, m);
+  if (to) walk(m, to, speed * DT, () => true);
 }
 
 /** After the map changes, keep the path if every remaining leg is still clear. */

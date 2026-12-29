@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
-import type { Command, Enemy } from '../src/shared/types';
+import { BUILDINGS, ENEMIES, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
+import type { Command, Enemy, Outfit, Unit } from '../src/shared/types';
 import { createSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
 import { CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
@@ -8,6 +8,22 @@ import { CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './hel
 const tempAt = (h: Harness, x: number, z: number) =>
   h.state.weather.ambient + h.state.heat[Math.floor(z) * MAP_SIZE + Math.floor(x)];
 const reason = (r: ReturnType<Harness['sim']['dispatch']>) => (r.ok ? 'ok' : r.reason);
+
+/** Puts a rifle in the hands of the best shot. */
+function armed(h: Harness): Unit {
+  const [u] = h.units('worker').sort((a, b) => b.person.skills.shooting - a.person.skills.shooting);
+  h.sim.dispatch({ type: 'equip', unitIds: [u.id], outfit: 'rifleman' });
+  h.run(15, () => u.kind === 'rifleman');
+  return u;
+}
+/** Someone who takes no part, so that the hold is not lost for want of people. */
+function bystander(h: Harness) {
+  const [keep, ...others] = h.state.units.values();
+  for (const u of others) h.state.units.delete(u.id);
+  Object.assign(keep, { sheltered: true, hp: 1e9 });
+  h.state.curfew = false;
+  return keep;
+}
 
 describe('map', () => {
   it.each([1, 2, 3, 4, 5, 77, 12345])('seed %i offers a fair start', (seed) => {
@@ -53,6 +69,7 @@ describe('economy', () => {
   it('charges for a building, builds faster with help and farms the finished dome', () => {
     const h = harness();
     const crew = ids(h.units('worker')).slice(0, 3);
+    for (const u of h.units('worker')) { u.person.skills.building = 3; u.person.traits = []; }
     const spot = findSpot(h.sim, 'greenhouse', 4)!;
     expect(h.sim.dispatch({ type: 'build', kind: 'greenhouse', ...spot, workerIds: crew }).ok).toBe(true);
     expect(h.state.stock.wood).toBe(START_STOCK.wood - 80);
@@ -71,25 +88,6 @@ describe('economy', () => {
     h.sim.dispatch({ type: 'move', unitIds: crew, x: CENTRE + 4, z: CENTRE + 5 });
     h.run(5);
     expect(dome.workerIds).toHaveLength(0);
-  });
-
-  it('trains within the population cap, counting the queue, and refunds cancellations', () => {
-    const h = harness();
-    const [core] = h.buildings('core');
-    const train: Command = { type: 'train', buildingId: core.id, unit: 'worker' };
-    expect(h.sim.dispatch(train).ok).toBe(true);
-    expect(h.sim.dispatch(train).ok).toBe(true);
-    expect(reason(h.sim.dispatch(train))).toBe('Not enough warm housing');
-    expect(h.state.stock.food).toBe(START_STOCK.food - 100);
-    h.sim.dispatch({ type: 'cancelTrain', buildingId: core.id });
-    expect(h.state.stock.food).toBe(START_STOCK.food - 50);
-    const seam = nearestNode(h.state, 'coalSeam');
-    h.sim.dispatch({ type: 'rally', buildingId: core.id, x: seam.x, z: seam.z });
-    h.run(UNITS.worker.trainTime + 8);
-    expect(h.state.population).toBe(9);
-    const recruit = h.units('worker').at(-1)!;
-    expect(recruit.targetId).toBe(seam.id);
-    expect(recruit.activity).toBe('gathering');
   });
 
   it('refunds demolished buildings but never the core', () => {
@@ -114,7 +112,9 @@ describe('command validation', () => {
   it('explains every refusal', () => {
     const h = harness();
     const { sim } = h;
-    const worker = h.units('worker')[0].id, rifle = h.units('rifleman')[0].id;
+    const worker = h.units('worker')[0].id;
+    const rifle = armed(h).id;
+    Object.assign(h.state.stock, START_STOCK);
     const pine = nearestNode(h.state, 'pine');
     const core = h.buildings('core')[0];
     const refused: Command[] = [
@@ -127,9 +127,15 @@ describe('command validation', () => {
       { type: 'build', kind: 'depot', tx: -1, ty: 4, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: core.tx, ty: core.ty, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: Math.floor(pine.x), ty: Math.floor(pine.z), workerIds: [worker] },
-      { type: 'train', buildingId: core.id, unit: 'walker' },
-      { type: 'train', buildingId: 9999, unit: 'worker' },
-      { type: 'cancelTrain', buildingId: core.id },
+      { type: 'equip', unitIds: [worker], outfit: 'walker' },
+      { type: 'equip', unitIds: [worker], outfit: 'child' as Outfit },
+      { type: 'equip', unitIds: [worker], outfit: 'worker' },
+      { type: 'equip', unitIds: [worker], outfit: 'rifleman', buildingId: 9999 },
+      { type: 'assignHome', unitIds: [worker], buildingId: 9999 },
+      { type: 'assignHome', unitIds: [worker], buildingId: core.id },
+      { type: 'assignHome', unitIds: [], buildingId: null },
+      { type: 'settle', candidateIds: [] },
+      { type: 'acceptPod', candidateId: 1 },
       { type: 'upgradeTier' },
       { type: 'power', power: 'flare', x: 1, z: 1 },
     ];
@@ -183,7 +189,7 @@ describe('warmth and heat', () => {
     h.sim.dispatch({ type: 'interact', unitIds: ids(h.units('worker')), targetId: nearestNode(h.state, 'coalSeam').id });
     h.run(60, () => h.state.stock.coal > 40);
     expect(h.buildings('core')[0].operational).toBe(true);
-    expect(h.units('worker')).toHaveLength(6);
+    expect(h.units('worker')).toHaveLength(5);
     expect(h.events.filter((e) => e.type === 'outOfCoal')).toHaveLength(1);
   });
 });
@@ -191,13 +197,13 @@ describe('warmth and heat', () => {
 describe('movement', () => {
   it('interpolation data spans exactly one tick of travel', () => {
     const h = harness();
-    const [u] = h.units('rifleman');
+    const u = armed(h);
     h.sim.dispatch({ type: 'move', unitIds: [u.id], x: CENTRE, z: CENTRE + 12 });
     h.run(1);
     const { x, z } = u;
     h.run(0.05);
     expect([u.prevX, u.prevZ]).toEqual([x, z]);
-    expect(Math.hypot(u.x - x, u.z - z)).toBeCloseTo(UNITS.rifleman.speed / 20, 3);
+    expect(Math.hypot(u.x - x, u.z - z)).toBeCloseTo((UNITS.rifleman.speed * (u.person.traits.includes('swift') ? 1.2 : 1)) / 20, 3);
   });
 
   it('pushes units out from under a new building', () => {
@@ -243,7 +249,7 @@ describe('movement', () => {
     h.run(8);
     for (const u of h.state.units.values()) expect(u.z).toBeGreaterThan(CENTRE + 6);
 
-    h.state.units.clear();
+    bystander(h);
     const breached = () => h.events.some((e) => e.type === 'buildingDestroyed');
     const isInside = (e: Enemy) => e.x > tx - 3 && e.x < tx + 7 && e.z > ty - 3 && e.z < ty + 7;
     h.run(waveTime(1) + 280, () => {
@@ -263,7 +269,7 @@ describe('movement', () => {
       h.sim.dispatch({ type: 'build', kind: 'barrier', tx: x, ty: wallZ, workerIds: [] });
     }
     for (const b of h.buildings('barrier')) { b.progress = 1; b.hp = BUILDINGS.barrier.hp; }
-    const [rifle] = h.units('rifleman');
+    const rifle = armed(h);
     for (const u of h.state.units.values()) if (u !== rifle) h.state.units.delete(u.id);
     // Borrow the first arrival of the first night and set it down outside the wall, beyond rifle range.
     h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
@@ -282,7 +288,7 @@ describe('movement', () => {
 
   it('burns whatever strikes a barrier, and recharges it once left alone', () => {
     const h = harness();
-    h.state.units.clear();
+    bystander(h);
     h.run(waveTime(1) + 5, () => h.state.enemies.size > 0);
     const [husk] = h.state.enemies.values();
     const x = Math.floor(husk.x), y = Math.floor(husk.z);
@@ -295,7 +301,7 @@ describe('movement', () => {
     const worn = () => h.buildings('barrier').find((b) => b.hp < BUILDINGS.barrier.hp - 20);
     h.run(30, () => worn() !== undefined);
     const wall = worn()!;
-    expect(husk.hp).toBeLessThan(65);
+    expect(husk.hp).toBeLessThan(ENEMIES.husk.hp);
     const before = wall.hp;
     h.state.enemies.clear();
     // Later arrivals may wander by, so keep the field clear while it recovers.
@@ -305,12 +311,14 @@ describe('movement', () => {
 });
 
 describe('waves', () => {
-  it('is beaten by the starting riflemen on the first night', () => {
-    for (const seed of [1, 2, 3, 4]) {
+  it.each([1, 2])('is beaten on the first night by %i founder(s) who take rifles at the Core', (guns) => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
       const h = harness(seed);
+      for (let i = 0; i < guns; i++) armed(h);
       h.run(waveTime(1) + 70, () => h.events.some((e) => e.type === 'waveCleared'));
-      expect(h.state.kills, `seed ${seed}`).toBe(4);
-      expect(h.units('rifleman').length).toBeGreaterThan(0);
+      expect(h.state.kills, `seed ${seed}`).toBe(3);
+      expect(h.state.lost, `seed ${seed}`).toBe(0);
+      expect(h.buildings('core')[0].hp).toBeGreaterThan(BUILDINGS.core.hp * 0.8);
       expect(h.events.filter((e) => e.type === 'waveIncoming')).toHaveLength(1);
     }
   });
@@ -331,7 +339,7 @@ describe('waves', () => {
   it('is lost when the core falls, after which nothing moves', () => {
     const h = harness();
     h.buildings('core')[0].hp = 1;
-    for (const u of h.state.units.keys()) h.state.units.delete(u);
+    bystander(h);
     h.run(waveTime(1) + 90);
     expect(h.state.status).toBe('lost');
     expect(h.sim.dispatch({ type: 'upgradeTier' }).ok).toBe(false);

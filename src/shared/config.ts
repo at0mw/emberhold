@@ -158,9 +158,9 @@ export interface EnemyDef {
   siege: number; weapon: Weapon; firstWave: number;
 }
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  husk: { name: 'Husk', hp: 65, speed: 1.9, radius: 0.32, siege: 1, weapon: { damage: 7, range: 0.7, cooldown: 1 }, firstWave: 1 },
-  stalker: { name: 'Stalker', hp: 50, speed: 3.8, radius: 0.4, siege: 0.5, weapon: { damage: 10, range: 0.8, cooldown: 0.8 }, firstWave: 3 },
-  breaker: { name: 'Breaker', hp: 750, speed: 1.2, radius: 0.9, siege: 3, weapon: { damage: 32, range: 1.2, cooldown: 2 }, firstWave: 5 },
+  husk: { name: 'Husk', hp: 75, speed: 1.9, radius: 0.32, siege: 1, weapon: { damage: 8, range: 0.7, cooldown: 1 }, firstWave: 1 },
+  stalker: { name: 'Stalker', hp: 85, speed: 3.8, radius: 0.4, siege: 0.5, weapon: { damage: 14, range: 0.8, cooldown: 0.8 }, firstWave: 3 },
+  breaker: { name: 'Breaker', hp: 1200, speed: 1.2, radius: 0.9, siege: 3, weapon: { damage: 32, range: 1.2, cooldown: 2 }, firstWave: 5 },
 };
 
 export const NODES: Record<NodeKind, { name: string; yields: ResourceKind; amount: number; radius: number }> = {
@@ -176,14 +176,14 @@ export const NODES: Record<NodeKind, { name: string; yields: ResourceKind; amoun
  */
 export const BARRIER = { burn: 2, burnFloor: 0.35, rechargePerSecond: 20, rechargeDelay: 5 };
 
-export const GATHER = { carry: 10, perSecond: 1.1, farmFoodPerSecond: 0.55, repairHpPerSecond: 12 };
+export const GATHER = { carry: 15, perSecond: 1.7, farmFoodPerSecond: 0.55, repairHpPerSecond: 12 };
 /** Extra workers on one site add this fraction of a builder each. */
 export const EXTRA_BUILDER = 0.6;
 export const DEMOLISH_REFUND = 0.5;
 
 export const TIERS: Record<2 | 3, { name: string; cost: Cost; time: number; coreRadiusBonus: number; coreHeatBonus: number }> = {
-  2: { name: 'Furnace Age', cost: { food: 250, wood: 250, steel: 150 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6 },
-  3: { name: 'Fusion Age', cost: { food: 500, coal: 300, steel: 450 }, time: 60, coreRadiusBonus: 6, coreHeatBonus: 14 },
+  2: { name: 'Furnace Age', cost: { food: 200, wood: 200, steel: 120 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6 },
+  3: { name: 'Fusion Age', cost: { food: 300, coal: 200, steel: 260 }, time: 60, coreRadiusBonus: 6, coreHeatBonus: 14 },
 };
 
 export const POWERS: Record<PowerKind, { name: string; description: string; hotkey: string; cooldown: number; duration: number; tier: Tier; targeted: boolean }> = {

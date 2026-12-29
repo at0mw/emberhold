@@ -1,5 +1,5 @@
-import { BUILDINGS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
-import type { Building, BuildingKind, GameEvent, GameState, NodeKind, ResourceNode, Unit, UnitKind, Vec2 } from '../src/shared/types';
+import { BUILDINGS, FOUNDERS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
+import type { Building, BuildingKind, Candidate, GameEvent, GameState, NodeKind, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
 import type { Simulation } from '../src/shared/view';
 import { createSimulation } from '../src/sim';
 
@@ -17,9 +17,26 @@ export interface Harness {
   finish(kind: BuildingKind, minRadius?: number): Building;
 }
 
-export function harness(seed = 1): Harness {
+/** The best at each trade, then whoever evens out the numbers of women and men. */
+export function chooseFounders(pool: readonly Candidate[]): number[] {
+  const chosen: Candidate[] = [];
+  const left = () => pool.filter((c) => !chosen.includes(c));
+  for (const skill of ['shooting', 'labour', 'farming', 'building'] as SkillKind[]) {
+    chosen.push(left().sort((a, b) => b.person.skills[skill] - a.person.skills[skill])[0]);
+  }
+  while (chosen.length < FOUNDERS) {
+    const women = chosen.filter((c) => c.person.sex === 'female').length;
+    const wanted = women * 2 < chosen.length ? 'female' : 'male';
+    chosen.push(left().find((c) => c.person.sex === wanted) ?? left()[0]);
+  }
+  return chosen.map((c) => c.id);
+}
+
+/** A game with founders already settled, unless asked otherwise. */
+export function harness(seed = 1, settled = true): Harness {
   const sim = createSimulation(seed);
   const state = sim.state as GameState;
+  if (settled) sim.dispatch({ type: 'settle', candidateIds: chooseFounders(state.founding!) });
   const events: GameEvent[] = [];
   const of = <T extends { kind: string }>(items: Map<number, T>, kind: string) => [...items.values()].filter((i) => i.kind === kind);
   return {

@@ -1,0 +1,38 @@
+import { MORALE, skillFactor, UNITS } from '../../shared/config';
+import type { Person, SkillKind, TraitKind, UnitKind } from '../../shared/types';
+import { PRACTICE_PER_SECOND } from '../tuning';
+import type { SimUnit, World } from '../world';
+
+const has = (p: Person, trait: TraitKind) => p.traits.includes(trait);
+
+const moraleFactor = (p: Person) =>
+  MORALE.factorAtZero + (MORALE.factorAtFull - MORALE.factorAtZero) * (p.morale / 100);
+
+export const maxHp = (p: Person, kind: UnitKind) =>
+  UNITS[kind].hp * (has(p, 'hardy') ? 1.3 : has(p, 'frail') ? 0.8 : 1);
+
+export const walkingSpeed = (p: Person, kind: UnitKind) => UNITS[kind].speed * (has(p, 'swift') ? 1.2 : 1);
+
+/** Multiplies warmth lost. */
+export const chillFactor = (p: Person, kind: UnitKind) =>
+  UNITS[kind].exposure * (has(p, 'thickBlooded') ? 0.6 : has(p, 'coldSensitive') ? 1.3 : 1);
+
+export const workFactor = ({ person: p }: SimUnit, skill: SkillKind) =>
+  skillFactor(p.skills[skill]) * moraleFactor(p) * (has(p, 'tireless') ? 1.15 : 1)
+  * (skill === 'farming' && has(p, 'greenThumb') ? 1.3 : 1);
+
+/** Skill and morale are shared evenly between harder hits and quicker fire, so together they scale damage once. */
+export function marksmanship({ person: p }: SimUnit) {
+  const share = Math.sqrt(skillFactor(p.skills.shooting) * moraleFactor(p));
+  return { damage: share * (has(p, 'deadeye') ? 1.2 : 1), cooldown: 1 / share };
+}
+
+/** Skill grows with time spent on the job, more slowly for experts. */
+export function practise(w: World, u: SimUnit, skill: SkillKind, seconds: number) {
+  const { skills } = u.person;
+  const before = skills[skill];
+  const pace = PRACTICE_PER_SECOND / (1 + before * 0.25) * (has(u.person, 'quickLearner') ? 2 : 1);
+  skills[skill] = Math.min(10, before + pace * seconds);
+  const level = Math.floor(skills[skill]);
+  if (level > Math.floor(before)) w.events.push({ type: 'skillUp', unitId: u.id, skill, level });
+}

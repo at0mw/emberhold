@@ -1,8 +1,8 @@
-import { BUILDINGS, MAP_SIZE, START_RIFLEMEN, START_WORKERS } from '../shared/config';
+import { BUILDINGS, MAP_SIZE } from '../shared/config';
 import type { NodeKind, Vec2 } from '../shared/types';
 import { distance, inBounds, isLargeNode, tileIndex } from './geometry';
 import type { Rng } from './rng';
-import { addBuilding, addNode, spawnUnit, type World } from './world';
+import { addBuilding, addNode, type World } from './world';
 
 const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 const LANES = 8;
@@ -34,7 +34,6 @@ export function generateMap(w: World) {
     && corridors.every((c) => segmentDistance(p, c.from, c.to) > (distance(p, CENTRE) < WILDS ? Math.min(c.halfWidth, INNER_LANE_HALF_WIDTH) : c.halfWidth));
 
   plantForests(w, isClear);
-  spawnStartingUnits(w);
 }
 
 function createLanes(rng: Rng): Vec2[] {
@@ -115,14 +114,6 @@ function plantForests(w: World, isClear: (p: Vec2) => boolean) {
   // Taking the densest share, rather than a fixed threshold, gives every seed a similar amount of forest.
   wilds.sort((a, b) => b.density - a.density);
   for (const { tx, ty } of wilds.slice(0, wilds.length * FOREST_SHARE)) if (rng.next() < 0.85) plant(tx, ty);
-}
-
-function spawnStartingUnits(w: World) {
-  const count = START_WORKERS + START_RIFLEMEN;
-  for (let i = 0; i < count; i++) {
-    const at = polar(((i - (count - 1) / 2) / count) * 1.6, 4.2);
-    spawnUnit(w, i < START_WORKERS ? 'worker' : 'rifleman', at);
-  }
 }
 
 /** Smooth value noise in 0..1. */

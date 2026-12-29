@@ -12,9 +12,9 @@ export function waveComposition(n: number): Record<EnemyKind, number> {
   const surge = n === FINAL_WAVE ? 1.5 : 1;
   const since = (kind: EnemyKind) => n - ENEMIES[kind].firstWave;
   return {
-    husk: Math.round((4 + 2.5 * (n - 1) + 0.42 * (n - 1) ** 2) * surge),
-    stalker: since('stalker') < 0 ? 0 : Math.round((3 + 2.5 * since('stalker')) * surge),
-    breaker: since('breaker') < 0 ? 0 : Math.round((1 + 1.2 * since('breaker')) * surge),
+    husk: Math.round((3 + 1.3 * (n - 1) + 0.1 * (n - 1) ** 2) * surge),
+    stalker: since('stalker') < 0 ? 0 : Math.round((2 + 1.1 * since('stalker')) * surge),
+    breaker: since('breaker') < 0 ? 0 : Math.round((1 + 0.4 * since('breaker')) * surge),
   };
 }
 

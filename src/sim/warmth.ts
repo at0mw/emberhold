@@ -1,20 +1,24 @@
-import { CLIMATE, UNITS, WARMTH } from '../shared/config';
+import { CLIMATE, WARMTH } from '../shared/config';
+import { hurtUnit } from './casualties';
+import { chillFactor, maxHp } from './people/skills';
 import { tileAt, tileCentre } from './geometry';
 import { clearGoal, setGoal } from './movement';
 import { FREEZING_THROTTLE, REGEN_DELAY, REGEN_PER_SECOND, RETREAT_RETRY_SECONDS, WARM_MARGIN } from './tuning';
-import { DT, killUnit, temperatureAt, type SimUnit, type World } from './world';
+import { DT, isAdult, temperatureAt, type SimUnit, type World } from './world';
 
 export function updateWarmth(w: World) {
   for (const u of w.state.units.values()) {
+    if (u.downed !== null) continue;
     const chill = CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
     if (chill <= 0) {
       u.warmth = Math.min(100, u.warmth + WARMTH.gainPerSecond * DT);
-      if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(UNITS[u.kind].hp, u.hp + REGEN_PER_SECOND * DT);
+      if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(maxHp(u.person, u.kind), u.hp + REGEN_PER_SECOND * DT);
     } else {
-      u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * UNITS[u.kind].exposure * DT);
+      u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * chillFactor(u.person, u.kind) * DT);
     }
     if (u.warmth > WARMTH.retreatAt) u.frozenAlerted = false;
-    if (u.warmth <= 0) freeze(w, u);
+    // Somebody always gives the children the warm coat.
+    if (u.warmth <= 0 && isAdult(u)) freeze(w, u);
   }
 }
 
@@ -24,13 +28,12 @@ function freeze(w: World, u: SimUnit) {
     w.lastFreezeAlert = w.state.time;
     w.events.push({ type: 'freezing', unitId: u.id, at: { x: u.x, z: u.z } });
   }
-  u.hp -= WARMTH.frostDamagePerSecond * DT;
-  if (u.hp <= 0) killUnit(w, u);
+  hurtUnit(w, u, WARMTH.frostDamagePerSecond * DT, 'frozen');
 }
 
 /**
- * Sends a cold worker to heat, leaving its order untouched so it resumes afterwards.
- * Returns true while the worker is busy warming up. With no heat to be had it works on: better to die trying.
+ * Sends a cold person to heat, leaving its order untouched so it resumes afterwards.
+ * Returns true while they are busy warming up. With no heat to be had they carry on: better to die trying.
  */
 export function retreatToWarmth(w: World, u: SimUnit): boolean {
   if (!u.retreating) {

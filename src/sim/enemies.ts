@@ -1,8 +1,9 @@
 import { BARRIER, ENEMIES } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
+import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
-import { DT, hurtBuilding, hurtEnemy, hurtUnit, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { DT, hurtBuilding, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
@@ -14,6 +15,8 @@ const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
 /** The last few alive at daybreak give up roaming and march on the Core, so no wave ends in a manhunt. */
 const STRAGGLERS = 5;
 const STRAGGLER_SIGHT = 3;
+/** The lit Core sears whatever claws at it, so the first night is survivable even by the unprepared. */
+const CORE_BURN = 2;
 const AGGRO_SECONDS = 3;
 const RETHINK_TICKS = 60;
 const LOOK_TICKS = 8;
@@ -24,7 +27,7 @@ export function updateEnemies(w: World, tick: number) {
     e.attacking = false;
     if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);
     const prey = e.targetUnit === null ? undefined : w.state.units.get(e.targetUnit);
-    if (prey && !prey.sheltered && w.state.time < e.aggroUntil) hunt(w, e, prey);
+    if (prey && isPrey(prey) && w.state.time < e.aggroUntil) hunt(w, e, prey);
     else {
       e.targetUnit = null;
       besiege(w, e, tick);
@@ -32,12 +35,15 @@ export function updateEnemies(w: World, tick: number) {
   }
 }
 
+/** The frozen take no notice of children, the fallen or anyone behind a door. */
+const isPrey = (u: SimUnit) => u.kind !== 'child' && u.downed === null && !u.sheltered;
+
 const areStragglers = (w: World) => !w.state.weather.isNight && w.state.enemies.size <= STRAGGLERS;
 
 function lookForPrey(w: World, e: SimEnemy) {
   const sight = areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
   if (sight === 0) return;
-  const prey = w.unitHash.nearest(e.x, e.z, sight, (u) => !u.sheltered);
+  const prey = w.unitHash.nearest(e.x, e.z, sight, isPrey);
   if (!prey) return;
   e.targetUnit = prey.id;
   e.aggroUntil = w.state.time + AGGRO_SECONDS;
@@ -113,6 +119,7 @@ function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
   });
   hurtBuilding(w, b, weapon.damage * siege);
   if (b.kind === 'barrier' && b.progress >= 1 && e.hp > ENEMIES[e.kind].hp * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
+  if (b.kind === 'core' && b.operational) hurtEnemy(w, e, CORE_BURN);
 }
 
 function strike(e: SimEnemy, cooldown: number) {

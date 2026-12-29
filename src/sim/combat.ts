@@ -1,9 +1,11 @@
 import { BUILDINGS, ENEMIES, UNITS, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
 import { wallAhead } from './barriers';
-import { buildingCentre, distance, turnToward } from './geometry';
+import { buildingCentre, distance, doorstep, turnToward } from './geometry';
+import { homeOf, rest, wake } from './homes';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
-import { ENGAGE_MARGIN, LEASH, TURRET_TURN_SPEED, WALL_STANDOFF } from './tuning';
+import { marksmanship, practise } from './people/skills';
+import { ENGAGE_MARGIN, LEASH, SHOOTING_PRACTICE, TURRET_TURN_SPEED, WALL_STANDOFF } from './tuning';
 import { goIdle, walkTo } from './workers';
 import { DT, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -11,17 +13,12 @@ import { DT, hurtEnemy, type SimBuilding, type SimEnemy, type SimUnit, type Worl
 const AIM_TOLERANCE = 0.2;
 const AGGRO_ON_HIT = 5;
 
-export function updateTroops(w: World) {
-  for (const u of w.state.units.values()) {
-    const weapon = UNITS[u.kind].weapon;
-    if (!weapon) continue;
-    u.cooldown = Math.max(0, u.cooldown - DT);
-    updateTroop(w, u, weapon);
-  }
-}
+/** How long after the last blow armed residents keep defending their home. */
+const DEFEND_SECONDS = 6;
 
-function updateTroop(w: World, u: SimUnit, weapon: Weapon) {
+export function updateTroop(w: World, u: SimUnit, tick: number) {
   const { order } = u;
+  const weapon = weaponOf(u);
   if (order.type === 'attack') {
     const enemy = w.state.enemies.get(order.enemyId);
     if (enemy) engage(w, u, enemy, weapon);
@@ -34,8 +31,27 @@ function updateTroop(w: World, u: SimUnit, weapon: Weapon) {
     else walkTo(w, u, order);
     return;
   }
+  if (order.type === 'rest') {
+    const home = homeOf(w, u);
+    if (home && w.state.time - home.lastHurt < DEFEND_SECONDS) {
+      wake(u);
+      standGuard(w, u, weapon, doorstep(home));
+    } else rest(w, u, tick);
+    return;
+  }
   if (order.type !== 'idle') return;
-  const enemy = acquire(w, u, weapon, order.post);
+  if (standGuard(w, u, weapon, order.post) === 'relocated') order.post = { x: u.x, z: u.z };
+}
+
+function weaponOf(u: SimUnit): Weapon {
+  const { damage, cooldown, ...weapon } = UNITS[u.kind].weapon!;
+  const aim = marksmanship(u);
+  return { ...weapon, damage: damage * aim.damage, cooldown: cooldown * aim.cooldown };
+}
+
+/** Fights whatever comes near a post and otherwise stays there. */
+function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocated' | void {
+  const enemy = acquire(w, u, weapon, post);
   if (enemy) {
     const outOfReach = distance(u, enemy) > weapon.range + enemy.radius;
     const wall = outOfReach ? wallAhead(w, u, enemy) : null;
@@ -45,10 +61,11 @@ function updateTroop(w: World, u: SimUnit, weapon: Weapon) {
   }
   u.targetId = null;
   if (u.activity === 'attacking') clearGoal(u);
-  else if (u.activity === 'moving' && !u.goal) order.post = { x: u.x, z: u.z };
-  if (distance(u, order.post) > 1 && !u.unreachable) {
+  // Crowded out: wherever the walk back ended is the new post.
+  else if (u.activity === 'moving' && !u.goal && distance(u, post) > 1) return 'relocated';
+  if (distance(u, post) > 1 && !u.unreachable) {
     u.activity = 'moving';
-    setGoal(w, u, { point: order.post });
+    setGoal(w, u, { point: post });
   } else if (!u.goal) {
     u.activity = 'idle';
   }
@@ -88,21 +105,24 @@ function engage(w: World, u: SimUnit, enemy: SimEnemy, weapon: Weapon) {
   faceToward(u, enemy);
   if (u.cooldown > 0) return;
   u.cooldown = weapon.cooldown;
-  fire(w, u, enemy, weapon, u.kind);
+  u.person.kills += fire(w, u, enemy, weapon, u.kind);
+  practise(w, u, 'shooting', weapon.cooldown * SHOOTING_PRACTICE);
   if (enemy.hp > 0 && enemy.kind !== 'breaker' && distance(u, enemy) < 9) {
     enemy.targetUnit ??= u.id;
     enemy.aggroUntil = w.state.time + AGGRO_ON_HIT;
   }
 }
 
-function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: UnitKind | 'turret') {
+/** Returns how many enemies the shot finished. */
+function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: UnitKind | 'turret'): number {
   const at = { x: enemy.x, z: enemy.z };
   w.events.push({ type: 'shot', from: { x: from.x, z: from.z }, to: at, shooter });
-  hurtEnemy(w, enemy, weapon.damage);
-  if (!weapon.splash) return;
+  let kills = hurtEnemy(w, enemy, weapon.damage) ? 1 : 0;
+  if (!weapon.splash) return kills;
   w.enemyHash.near(at.x, at.z, weapon.splash + 1, (other) => {
-    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius) hurtEnemy(w, other, weapon.damage);
+    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage)) kills++;
   });
+  return kills;
 }
 
 export function updateTurrets(w: World) {

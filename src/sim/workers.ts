@@ -2,16 +2,18 @@ import { BUILDINGS, EXTRA_BUILDER, GATHER, NODES, UNITS } from '../shared/config
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt } from './geometry';
 import { approach, clearGoal, faceToward, setGoal } from './movement';
+import { practise, workFactor } from './people/skills';
 import { DEPOT_GATHER_RADIUS, NODE_SEARCH_RADIUS } from './tuning';
-import { retreatToWarmth } from './warmth';
-import { DT, removeNode, type Order, type SimBuilding, type SimUnit, type World } from './world';
+import { DT, leaveShelter, removeNode, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
 type OrderOf<T extends Order['type']> = Extract<Order, { type: T }>;
 
 export function setOrder(u: SimUnit, order: Order) {
   u.order = order;
   u.targetId = null;
-  u.sheltered = false;
+  u.tending = null;
+  u.resting = false;
+  leaveShelter(u);
   u.planted = false;
   clearGoal(u);
 }
@@ -21,31 +23,28 @@ export const goIdle = (u: SimUnit) => {
   u.activity = 'idle';
 };
 
+/** Work is done; anyone who was kept up for it may go home. */
+export const finishJob = (u: SimUnit) => {
+  goIdle(u);
+  u.orderedAt = -Infinity;
+};
+
 export const gatherOrder = (node: ResourceNode): Order =>
   ({ type: 'gather', nodeId: node.id, kind: node.kind, near: { x: node.x, z: node.z }, hauling: false });
 
-export function updateWorkers(w: World) {
-  for (const b of w.state.buildings.values()) b.builders = 0;
-  for (const u of w.state.units.values()) {
-    if (u.kind === 'worker' && !retreat(w, u)) updateWorker(w, u);
-  }
+/** Forgets who has left each dome. */
+export function updateDomes(w: World) {
   for (const b of w.state.buildings.values()) {
-    if (b.kind === 'greenhouse') b.workerIds = b.workerIds.filter((id) => isTending(w, id, b));
+    if (b.kind === 'greenhouse') b.workerIds = b.workerIds.filter((id) => isInDome(w, id, b));
   }
 }
 
-function retreat(w: World, u: SimUnit) {
-  if (!retreatToWarmth(w, u)) return false;
-  u.sheltered = false;
-  return true;
-}
-
-function isTending(w: World, id: number, b: Building) {
+function isInDome(w: World, id: number, b: Building) {
   const u = w.state.units.get(id);
-  return !!u && u.sheltered && u.order.type === 'farm' && u.order.buildingId === b.id;
+  return !!u && u.sheltered && u.insideId === null && u.order.type === 'farm' && u.order.buildingId === b.id;
 }
 
-function updateWorker(w: World, u: SimUnit) {
+export function updateWorker(w: World, u: SimUnit) {
   const { order } = u;
   switch (order.type) {
     case 'gather': return gather(w, u, order);
@@ -84,7 +83,7 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
     order.nodeId = next?.id ?? null;
     if (next) order.near = { x: next.x, z: next.z };
     else if (u.carrying) order.hauling = true;
-    else goIdle(u);
+    else finishJob(u);
     return;
   }
   u.targetId = node.id;
@@ -94,7 +93,8 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   }
   u.activity = 'gathering';
   faceToward(u, node);
-  const amount = Math.min(GATHER.perSecond * DT, node.amount, GATHER.carry - (u.carrying?.amount ?? 0));
+  const amount = Math.min(GATHER.perSecond * workFactor(u, 'labour') * DT, node.amount, GATHER.carry - (u.carrying?.amount ?? 0));
+  practise(w, u, 'labour', DT);
   u.carrying ??= { kind: NODES[node.kind].yields, amount: 0 };
   u.carrying.amount += amount;
   if (GATHER.carry - u.carrying.amount < 1e-6) u.carrying.amount = GATHER.carry;
@@ -116,7 +116,7 @@ function haul(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   u.carrying = null;
   u.planted = false;
   order.hauling = false;
-  if (order.nodeId === null) goIdle(u);
+  if (order.nodeId === null) finishJob(u);
 }
 
 function nearestDropOff(w: World, u: SimUnit) {
@@ -172,7 +172,8 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   }
   u.activity = 'building';
   faceToward(u, buildingCentre(b));
-  const effort = (b.builders++ === 0 ? 1 : EXTRA_BUILDER) * DT;
+  const effort = (b.builders++ === 0 ? 1 : EXTRA_BUILDER) * workFactor(u, 'building') * DT;
+  practise(w, u, 'building', DT);
   if (b.progress >= 1) {
     b.hp = Math.min(def.hp, b.hp + GATHER.repairHpPerSecond * effort);
     return;
@@ -208,7 +209,7 @@ function nextSite(w: World, u: SimUnit, exclude?: number) {
   const site = nearestBuilding(w, u, (b) =>
     b.progress < 1 && b.id !== exclude && w.nav.canReachRect(from, buildingRect(b)), 40);
   if (site) setOrder(u, { type: 'build', buildingId: site.id });
-  else goIdle(u);
+  else finishJob(u);
 }
 
 /** Slots not yet promised to a worker, including those still walking over. */
@@ -235,7 +236,9 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   }
   u.activity = 'farming';
   if (u.goal && 'point' in u.goal && distance(u, u.goal.point) < 0.05) clearGoal(u);
-  if (b.operational) w.state.stock.food += GATHER.farmFoodPerSecond * DT;
+  if (!b.operational) return;
+  w.state.stock.food += GATHER.farmFoodPerSecond * workFactor(u, 'farming') * DT;
+  practise(w, u, 'farming', DT);
 }
 
 /** The planting bed furthest from the others tending this dome. */

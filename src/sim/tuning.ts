@@ -7,7 +7,6 @@ export const WORK_REACH = 0.6;
 export const WORK_REACH_CROWDED = 1.4;
 export const NODE_SEARCH_RADIUS = 18;
 export const DEPOT_GATHER_RADIUS = 12;
-export const MAX_QUEUE = 8;
 
 /** Retreating workers prefer tiles this many °C above comfort so dusk does not chase them out again. */
 export const WARM_MARGIN = 4;
@@ -30,3 +29,24 @@ export const TURN_SPEED = 12;
 export const STORM_RAMP = 7;
 export const UNDER_ATTACK_THROTTLE = 8;
 export const FREEZING_THROTTLE = 4;
+
+/** Skill points per second of practice for a novice; experts learn more slowly. */
+export const PRACTICE_PER_SECOND = 0.014;
+/** A minute under fire teaches more than a minute at the coal face. */
+export const SHOOTING_PRACTICE = 4;
+export const FOOD_PER_PERSON_PER_DAY = 8;
+/** Points of morale regained or lost per second on the way to what circumstances call for. */
+export const MORALE_DRIFT = 1.5;
+
+/** People keep this far from an enemy unless ordered closer, whether tending the fallen or waiting unarmed. */
+export const DANGER_RADIUS = 5;
+/** How far someone already busy will break off to help a person who is down. */
+export const HELP_RADIUS = 18;
+export const EJECT_HEALTH = 0.4;
+export const EJECT_SAFE_SECONDS = 3;
+
+/** Seconds spent close together before two people become a couple. */
+export const COURTSHIP = 190;
+export const COURTSHIP_RADIUS = 4;
+/** Days before someone widowed may pair up again. */
+export const MOURNING_DAYS = 3;

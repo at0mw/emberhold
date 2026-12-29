@@ -1,22 +1,24 @@
 import { expect, it } from 'vitest';
-import { BUILDINGS, FINAL_WAVE, TICK_RATE } from '../src/shared/config';
+import { BUILDINGS, FINAL_WAVE, MAX_POPULATION, TICK_RATE } from '../src/shared/config';
 import type { GameState } from '../src/shared/types';
 import { waveTime } from '../src/sim/waves';
 import { createBot } from './bot';
 import { harness, type Harness } from './helpers';
 
-const SEEDS = [1, 2, 3, 4, 5];
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const LIMIT = waveTime(FINAL_WAVE) + 240;
 
-const troopCount = (s: GameState) => [...s.units.values()].filter((u) => u.kind !== 'worker').length;
+const troopCount = (s: GameState) => [...s.units.values()].filter((u) => u.kind !== 'worker' && u.kind !== 'child').length;
+
+const averageMorale = (s: GameState) => Math.round([...s.units.values()].reduce((sum, u) => sum + u.person.morale, 0) / Math.max(1, s.units.size));
 
 function snapshot(h: Harness) {
   const { state: s } = h;
   const core = h.buildings('core')[0];
   const { food, wood, coal, steel } = s.stock;
   return [
-    s.weather.day, [food, wood, coal, steel].map(Math.round).join('/'), `${s.population}/${s.populationCap}`, troopCount(s),
-    h.buildings('turret').length, s.kills, s.lost, h.events.filter((e) => e.type === 'buildingDestroyed').length,
+    s.weather.day, [food, wood, coal, steel].map(Math.round).join('/'), `${s.population}/${s.beds}`, h.units('child').length, troopCount(s), averageMorale(s),
+    h.buildings('turret').length, s.kills, s.lost, h.events.filter((e) => e.type === 'downed').length, h.events.filter((e) => e.type === 'buildingDestroyed').length,
     h.events.filter((e) => e.type === 'freezing').length, core ? Math.round((core.hp / BUILDINGS.core.hp) * 100) : 0, s.tier,
   ].join(' | ');
 }
@@ -46,43 +48,54 @@ it('doing nothing loses in the first few nights', () => {
 }, 120_000);
 
 it('a competent player can win, but not every hold survives unscathed', () => {
-  let wins = 0;
+  let wins = 0, lost = 0, survivors = 0;
   for (const seed of SEEDS) {
     const { h, rows } = play(seed, createBot);
-    if (h.state.status === 'won') wins++;
-    console.info(`bot seed ${seed}: ${h.state.status}\nday | food/wood/coal/steel | pop | troops | turrets | kills | units lost | buildings lost | freezing | core% | tier\n${rows.join('\n')}`);
+    lost += h.state.fallen.length;
+    console.info(`bot seed ${seed}: ${h.state.status}\nday | food/wood/coal/steel | pop/beds | children | armed | morale | turrets | kills | lost | downed | buildings lost | freezing | core% | tier\n${rows.join('\n')}`);
+    if (h.state.status !== 'won') continue;
+    wins++;
+    survivors += h.state.population;
   }
-  expect(wins).toBeGreaterThanOrEqual(3);
+  expect(wins).toBeGreaterThanOrEqual(6);
+  expect(lost).toBeGreaterThan(0);
+  expect(survivors / wins).toBeGreaterThan(14);
+  expect(survivors / wins).toBeLessThan(28);
 }, 240_000);
 
 it('keeps a crowded battle under 4ms per tick', () => {
   const h = harness(3);
+  const crowd = MAX_POPULATION * 2;
+  h.finish('habitat');
+  h.finish('habitat');
   h.run(waveTime(FINAL_WAVE) + 25, () => {
     h.state.stock.coal = 500;
     h.state.stock.food = 5000;
     h.buildings('core')[0].hp = BUILDINGS.core.hp;
-    if (h.state.time < waveTime(FINAL_WAVE)) {
-      for (const [id, e] of h.state.enemies) if (e.hp > 0) h.state.enemies.delete(id);
-      h.state.populationCap = 80;
-      for (const unit of ['worker'] as const) {
-        const core = h.buildings('core')[0];
-        if (h.state.population + core.queue.length < 80) core.queue.push(unit);
-      }
-      h.state.units.forEach((u) => { u.warmth = 100; });
-    }
+    if (h.state.time < waveTime(FINAL_WAVE)) h.state.enemies.clear();
     return h.state.status !== 'playing';
   });
-  const units = [...h.state.units.keys()];
+  // Far more people than a hold can take, half of them armed.
+  const originals = [...h.state.units.values()];
+  for (let i = 0; h.state.units.size < crowd; i++) {
+    const copy = { ...structuredClone(originals[i % originals.length]), id: 100_000 + i, x: 40 + (i % 9), z: 38 + (i % 5) };
+    Object.assign(copy.person, { partnerId: null, homeId: null, parentIds: [] });
+    Object.assign(copy, { kind: i % 2 ? 'rifleman' : 'worker', downed: null, hp: 50, insideId: null, sheltered: false, order: { type: 'idle', post: { x: copy.x, z: copy.z } } });
+    h.state.units.set(copy.id, copy);
+  }
+  h.buildings('core')[0].hp = 1e6;
+  const people = [...h.state.units.keys()];
   const started = performance.now();
   const ticks = 20 * TICK_RATE;
   let slowest = 0;
   for (let i = 0; i < ticks; i++) {
-    if (i % 60 === 0) h.sim.dispatch({ type: 'move', unitIds: units, x: 30 + (i % 7) * 6, z: 30 + (i % 5) * 8 });
+    if (i % 60 === 0) h.sim.dispatch({ type: 'move', unitIds: people, x: 30 + (i % 7) * 6, z: 30 + (i % 5) * 8 });
     const t = performance.now();
     h.sim.tick();
     slowest = Math.max(slowest, performance.now() - t);
   }
   const average = (performance.now() - started) / ticks;
-  console.info(`perf: ${units.length} units, ${h.state.enemies.size} enemies, ${average.toFixed(2)}ms average, ${slowest.toFixed(1)}ms worst`);
+  console.info(`perf: ${people.length} people, ${h.state.enemies.size} enemies, ${average.toFixed(2)}ms average, ${slowest.toFixed(1)}ms worst`);
+  expect(h.state.status).toBe('playing');
   expect(average).toBeLessThan(4);
 }, 120_000);

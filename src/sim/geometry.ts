@@ -20,6 +20,9 @@ export const buildingCentre = (b: Building): Vec2 => {
   const half = BUILDINGS[b.kind].size / 2;
   return { x: b.tx + half, z: b.ty + half };
 };
+/** Just outside the middle of the +z side, where homes have their door. */
+export const doorstep = (b: Building): Vec2 =>
+  ({ x: b.tx + BUILDINGS[b.kind].size / 2, z: b.ty + BUILDINGS[b.kind].size + 0.45 });
 
 /** Large deposits are centred on a tile corner and fill 2x2 tiles; the rest fill one. */
 export const isLargeNode = (kind: NodeKind) => kind === 'coalSeam' || kind === 'wreck';
