@@ -119,6 +119,9 @@ export function deliver(u: SimUnit) {
   if (u.order.type === 'gather') {
     u.order.nodeId = null;
     u.order.hauling = true;
+    // Seen at once, even while time stands still.
+    u.targetId = null;
+    u.activity = 'hauling';
     return;
   }
   setOrder(u, { type: 'gather', nodeId: null, kind: 'pine', near: { x: u.x, z: u.z }, hauling: true });

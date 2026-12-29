@@ -65,7 +65,7 @@ One save, in the browser: at each dawn, from the pause menu and when the page is
 ## A guard from the start
 One founder lands with a rifle, chosen on the founder screen (the best shot by default), so the first night is no surprise.
 
-## Round one: a hold that runs and remembers (in progress)
+## Round one: a hold that runs and remembers (built)
 - **Priorities.** Every villager ranks wood, coal, steel, food and building from 1 (first) to 4 (last), or never. One click makes a job their main one; the roster has the full grid. Newcomers start with what they are good at.
 - **They find the work.** A workplace with room first, then the nearest safe source, then their next choice. Direct orders always win, and they go back to work afterwards. Curfew and the cold still come first, and nobody goes into the wilds unasked.
 - **Day shift, night watch.** Riflemen and pyros help with the work by day, a little slower, and are back at their posts before the burrows open. Anyone can be kept on guard all day instead. Walkers only fight.
