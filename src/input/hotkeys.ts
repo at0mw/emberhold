@@ -5,13 +5,18 @@ import type { Controller } from './controller';
 import { commandsFor, runCommand } from './commands';
 
 const DOUBLE_TAP_MS = 350;
-const HELD_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Comma', 'Slash']);
+const HELD_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Comma', 'Slash', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']);
 
 /** Keyboard to controller. `held` collects camera keys for the per-frame camera update. */
 export function bindHotkeys(controller: Controller, held: Set<string>): void {
   const { session } = controller;
   const lastTap = { index: -1, at: 0 };
   const lastForce = { letter: '', at: 0 };
+
+  function press(hotkey: string, shift: boolean) {
+    const command = commandsFor(controller).find((candidate) => candidate.hotkey === hotkey);
+    if (command) runCommand(controller, command, shift);
+  }
 
   function onKeyDown(event: KeyboardEvent) {
     const { code, key, shiftKey, repeat } = event;
@@ -26,12 +31,13 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     }
     if (!controller.isPlaying()) return;
 
-    const digit = /^Digit([1-9])$/.exec(code);
+    const digit = /^Digit([1-9])$/.exec(code)?.[1];
     if (digit) {
       event.preventDefault();
       if (repeat) return;
-      const index = Number(digit[1]);
+      const index = Number(digit);
       if (event.ctrlKey || event.metaKey || event.altKey) return controller.assignGroup(index);
+      if (!shiftKey) return press(digit, false);
       const now = performance.now();
       controller.recallGroup(index, lastTap.index === index && now - lastTap.at < DOUBLE_TAP_MS);
       lastTap.index = index;
@@ -68,8 +74,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     for (const power of Object.keys(POWERS) as PowerKind[]) {
       if (POWERS[power].hotkey === letter) return controller.usePower(power);
     }
-    const command = commandsFor(controller).find((candidate) => candidate.hotkey === letter);
-    if (command) { event.preventDefault(); runCommand(controller, command, shiftKey); }
+    press(letter, shiftKey);
   }
 
   addEventListener('keydown', onKeyDown);

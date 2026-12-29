@@ -98,7 +98,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   });
   if (def.beds) {
     commands.push({
-      id: 'residents', slot: 0, hotkey: 'Q', icon: 'home', label: 'Assign a home', description: 'Choose who sleeps here.', facts: [], missing: [],
+      id: 'residents', slot: 0, hotkey: '1', icon: 'home', label: 'Assign a home', description: 'Choose who sleeps here.', facts: [], missing: [],
       locked: unfinished ?? (freeBeds(building) > 0 ? null : 'Every bed is taken'), active: controller.picking !== null,
       run: () => controller.pick({ buildingId: building.id }),
     });

@@ -54,16 +54,16 @@ const OBJECTIVES: Objective[] = [
   },
   {
     title: 'Grow food under glass',
-    how: (state) => (founded(state, 'greenhouse') ? 'The dome is going up. Its builders will farm it once it is lit.' : 'Select a villager, press E and place a dome on ground the Core keeps warm. Tab shows the heat.'),
+    how: (state) => (founded(state, 'greenhouse') ? 'The dome is going up. Its builders will farm it once it is lit.' : 'Select a villager, press 3 and place a dome on ground the Core keeps warm. Tab shows the heat.'),
     done: (state) => built(state, 'greenhouse'), where: coreView,
   },
   {
     title: 'Give them a home',
-    how: (state) => (built(state, 'habitat') ? 'People move in on their own. Select someone and press J to choose who lives where.' : 'Select a villager, press Q and build a habitat in the warmth. It sleeps four, and couples may raise children.'),
+    how: (state) => (built(state, 'habitat') ? 'People move in on their own. Select someone and press J to choose who lives where.' : 'Select a villager, press 1 and build a habitat in the warmth. It sleeps four, and couples may raise children.'),
     done: (state) => [...state.units.values()].some((unit) => unit.person.homeId !== null), where: coreView,
   },
   {
-    title: 'Arm someone', how: 'Click the Ember Core and press Q, then choose your best shot. Or select a person and press T.',
+    title: 'Arm someone', how: 'Click the Ember Core and press 1, then choose your best shot. Or select a person and press T.',
     done: (state) => [...state.units.values()].some(isSoldier), where: coreView,
   },
   {

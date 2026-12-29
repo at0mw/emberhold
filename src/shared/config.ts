@@ -62,14 +62,14 @@ export interface Weapon { damage: number; range: number; cooldown: number; splas
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
-  habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: 'Q', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
-  depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: 'W', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
-  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 4 workers. Needs heat.', hotkey: 'E', size: 3, hp: 300, cost: { wood: 80, steel: 20 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 4 },
-  pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: 'R', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
-  barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: 'A', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
-  turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: 'S', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
-  barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen burn on it. Recharges when left alone.', hotkey: 'D', size: 1, hp: 1000, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
-  workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: 'F', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
+  habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
+  depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
+  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 4 workers. Needs heat.', hotkey: '3', size: 3, hp: 300, cost: { wood: 80, steel: 20 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 4 },
+  pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
+  barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
+  turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: '6', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
+  barrier: { name: 'Thermal Barrier', description: 'Hard-light wall. Your people pass through; the frozen burn on it. Recharges when left alone.', hotkey: '7', size: 1, hp: 1000, cost: { steel: 8 }, buildTime: 4, tier: 1, needsHeat: false },
+  workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: '8', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
 };
 
 /** `cost` and `trainTime` are for changing into the outfit. */
@@ -90,10 +90,10 @@ export interface UnitDef {
 
 export const UNITS: Record<UnitKind, UnitDef> = {
   child: { name: 'Child', description: 'Stays near home and grows up in a few days.', hotkey: '', hp: 40, speed: 2.8, radius: 0.22, cost: {}, trainTime: 0, tier: 1, exposure: 0.8 },
-  worker: { name: 'Worker', description: 'Gathers, builds, repairs and tends the domes.', hotkey: 'Q', hp: 50, speed: 3, radius: 0.3, cost: {}, trainTime: 2, tier: 1, exposure: 1 },
-  rifleman: { name: 'Rifleman', description: 'Railgun infantry in heated armour.', hotkey: 'Q', hp: 90, speed: 3.1, radius: 0.32, cost: { steel: 25 }, trainTime: 5, tier: 1, exposure: 0.4, weapon: { damage: 11, range: 7, cooldown: 0.9 } },
-  pyro: { name: 'Pyro', description: 'Short-range flamethrower. Devastating against packs.', hotkey: 'W', hp: 140, speed: 2.9, radius: 0.35, cost: { coal: 40, steel: 30 }, trainTime: 7, tier: 2, exposure: 0.2, weapon: { damage: 9, range: 3, cooldown: 0.35, splash: 1.3 } },
-  walker: { name: 'Warden Walker', description: 'Siege mech with a furnace for a heart. If it falls, its pilot bails out.', hotkey: 'Q', hp: 650, speed: 2, radius: 0.8, cost: { coal: 80, steel: 180 }, trainTime: 20, tier: 2, exposure: 0, weapon: { damage: 48, range: 8.5, cooldown: 1.6, splash: 1.6 } },
+  worker: { name: 'Worker', description: 'Gathers, builds, repairs and tends the domes.', hotkey: '1', hp: 50, speed: 3, radius: 0.3, cost: {}, trainTime: 2, tier: 1, exposure: 1 },
+  rifleman: { name: 'Rifleman', description: 'Railgun infantry in heated armour.', hotkey: '1', hp: 90, speed: 3.1, radius: 0.32, cost: { steel: 25 }, trainTime: 5, tier: 1, exposure: 0.4, weapon: { damage: 11, range: 7, cooldown: 0.9 } },
+  pyro: { name: 'Pyro', description: 'Short-range flamethrower. Devastating against packs.', hotkey: '2', hp: 140, speed: 2.9, radius: 0.35, cost: { coal: 40, steel: 30 }, trainTime: 7, tier: 2, exposure: 0.2, weapon: { damage: 9, range: 3, cooldown: 0.35, splash: 1.3 } },
+  walker: { name: 'Warden Walker', description: 'Siege mech with a furnace for a heart. If it falls, its pilot bails out.', hotkey: '1', hp: 650, speed: 2, radius: 0.8, cost: { coal: 80, steel: 180 }, trainTime: 20, tier: 2, exposure: 0, weapon: { damage: 48, range: 8.5, cooldown: 1.6, splash: 1.6 } },
 };
 
 export const SKILLS: Record<SkillKind, { name: string; description: string }> = {

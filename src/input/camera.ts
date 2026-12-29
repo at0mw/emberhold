@@ -10,6 +10,10 @@ const ROTATE_PER_SECOND = 1.7;
 export interface Pointer { x: number; y: number; inside: boolean }
 
 /** Keyboard, edge, drag and wheel camera control. */
+/** +1, 0 or -1 from two sets of interchangeable keys. */
+const axis = (held: ReadonlySet<string>, plus: string[], minus: string[]) =>
+  Number(plus.some((code) => held.has(code))) - Number(minus.some((code) => held.has(code)));
+
 export function createCameraControl(stage: Stage, pointer: Pointer, held: ReadonlySet<string>) {
   const from = new Vector2();
   const to = new Vector2();
@@ -26,8 +30,8 @@ export function createCameraControl(stage: Stage, pointer: Pointer, held: Readon
 
   return {
     update(dt: number, allowEdge: boolean) {
-      let right = Number(held.has('ArrowRight')) - Number(held.has('ArrowLeft'));
-      let forward = Number(held.has('ArrowUp')) - Number(held.has('ArrowDown'));
+      let right = axis(held, ['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']);
+      let forward = axis(held, ['ArrowUp', 'KeyW'], ['ArrowDown', 'KeyS']);
       if (allowEdge && preferences.edgePan && pointer.inside && !right && !forward) {
         right = Number(pointer.x >= innerWidth - EDGE_PX) - Number(pointer.x <= EDGE_PX);
         forward = Number(pointer.y <= EDGE_PX) - Number(pointer.y >= innerHeight - EDGE_PX);
@@ -38,7 +42,7 @@ export function createCameraControl(stage: Stage, pointer: Pointer, held: Readon
         const step = (viewWidth() * PAN_VIEWS_PER_SECOND * (0.35 + 0.65 * speed) * dt) / Math.hypot(right, forward);
         stage.pan(right * step, forward * step);
       } else speed = 0;
-      const turn = Number(held.has('Slash')) - Number(held.has('Comma'));
+      const turn = axis(held, ['Slash', 'KeyE'], ['Comma', 'KeyQ']);
       if (turn) stage.rotate(turn * ROTATE_PER_SECOND * dt);
     },
 
