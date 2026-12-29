@@ -39,6 +39,7 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Orbit.** Between births, call a pod and choose one of three passengers.
 - **Downed, not dead.** People fall before they die and can be saved for a short while. Those lost are remembered by name.
 - **Look inside.** Zoom in close and roofs melt away to show who is home.
+- **Domes too.** Greenhouses are 4 x 4 with room for 6, and their glass melts away up close to show who is farming.
 - **Simple on purpose.** Costs are still paid from the shared stock; nobody hauls materials to building sites.
 
 ## The wilds

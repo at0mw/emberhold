@@ -88,7 +88,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
   habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
   depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
-  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 4 workers. Needs heat.', hotkey: '3', size: 3, hp: 300, cost: { wood: 80, steel: 20 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 4 },
+  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6 },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: '6', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
@@ -175,6 +175,16 @@ export const HOME_SLOTS = {
     { x: 0.75, z: 0.1, heading: 1.2 }, { x: 0.45, z: 0.85, heading: -2.4 },
   ],
 };
+
+/**
+ * Where farmers work in a dome, in tiles from its centre; `heading` as in Unit. Planting beds lie between
+ * the two rows and along the glass, the aisle runs along z, and the door is on the +z side.
+ */
+export const FARM_SLOTS = [
+  { x: -0.45, z: -0.95, heading: -1.57 }, { x: 0.45, z: -0.95, heading: 1.57 },
+  { x: -0.45, z: 0, heading: -1.57 }, { x: 0.45, z: 0, heading: 1.57 },
+  { x: -0.45, z: 0.95, heading: -1.57 }, { x: 0.45, z: 0.95, heading: 1.57 },
+];
 
 export interface EnemyDef {
   name: string; hp: number; speed: number; radius: number;
