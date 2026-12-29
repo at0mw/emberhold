@@ -1,5 +1,5 @@
 import { BUILDINGS, FOUNDERS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
-import type { Building, BuildingKind, Candidate, GameEvent, GameState, NodeKind, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
+import type { Building, BuildingKind, Candidate, GameEvent, GameState, JobKind, NodeKind, Priority, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
 import type { Simulation } from '../src/shared/view';
 import { createSimulation } from '../src/sim';
 import type { SimEnemy } from '../src/sim/world';
@@ -71,6 +71,11 @@ export function attach(sim: Simulation): Harness {
       return building;
     },
   };
+}
+
+/** Only the jobs given are done unasked, by those given or by everyone. */
+export function onlyDo(h: Harness, priorities: Partial<Record<JobKind, Priority>> = {}, people: Iterable<Unit> = h.state.units.values()) {
+  for (const u of people) u.priorities = { food: 0, wood: 0, coal: 0, steel: 0, building: 0, ...priorities };
 }
 
 /** Nothing is ever looked for further away than this. */

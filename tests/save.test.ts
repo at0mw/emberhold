@@ -3,6 +3,7 @@ import { BUILDINGS, DAY_LENGTH, NIGHT_START } from '../src/shared/config';
 import type { Command } from '../src/shared/types';
 import { createSimulation, restoreSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
+import { SAVE_VERSION } from '../src/sim/save';
 import { createBot } from './bot';
 import { attach, CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
 
@@ -96,7 +97,7 @@ describe('the text itself', () => {
     console.info(`save on day ${h.state.weather.day}: ${(text.length / 1024).toFixed(0)} KB, ${saving.toFixed(1)}ms to write, ${loading.toFixed(1)}ms to read`);
     expect(text.length).toBeLessThan(600 * 1024);
     expect(saving).toBeLessThan(30);
-    expect(JSON.parse(text)).toMatchObject({ game: 'emberhold', version: 1 });
+    expect(JSON.parse(text)).toMatchObject({ game: 'emberhold', version: SAVE_VERSION });
   }, 30_000);
 
   it('is turned away when damaged, foreign or from another version, without throwing', () => {
@@ -105,10 +106,12 @@ describe('the text itself', () => {
     const text = h.sim.save();
     expect(restoreSimulation(text)).not.toBeNull();
     const spoilt = [
-      '', '{}', 'null', '[]', 'hello', '{"game":"emberhold"}', '{"game":"emberhold","version":1,"check":0,"world":{}}',
-      text.slice(0, -1), text.slice(0, text.length / 2), text.slice(1), `${text} `, text.replace('"version":1', '"version":2'),
+      '', '{}', 'null', '[]', 'hello', '{"game":"emberhold"}', `{"game":"emberhold","version":${SAVE_VERSION},"check":0,"world":{}}`,
+      text.slice(0, -1), text.slice(0, text.length / 2), text.slice(1), `${text} `, 
+      ...[SAVE_VERSION - 1, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
       text.replace('"wood":300', '"wood":999'), text.replace('"worker"', '"warden"'), text.replace(/\d/g, '7'),
     ];
+    expect(spoilt.every((bad) => bad !== text)).toBe(true);
     for (const bad of spoilt) expect(restoreSimulation(bad), bad.slice(0, 60)).toBeNull();
     for (const bad of [undefined, null, 5, {}]) expect(restoreSimulation(bad as unknown as string)).toBeNull();
     for (let i = 0; i < 60; i++) {

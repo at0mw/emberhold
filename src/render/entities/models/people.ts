@@ -164,6 +164,15 @@ function jumper(s: Sculpt, female: boolean): void {
   s.block(chest * 0.985, 0.04, 0.292, C.cream, { y: 0.3 }, 0.015).block(chest * 0.99, 0.018, 0.293, C.cream, { y: 0.255 }, 0.006).torus(0.085, 0.032, 0xc4c4c4, { y: 0.415, rx: Math.PI / 2, tinted: true }, 12);
 }
 
+/** Tools, held at the end of an arm that hangs from the origin. */
+function pick(s: Sculpt): void {
+  s.rod([0, -0.32, -0.1], [0, -0.36, 0.52], 0.024, C.timberLight);
+  s.block(0.07, 0.36, 0.07, C.steelLight, { y: -0.36, z: 0.5, rx: 0.05 }, 0.02).cone(0.045, 0.14, 5, C.steelLight, { y: -0.6, z: 0.51, rx: Math.PI });
+}
+function hammer(s: Sculpt): void {
+  s.rod([0, -0.32, -0.06], [0, -0.34, 0.36], 0.024, C.timberLight).block(0.13, 0.24, 0.13, C.steelLight, { y: -0.35, z: 0.38 }, 0.03);
+}
+
 /** Pieces shared by everyone, whatever they are wearing over them. */
 export const peopleParts: Record<string, Part> = {
   head: part((s) => face(s, true)),
@@ -179,15 +188,11 @@ export const peopleParts: Record<string, Part> = {
   'jumper.m': part((s) => jumper(s, false)),
   'jumper.arm': part((s) => s.block(0.12, 0.27, 0.135, W, { y: -0.105, tinted: true }, 0.05).block(0.125, 0.04, 0.14, 0xbdbdbd, { y: -0.235, tinted: true }, 0.015)),
   hand: part((s) => s.ball(0.055, W, { y: -0.29, tinted: true, sy: 1.15 }, 1)),
-  'arm.pick': part((s) => {
-    sleeve(s);
-    s.rod([0, -0.32, -0.1], [0, -0.36, 0.52], 0.024, C.timberLight);
-    s.block(0.07, 0.36, 0.07, C.steelLight, { y: -0.36, z: 0.5, rx: 0.05 }, 0.02).cone(0.045, 0.14, 5, C.steelLight, { y: -0.6, z: 0.51, rx: Math.PI });
-  }),
-  'arm.hammer': part((s) => {
-    sleeve(s);
-    s.rod([0, -0.32, -0.06], [0, -0.34, 0.36], 0.024, C.timberLight).block(0.13, 0.24, 0.13, C.steelLight, { y: -0.35, z: 0.38 }, 0.03);
-  }),
+  'arm.pick': part((s) => { sleeve(s); pick(s); }),
+  'arm.hammer': part((s) => { sleeve(s); hammer(s); }),
+  // For arms that are not in a sleeve.
+  'tool.pick': part(pick),
+  'tool.hammer': part(hammer),
   // Accents in the person's own colour. Origins: neck, and centre of the head.
   scarf: part((s) => {
     s.torus(0.118, 0.05, W, { rx: Math.PI / 2, tinted: true, sz: 1.15 }, 12).torus(0.135, 0.035, 0xd0d0d0, { y: -0.035, rx: Math.PI / 2, tinted: true }, 12);

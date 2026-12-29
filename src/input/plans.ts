@@ -44,7 +44,7 @@ export function planStatus(state: State, { kind, approved }: Plan): string {
   if (!approved) return age ? `Only an idea. Needs the ${age}` : 'Only an idea';
   if (age) return `Approved. Waiting for the ${age}`;
   const missing = missingFor(state.stock, planCost(kind));
-  return `Approved. Waiting for ${missing.length ? missing.join(' and ') : kind === 'paving' ? 'its turn' : 'someone free'}`;
+  return `Approved. Waiting for ${missing.length ? missing.join(' and ') : 'someone free'}`;
 }
 
 export function totalCost(plans: Iterable<Plan>): Cost {

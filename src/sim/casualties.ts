@@ -7,6 +7,7 @@ import { approach, clearGoal, faceToward } from './movement';
 import { bringCloser } from './romance';
 import { DANGER_RADIUS, EJECT_HEALTH, EJECT_SAFE_SECONDS, HELP_RADIUS, HOME_HELP_RADIUS, MOURNING_DAYS } from './tuning';
 import { maxHp } from './people/skills';
+import { tellDeath, tellRescue } from './story';
 import { goIdle } from './workers';
 import { alertAttack, changeKind, DT, fullName, isAdult, isWarmAt, leaveShelter, type SimUnit, type World } from './world';
 
@@ -33,6 +34,7 @@ function bailOut(w: World, u: SimUnit) {
   w.events.push({ type: 'death', entity: 'walker', at: { x: u.x, z: u.z } });
   changeKind(u, 'worker');
   goIdle(u);
+  u.waiting = false;
   u.hp = maxHp(u.person, 'worker') * EJECT_HEALTH;
   u.warmth = 100;
   u.safeUntil = w.state.time + EJECT_SAFE_SECONDS;
@@ -75,8 +77,9 @@ function getUp(w: World, u: SimUnit) {
   u.warmth = Math.max(u.warmth, RESCUE_WARMTH);
   u.activity = 'idle';
   w.events.push({ type: 'revived', unitId: u.id, at: { x: u.x, z: u.z } });
-  for (const helper of w.state.units.values()) {
-    if (helper.tending?.patientId !== u.id) continue;
+  const helpers = [...w.state.units.values()].filter((o) => o.tending?.patientId === u.id);
+  tellRescue(w, u, helpers);
+  for (const helper of helpers) {
     helper.tending = null;
     helper.planted = false;
     remember(w, u, `${helper.person.first} came back for me.`, 12, 1.5);
@@ -87,6 +90,7 @@ function getUp(w: World, u: SimUnit) {
 
 function die(w: World, u: SimUnit, cause: Fallen['cause']) {
   const { state } = w;
+  tellDeath(w, u, cause);
   mourn(w, u);
   for (const o of state.units.values()) {
     if (o.person.partnerId !== u.id) continue;
@@ -121,13 +125,15 @@ export function sendHelp(w: World) {
 function canHelp(w: World, u: SimUnit, patient: SimUnit) {
   if (!isAdult(u) || u.downed !== null || u.tending || u.retreating || u.kind === 'walker' || u.warmth < 40) return false;
   if (u.order.type === 'equip' || u.activity === 'attacking' || inDanger(w, u)) return false;
-  const free = u.order.type === 'idle' || u.activity === 'resting';
+  const free = u.order.type === 'idle' || u.job !== null || u.activity === 'resting';
   const reach = Math.min(free ? HOME_HELP_RADIUS : HELP_RADIUS, u.speed * patient.downed! * 0.7);
   return distance(u, patient) <= reach;
 }
 
 export function startTending(u: SimUnit, patient: SimUnit, ordered: boolean) {
   u.tending = { patientId: patient.id, ordered };
+  u.targetId = patient.id;
+  u.activity = 'moving';
   u.resting = false;
   leaveShelter(u);
   clearGoal(u);

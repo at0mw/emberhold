@@ -3,7 +3,7 @@ import type { BuildingKind, Cost, Outfit, ResourceKind, Tier } from '../shared/t
 import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
 import type { Controller } from './controller';
 import { costEntries, missingFor } from './entities';
-import { canAct, freeBeds, freePlots, isSoldier, outfitPlaces } from './people';
+import { canAct, canWork, freeBeds, freePlots, isSoldier, outfitPlaces } from './people';
 
 /** One button of the command grid. The same list answers hotkeys, so the two can never disagree. */
 export interface CommandSpec {
@@ -48,6 +48,9 @@ function buildingFacts(kind: BuildingKind, tier: Tier): string[] {
   if (isAmenity(kind)) facts.push(...amenityFacts(kind, tier), ...(tier < 3 ? ['Grows nicer by itself with each age'] : []));
   return facts;
 }
+
+/** What becomes of their work. */
+const byDay = (outfit: Outfit) => (outfit === 'worker' ? '' : canWork({ kind: outfit }) ? ' Keeps working by day, a little slower, and stands guard at night.' : ' Always on guard, never at work.');
 
 export function outfitFacts(kind: Outfit): string[] {
   const def = UNITS[kind];
@@ -103,7 +106,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
     const unit = UNITS[outfit];
     commands.push({
       id: `arm:${outfit}`, slot, hotkey: unit.hotkey, icon: outfit, label: `Arm a ${unit.name}`,
-      description: `${unit.description} Choose who takes it.`, facts: outfitFacts(outfit), cost: unit.cost,
+      description: `${unit.description}${byDay(outfit)} Choose who takes it.`, facts: outfitFacts(outfit), cost: unit.cost,
       missing: missingFor(state.stock, unit.cost), locked: unfinished ?? tierLock(unit.tier, state.tier),
       active: controller.picking?.outfit === outfit, run: () => controller.pick({ buildingId: building.id, outfit }),
     });
@@ -161,9 +164,10 @@ function roadCommand({ session, game: { state }, pave }: Controller, slot: numbe
   const next = nextAge(state.tier);
   return {
     id: 'pave', slot, hotkey: PAVING.hotkey, icon: 'road', label: PAVING.names[state.tier], cost: PAVING.cost,
-    missing: session.planning ? [] : missingFor(state.stock, PAVING.cost),
+    // What cannot be paid for yet simply waits.
+    missing: [],
     description: `Drag out a road, or hold Shift to fill a square. Your people walk ${roadSpeed(state.tier)} faster on it, the frozen no faster at all. Homes and workplaces are nicer for it.`,
-    facts: ['Price per tile', 'Laid at once, no builder needed', ...(next ? [`Next age: ${next.road.toLowerCase()}, ${next.speed} faster, by itself`] : [])],
+    facts: ['Price per tile', session.planning ? 'Only an outline until you say build' : 'Villagers lay it in moments', ...(next ? [`Next age: ${next.road.toLowerCase()}, ${next.speed} faster, by itself`] : [])],
     locked: null, active: session.paving?.lift === false, run: () => pave(false),
   };
 }
@@ -229,7 +233,7 @@ function peopleCommands(controller: Controller): CommandSpec[] {
     const cost = Object.fromEntries(costEntries(def.cost).map(([kind, amount]) => [kind, amount * takers])) as Cost;
     const place = [...state.buildings.values()].some((b) => b.progress >= 1 && BUILDINGS[b.kind].outfits?.includes(outfit));
     commands.push({
-      ...base, id: `equip:${outfit}`, hotkey, icon: outfit, label: outfit === 'walker' ? 'Walker' : def.name, description: `${def.description} Changes at the ${outfitPlaces(outfit)}.`,
+      ...base, id: `equip:${outfit}`, hotkey, icon: outfit, label: outfit === 'walker' ? 'Walker' : def.name, description: `${def.description}${byDay(outfit)} Changes at the ${outfitPlaces(outfit)}.`,
       facts: outfitFacts(outfit), cost, missing: missingFor(state.stock, cost),
       locked: tierLock(def.tier, state.tier) ?? (place ? null : `Needs a finished ${outfitPlaces(outfit)}`),
       run: () => controller.equip(outfit),

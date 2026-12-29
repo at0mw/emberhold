@@ -43,9 +43,9 @@ export function readWorld(text: string): World | null {
   }
 }
 
-type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'fuelled' | 'hungry' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
-const pickScalars = ({ tick, waves, lanes, events, fuelled, hungry, heatDirty, nextId, lastAttackAlert, lastFreezeAlert }: World): Scalars =>
-  ({ tick, waves, lanes, events, fuelled, hungry, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
+type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'hearth' | 'fuelled' | 'hungry' | 'short' | 'saga' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
+const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, heatDirty, nextId, lastAttackAlert, lastFreezeAlert }: World): Scalars =>
+  ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
 
 interface Saved extends Scalars {
   state: Omit<World['state'], 'heat' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans' | 'burrows'>;

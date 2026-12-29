@@ -1,8 +1,8 @@
-import { UNITS } from '../shared/config';
+import { EMBERS, UNITS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { GameEvent, GamePort } from '../shared/types';
-import type { AudioLayer, Frame } from '../shared/view';
-import { createAmbience } from './ambience';
+import type { AudioLayer, Frame, Stage } from '../shared/view';
+import { createAmbience, listenAt } from './ambience';
 import { isMilestone } from '../ui/milestones';
 import { armOnGesture, getEngine, isMuted, setMuted } from './engine';
 import { createMusic } from './music';
@@ -24,6 +24,7 @@ function playEvent(event: GameEvent): void {
       break;
     }
     case 'buildingPlaced': playSfx('place', event.at); break;
+    case 'paved': playSfx('lay', event.at); break;
     case 'buildingComplete': playSfx('complete'); break;
     case 'buildingDestroyed': playSfx('collapse', event.at); break;
     case 'equipped': playSfx('equipped', event.at); break;
@@ -39,21 +40,27 @@ function playEvent(event: GameEvent): void {
     // Most levels pass quietly; the toast marks the ones worth hearing about.
     case 'skillUp': if (isMilestone(event.level)) playSfx('skillUp'); break;
     case 'waveIncoming': playSfx('horn'); break;
+    // Felt wherever the camera is: it is the warning. Those climbing out are heard only near by.
+    case 'burrowStirring': playSfx('rumble'); break;
+    case 'emerged': playSfx('emerge', event.at); break;
     case 'waveCleared': playSfx('cleared'); break;
     case 'stormWarning': playSfx('storm'); break;
     case 'dawn': playSfx('dawn'); break;
     case 'underAttack': playSfx('alarm'); break;
     case 'freezing': playSfx('freezing'); break;
+    case 'coalLow': playSfx(event.secondsLeft <= EMBERS.warnings[1] ? 'coalCritical' : 'coalLow'); break;
+    case 'relit': playSfx('ignite'); break;
     case 'outOfCoal': playSfx('coalOut'); break;
     case 'tierUp': playSfx('tierUp'); break;
     case 'power': playSfx(event.power); break;
     case 'gameOver': playSfx(event.won ? 'won' : 'lost'); break;
     // Nightfall shares its moment with waveIncoming's horn; storm start and end are carried by the wind itself.
-    case 'nightfall': case 'stormStart': case 'stormEnd': break;
+    // The book fills in silence; its news has already been heard.
+    case 'storyWritten': case 'nightfall': case 'stormStart': case 'stormEnd': break;
   }
 }
 
-export function createAudio(game: GamePort, session: Session): AudioLayer {
+export function createAudio(game: GamePort, session: Session, stage: Stage): AudioLayer {
   armOnGesture();
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let music: ReturnType<typeof createMusic> | null = null;
@@ -63,10 +70,10 @@ export function createAudio(game: GamePort, session: Session): AudioLayer {
     set muted(value) { setMuted(value); },
     update(frame: Frame) {
       const engine = getEngine();
-      if (!engine || engine.ctx.state !== 'running') return;
+      if (!engine) return;
       ambience ??= createAmbience(engine);
       music ??= createMusic(engine);
-      ambience(game.state, session.started && !session.paused);
+      ambience(game.state, listenAt(game.state, stage), session.started && !session.paused, session.frozen);
       music(game.state);
       for (const event of frame.events) playEvent(event);
     },

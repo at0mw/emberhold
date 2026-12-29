@@ -1,9 +1,20 @@
-import { BUILDINGS, UNITS } from '../shared/config';
+import { BUILDINGS, BURROWS, DAY_LENGTH, NIGHT_START, UNITS } from '../shared/config';
 import type { Building, GameState, Outfit, Person, Unit, UnitKind, Vec2 } from '../shared/types';
 
 type State = Readonly<GameState>;
 
 export const isSoldier = (unit: Pick<Unit, 'kind'>) => unit.kind !== 'worker' && unit.kind !== 'child';
+/** Pilots are bolted into their walkers and children play; everyone else can hold a tool. */
+export const canWork = (unit: Pick<Unit, 'kind'>) => unit.kind !== 'child' && unit.kind !== 'walker';
+/** On guard by day as well as by night. */
+export const isAlwaysOn = (unit: Unit) => unit.kind === 'walker' || (isSoldier(unit) && unit.guard.always);
+
+/** Seconds before nightfall by which soldiers are back at their posts. */
+const BACK_EARLY = BURROWS.warning + 15;
+/** Whether a soldier with nothing in hand is keeping watch, rather than wanting for work. */
+export const isOnWatch = ({ weather, wave }: State, unit: Unit) => isSoldier(unit)
+  && (isAlwaysOn(unit) || unit.waiting || wave.active || weather.isNight || (NIGHT_START - weather.timeOfDay) * DAY_LENGTH < BACK_EARLY);
+
 /** Children and the downed can be looked at, but not ordered about. */
 export const canAct = (unit: Pick<Unit, 'kind' | 'activity'>) => unit.kind !== 'child' && unit.activity !== 'downed';
 
@@ -54,7 +65,7 @@ export function domeOf(state: State, unit: Unit): Building | null {
 
 /** Everyone tending a dome or on their way to it. */
 export const farmersOf = (state: State, dome: Building): Unit[] =>
-  [...state.units.values()].filter((unit) => dome.workerIds.includes(unit.id) || (unit.kind === 'worker' && unit.targetId === dome.id && unit.activity !== 'building'));
+  [...state.units.values()].filter((unit) => dome.workerIds.includes(unit.id) || (canWork(unit) && unit.targetId === dome.id && unit.activity !== 'building' && unit.activity !== 'arming' && unit.job !== 'building'));
 
 export const freePlots = (state: State, dome: Building) => (BUILDINGS[dome.kind].farmSlots ?? 0) - farmersOf(state, dome).length;
 

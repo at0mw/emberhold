@@ -24,10 +24,14 @@ export interface BotStyle {
   comfort?: boolean;
   /** Careful: a small armed party visits known sites by day. Reckless: unarmed people go anywhere, at any hour. */
   explore?: 'carefully' | 'recklessly';
+  /** Builds and defends, but leaves people to find their own work. */
+  handsOff?: boolean;
+  /** Whether armed people help with the work by day. */
+  dayWork?: boolean;
 }
 
 /** Plays through the public command interface only, thinking once per second like a steady human. */
-export function createBot(h: Harness, { comfort = true, explore }: BotStyle = {}) {
+export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true }: BotStyle = {}) {
   const { sim, state } = h;
 
   const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -177,7 +181,7 @@ export function createBot(h: Harness, { comfort = true, explore }: BotStyle = {}
     if (!affordable(BUILDINGS[kind].cost)) return false;
     const spot = findSpot(sim, kind, minRadius, origin, gap);
     if (!spot) return false;
-    return sim.dispatch({ type: 'build', kind, ...spot, workerIds: crew({ x: spot.tx, z: spot.ty }, builders) }).ok;
+    return sim.dispatch({ type: 'build', kind, ...spot, workerIds: handsOff ? [] : crew({ x: spot.tx, z: spot.ty }, builders) }).ok;
   }
 
   /** Position beside the hold facing an attack. */
@@ -229,6 +233,8 @@ export function createBot(h: Harness, { comfort = true, explore }: BotStyle = {}
   function muster() {
     const armed = soldiers();
     const { timeOfDay } = state.weather;
+    const idlers = dayWork ? [] : armed.filter((u) => u.kind !== 'walker' && !u.guard.always).map((u) => u.id);
+    if (idlers.length > 0) sim.dispatch({ type: 'guardDuty', unitIds: idlers, always: true });
     const equip = (u: Unit, outfit: Outfit) => sim.dispatch({ type: 'equip', unitIds: [u.id], outfit });
     if (state.wave.active || threats().length > 0 || timeOfDay > 0.48) {
       const pending = workers().filter((u) => u.activity === 'arming').length;
@@ -241,7 +247,7 @@ export function createBot(h: Harness, { comfort = true, explore }: BotStyle = {}
     } else if (timeOfDay < 0.4) {
       // The best shots stay under arms for good once there are enough hands.
       const standing = Math.max(explore === 'carefully' && state.population > 6 ? (state.weather.day < 5 ? 2 : 3) - party.size : 0, state.weather.day === 1 ? 1 : 0, Math.floor(state.population / (state.weather.day < 6 ? 6 : 4)));
-      const spare = armed.filter((u) => u.kind === 'rifleman' && u.activity === 'idle')
+      const spare = armed.filter((u) => u.kind === 'rifleman' && (u.activity === 'idle' || u.job !== null))
         .sort((a, b) => a.person.skills.shooting - b.person.skills.shooting).slice(0, Math.max(0, armed.length - standing));
       for (const u of spare) equip(u, 'worker');
     }
@@ -264,8 +270,10 @@ export function createBot(h: Harness, { comfort = true, explore }: BotStyle = {}
     muster();
     construct();
     if (comfort) layRoads();
-    assignIdle();
-    rebalance();
+    if (!handsOff) {
+      assignIdle();
+      rebalance();
+    }
     welcomePassengers();
     advance();
     defend();

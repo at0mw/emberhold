@@ -26,7 +26,9 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       event.preventDefault();
       if (repeat) return;
       if (session.paused) session.paused = false;
-      else if (!controller.cancelMode()) session.paused = true;
+      else if (controller.cancelMode()) return;
+      else if (controller.jobsOpen) controller.jobsOpen = false;
+      else session.paused = true;
       return;
     }
     if (!controller.isPlaying()) return;
@@ -72,6 +74,8 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       return controller.selectForce(letter === 'V' ? 'worker' : 'military', again, shiftKey);
     }
     if (letter === 'P') { session.paused = true; return; }
+    if (letter === 'N' && shiftKey) { if (!repeat) controller.jobsOpen = !controller.jobsOpen; return; }
+    if (letter === 'J' && shiftKey) { if (!repeat) controller.setBook(true); return; }
     if (letter === 'N') { controller.rosterOpen = !controller.rosterOpen; return; }
     if (repeat && (letter === PAVING.hotkey || letter === 'F' || letter === 'K')) return;
     if (letter === PAVING.hotkey) return controller.pave(session.paving ? !session.paving.lift : false);

@@ -2,6 +2,7 @@ import { UNITS, WARMTH } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
 import { footing } from './paving';
+import { roadPace } from './roads';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
 import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -68,8 +69,8 @@ function requestPath(w: World, m: Mover) {
 
 export function moveAll(w: World) {
   solvePaths(w);
-  for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u));
-  for (const e of w.state.enemies.values()) if (!e.dormant) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1));
+  for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u) * roadPace(u));
+  for (const e of w.state.enemies.values()) if (!isRooted(e)) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1));
   separate(w);
 }
 
@@ -241,8 +242,9 @@ function nudge(w: World, m: Mover, dx: number, dz: number) {
 }
 
 const isIndoors = (m: Mover) => 'sheltered' in m && (m as SimUnit).sheltered;
-/** Neither pushes nor is pushed: people indoors and whatever is asleep. */
-const isExempt = (m: Mover) => isIndoors(m) || ('dormant' in m && (m as SimEnemy).dormant);
+const isRooted = (e: SimEnemy) => e.dormant || e.emerging > 0;
+/** Neither pushes nor is pushed: people indoors and whatever is asleep or still climbing out. */
+const isExempt = (m: Mover) => isIndoors(m) || (m.side === 'enemy' && isRooted(m as SimEnemy));
 const mass = (m: Mover) => m.radius * m.radius * (m.planted ? 6 : 1);
 
 /** Gently pushes overlapping bodies apart, heavier ones less. */
@@ -270,7 +272,7 @@ function separate(w: World) {
     unitHash.near(u.x, u.z, u.radius + WIDEST, (other) => against(u, other));
     enemyHash.near(u.x, u.z, u.radius + WIDEST, (other) => against(u, other));
   }
-  for (const e of w.state.enemies.values()) if (!e.dormant) enemyHash.near(e.x, e.z, e.radius + WIDEST, (other) => against(e, other));
+  for (const e of w.state.enemies.values()) if (!isRooted(e)) enemyHash.near(e.x, e.z, e.radius + WIDEST, (other) => against(e, other));
 }
 
 /** Workers squeeze past one another so supply lines keep flowing. */

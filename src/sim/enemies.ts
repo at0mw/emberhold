@@ -1,5 +1,6 @@
 import { BARRIER, ENEMIES } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
+import { climb } from './burrows';
 import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
@@ -31,6 +32,7 @@ export function updateEnemies(w: World, tick: number) {
       if ((tick + e.id) % LOOK_TICKS === 0) stir(w, e, isPrey);
       continue;
     }
+    if (climb(e)) continue;
     e.cooldown = Math.max(0, e.cooldown - DT);
     e.attacking = false;
     if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);

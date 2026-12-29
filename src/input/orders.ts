@@ -13,14 +13,15 @@ function resolve(state: Readonly<GameState>, targetId: number | null): { target:
   if (target?.type === 'unit' && target.value.activity === 'downed') return { target, home: null };
   const dome = target?.type === 'unit' ? domeOf(state, target.value) : null;
   if (dome) return { target: { type: 'building', value: dome }, home: null };
-  const home = habitatAt(state, targetId, null);
+  // By where they stand, for those told to leave while time is stopped.
+  const home = habitatAt(state, targetId, target?.type === 'unit' ? target.value : null);
   return { target: home ? { type: 'building', value: home } : target, home };
 }
 
 /** What a right click on `targetId` would do. Drives both the order and the cursor that promises it. */
 export function intentFor(controller: Controller, targetId: number | null, ground: Vec2 | null = null): Intent {
   const { state } = controller.game;
-  const workers = controller.selectedUnits('worker');
+  const workers = controller.selectedUnits('hands');
   const military = controller.selectedUnits('military').length > 0;
   const { target, home } = resolve(state, targetId);
   if (workers.length || military) {
@@ -66,7 +67,7 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
   }
 
   if (intent === 'build' && target?.type === 'plan') {
-    if (controller.approve([target.value.id], true, controller.selectedUnits('worker'))) feedback.ping(point, 'work');
+    if (controller.approve([target.value.id], true, controller.selectedUnits('hands'))) feedback.ping(point, 'work');
     return;
   }
   if (intent === 'search' && target) {
@@ -76,18 +77,17 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
     return;
   }
 
-  const workers = controller.selectedUnits('worker');
-  const military = controller.selectedUnits('military');
   if (intent === 'move' || intent === 'explore') {
     const destination = ground ?? point;
-    if (controller.send({ type: 'move', unitIds: [...workers, ...military], x: destination.x, z: destination.z })) {
+    if (controller.send({ type: 'move', unitIds: controller.selectedUnits(), x: destination.x, z: destination.z })) {
       feedback.ping(destination, intent);
       playSfx('move');
     }
     return;
   }
-  // The capable half of a mixed selection does the job; the rest walks along.
-  const [able, others] = intent === 'attack' ? [military, workers] : [workers, military];
+  // Those who can do the job do it; the rest walk along, but not into a fight.
+  const able = controller.selectedUnits(intent === 'attack' ? 'military' : 'hands');
+  const others = controller.selectedUnits().filter((id) => !able.includes(id));
   if (!controller.send({ type: 'interact', unitIds: able, targetId: target!.value.id })) return;
   if (others.length && intent !== 'attack') controller.send({ type: 'move', unitIds: others, x: point.x, z: point.z });
   feedback.ping(point, intent === 'attack' ? 'attack' : 'work');

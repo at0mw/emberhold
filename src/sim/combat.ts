@@ -9,7 +9,8 @@ import { ENGAGE_MARGIN, LEASH, SHOOTING_PRACTICE, TURRET_TURN_SPEED, WALL_STANDO
 import { goIdle, walkTo } from './workers';
 import { hurtEnemy } from './enemies';
 import { search } from './sites';
-import { DT, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { postOf, waitIfFar } from './watch';
+import { DT, leaveShelter, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** Turrets fire once aimed within this many radians. */
 const AIM_TOLERANCE = 0.2;
@@ -24,7 +25,10 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
   if (order.type === 'attack') {
     const enemy = w.state.enemies.get(order.enemyId);
     if (enemy) engage(w, u, enemy, weapon);
-    else goIdle(u);
+    else {
+      goIdle(u);
+      waitIfFar(u);
+    }
     return;
   }
   if (order.type === 'search') {
@@ -48,7 +52,18 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
     return;
   }
   if (order.type !== 'idle') return;
+  if (u.onWatch && !u.waiting && !order.posted) {
+    order.post = postOf(w, u);
+    order.posted = true;
+  }
   if (standGuard(w, u, weapon, order.post) === 'relocated') order.post = { x: u.x, z: u.z };
+}
+
+/** Puts down whatever they were working on to fight near `alarm`, and picks it up again afterwards. */
+export function answerAlarm(w: World, u: SimUnit, alarm: Vec2) {
+  leaveShelter(u);
+  u.planted = false;
+  if (standGuard(w, u, weaponOf(u), alarm) === 'relocated') u.alarm = { x: u.x, z: u.z };
 }
 
 function weaponOf(u: SimUnit): Weapon {

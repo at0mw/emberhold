@@ -7,6 +7,11 @@ import { MUZZLE } from './models/defences';
 const ICE_TINTS = [[0.4, 0.72, 0.92], [0.16, 0.36, 0.56], [0.7, 0.88, 1.0]] as const;
 const RUBBLE_TINTS = [[0.28, 0.13, 0.07], [0.12, 0.14, 0.18], [0.42, 0.16, 0.07], [0.7, 0.78, 0.86]] as const;
 const SNOW: RGB = [0.82, 0.9, 1.0];
+const DIRT: RGB = [0.045, 0.034, 0.028];
+const DIRT_TINTS = [[0.05, 0.036, 0.03], [0.09, 0.07, 0.06], [0.3, 0.38, 0.46]] as const;
+const SCRAP_TINTS = [[0.1, 0.13, 0.16], [0.16, 0.07, 0.045], [0.05, 0.05, 0.055]] as const;
+/** The light in the burrows: a green no lamp or star in this game has. */
+export const SICKLY: RGB = [0.16, 1.75, 1.05];
 const SOOT: RGB = [0.05, 0.045, 0.05];
 
 interface P3 { x: number; y: number; z: number }
@@ -22,6 +27,7 @@ export class Effects {
       case 'melee': return this.melee(event.at);
       case 'buildingPlaced': return this.puffRing(event.at, BUILDINGS[event.kind].size * 0.6, 12);
       case 'buildingComplete': return this.complete(event.kind, event.at);
+      case 'paved': return this.paved(event.at);
       case 'buildingDestroyed': return this.collapse(event.kind, event.at);
       case 'equipped': return this.equipped(event.at);
       case 'arrived': return this.arrived(event.at);
@@ -38,6 +44,12 @@ export class Effects {
       case 'power': return event.power === 'flare' ? this.flare(event.at) : this.overdrive(event.at);
       default: return;
     }
+  }
+
+  /** Few puffs, since a road can be a hundred tiles in as many blinks. */
+  private paved({ x, z }: Vec2): void {
+    this.fx.burst(4, 1.1, 0.7, { x, y: 0.08, z, life: 0.75, size: 0.2, grow: 2.2, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke, drag: 2.4 });
+    this.fx.burst(3, 1.3, 1.6, { x, y: 0.08, z, life: 0.5, size: 0.045, color: SNOW, matter: 1, shape: Shape.Shard, gravity: 8, spin: 8 });
   }
 
   tierUp(at: Vec2): void {
@@ -146,16 +158,19 @@ export class Effects {
 
   // --- deaths and destruction ---
 
-  shatter(kind: EnemyKind, x: number, z: number): void {
+  /** A raider's last blow: its crust of ice bursts, scrap flies off, and the light leaves it. The body falls by itself. */
+  slain(kind: EnemyKind, x: number, z: number): void {
     const big = kind === 'breaker', k = big ? 2.3 : 1;
     const at = { x, y: 0.6 * k, z };
-    this.debris.throw('iceChunk', big ? 26 : 9, at, 0.3 * k, big ? 3.6 : 2.6, big ? 0.38 : 0.17, ICE_TINTS);
+    this.debris.throw('iceChunk', big ? 14 : 5, at, 0.3 * k, big ? 3.6 : 2.6, big ? 0.32 : 0.13, ICE_TINTS);
+    this.debris.throw('rubble', big ? 10 : 3, at, 0.3 * k, big ? 3.2 : 2.4, big ? 0.34 : 0.15, SCRAP_TINTS);
     this.fx.burst(big ? 34 : 13, 3 * Math.sqrt(k), 3.6, { ...at, life: 0.7, size: 0.085 * Math.sqrt(k), color: [0.65, 0.9, 1.1], matter: 0.8, shape: Shape.Shard, gravity: 9, spin: 14, bounce: true });
-    this.fx.burst(big ? 14 : 5, 1.3 * k, 0.9, { ...at, life: 0.9, size: 0.32 * k, grow: 2.2, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke, drag: 2.4 });
+    this.fx.burst(big ? 14 : 5, 1.3 * k, 0.9, { ...at, life: 0.9, size: 0.32 * k, grow: 2.2, color: SNOW, alpha: 0.32, matter: 1, shape: Shape.Smoke, drag: 2.4 });
     this.fx.animate(0.16, (t) => this.fx.glow(x, at.y, z, 1.5 * k * (0.6 + t), LIGHT.ice, 0.9 * (1 - t)));
     // The light leaves it.
     this.fx.spawn({ ...at, vy: 1.5, life: 1.0, size: 0.24 * k, grow: 0.2, color: LIGHT.ice, alpha: 0.9 });
-    if (big) this.shockwave(x, z, 4, 0.5, LIGHT.ice);
+    // The ground feels a breaker go down.
+    if (big) this.fx.after(0.62, () => { this.shockwave(x, z, 4, 0.5, LIGHT.ice); this.puffRing({ x, z }, 1, 18); });
   }
 
   explosion(x: number, y: number, z: number, radius: number): void {
@@ -210,6 +225,31 @@ export class Effects {
     }, Math.random() * 0.12);
   }
 
+  /** Tonight's hole wakes: the crust heaves and the light comes up. */
+  burrowStirring({ x, z }: Vec2): void {
+    this.puffRing({ x, z }, 1.6, 22);
+    this.debris.throw('rubble', 16, { x, y: 0.3, z }, 1.5, 3.4, 0.2, DIRT_TINTS);
+    this.debris.throw('iceChunk', 8, { x, y: 0.3, z }, 1.5, 3.2, 0.2, ICE_TINTS);
+    this.dirt(x, z, 34, 1.7, 4.6, 1);
+    this.fx.burst(16, 2.1, 1.5, { x, y: 0.2, z, life: 2, size: 0.5, grow: 2.6, color: SNOW, fade: [0.5, 0.62, 0.7], alpha: 0.42, matter: 1, shape: Shape.Smoke, drag: 1.6, wind: 0.4 });
+    this.fx.animate(1.1, (k) => {
+      this.fx.glow(x, 0.4 + k * 1.5, z, 3.6 * (0.6 + k * 0.5), SICKLY, 0.5 * (1 - k) ** 2);
+      this.fx.decal(Ring.Pool, x, z, 5 + k * 9, SICKLY, 0.34 * (1 - k) ** 2, 0.1, 0, 0.3);
+    });
+  }
+
+  /** Something has got a hand over the edge. */
+  emerged({ x, z }: Vec2, size: number): void {
+    this.dirt(x, z, 13 * size, 1.1 * size, 3.4, size);
+    this.debris.throw('rubble', 4 * size, { x, y: 0.25, z }, 0.9, 2.3, 0.13 * size, DIRT_TINTS);
+    this.fx.animate(0.4, (k) => this.fx.glow(x, 0.2, z, 1.9 * size, SICKLY, 0.32 * (1 - k)));
+  }
+
+  private dirt(x: number, z: number, count: number, spread: number, up: number, size: number): void {
+    this.fx.burst(count, spread, up, { x, y: 0.1, z, life: 1, size: 0.075 * size, color: DIRT, matter: 1, shape: Shape.Shard, gravity: 8.5, spin: 9, bounce: true });
+    this.fx.burst(count * 0.4, spread * 0.8, up * 0.4, { x, y: 0.2, z, life: 1.2, size: 0.26 * size, grow: 2.4, color: [0.13, 0.115, 0.11], fade: [0.3, 0.36, 0.42], alpha: 0.4, matter: 1, shape: Shape.Smoke, drag: 1.8, wind: 0.4 });
+  }
+
   siteFound({ x, z }: Vec2): void {
     this.shockwave(x, z, 4.5, 1.1, LIGHT.gold);
     this.fx.animate(1.6, (k) => {
@@ -243,6 +283,14 @@ export class Effects {
     if (!small) this.puffRing(at, size * 0.55, 10 + size * 3);
     this.fx.animate(0.55, (k) => this.fx.glow(at.x, 0.6 + size * 0.25, at.z, size * (0.7 + k * 0.4), LIGHT.amber, 0.8 * (1 - k)));
     this.fx.burst(small ? 6 : 12 + size * 7, size * 0.8, 3.6, { x: at.x, y: 0.5, z: at.z, life: 1.2, size: 0.075, color: LIGHT.gold, fade: LIGHT.ember, gravity: 3.2, drag: 0.4 });
+  }
+
+  /** Coal on dead embers: it catches with a roar. */
+  rekindled({ x, z }: Vec2, core: boolean): void {
+    const y = core ? 2.75 : 2.36, k = core ? 1 : 0.4;
+    this.shockwave(x, z, 13 * k, 1.1, LIGHT.ember);
+    this.fx.animate(1.1, (t) => this.fx.glow(x, y, z, 6 * k * (0.6 + t * 0.6), LIGHT.amber, 0.45 * (1 - t) ** 2));
+    this.fx.burst(46 * k, 2.6 * k, 5.5, { x, y, z, life: 1.6, size: 0.085, color: LIGHT.gold, fade: LIGHT.ember, gravity: 2.4, drag: 0.6 });
   }
 
   /** Feet touch the snow of a new home. */

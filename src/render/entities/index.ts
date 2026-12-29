@@ -5,6 +5,7 @@ import type { EntityLayer, Frame } from '../../shared/view';
 import { Upgrade } from '../upgrade';
 import { Actors } from './actors';
 import { Buildings } from './buildings';
+import { Burrows } from './burrows';
 import { Fx } from './core/fx';
 import { Labels } from './core/labels';
 import { uniforms } from './core/materials';
@@ -12,6 +13,7 @@ import { PartBatch, Pen } from './core/parts';
 import { Debris } from './debris';
 import { Effects } from './effects';
 import { buildingModels } from './models/buildings';
+import { burrowParts } from './models/burrow';
 import { enemyModels } from './models/enemies';
 import { nodeModels } from './models/nodes';
 import { props } from './models/props';
@@ -38,6 +40,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   batch.register(props);
   batch.register(podParts);
   batch.register(pavingParts);
+  batch.register(burrowParts);
 
   const pen = new Pen(batch);
   const fx = new Fx(scene);
@@ -52,6 +55,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const nodes = new Nodes(pen, fx);
   const paving = new Paving(pen, fx, upgrade);
   const sites = new Sites(pen, fx, labels, effects);
+  const burrows = new Burrows(pen, fx, effects);
   const plans = new Plans(pen, fx);
   const overlay = new Overlay(fx, labels, actors, buildings, plans);
 
@@ -89,10 +93,12 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       for (const event of frame.events) {
         effects.handle(event, recoil(event), (id) => actors.locate(id));
         sites.handle(event, state);
+        burrows.handle(event, state);
       }
       nodes.update(state, frame, view);
       paving.update(state, frame, view);
       sites.update(state, frame, session, view, realFrame.elapsed);
+      burrows.update(state, frame, view);
       plans.update(state, session, view, realFrame.elapsed);
       buildings.update(state, frame, session, view);
       actors.update(state, frame, view);

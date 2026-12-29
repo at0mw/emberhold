@@ -1,5 +1,6 @@
 import { MAP_SIZE, SITES, WAVE_RADIUS, WILDS } from '../shared/config';
 import type { EnemyKind, SiteKind, Stockpile, Vec2 } from '../shared/types';
+import { isAtBurrow } from './burrows';
 import { CENTRE, distance } from './geometry';
 import { createPassengers } from './people/generate';
 import { addSite, spawnEnemy, type World } from './world';
@@ -11,6 +12,8 @@ const SITE_SPACING = 9;
 /** Nobody should wake a den by warming up at a shelter or walking to a neighbouring site. */
 const DEN_SPACING = 16;
 const LANE_CLEARANCE = 4.5;
+/** How far from its den a pack may lie. */
+const DEN_REACH = 4.4;
 const LOOSE_SLEEPERS = 6;
 const LOOSE = { near: 58, far: 90 };
 
@@ -32,7 +35,7 @@ export function placeSites(w: World, deposits: Vec2[]) {
   const spots: Spot[] = [];
   const isFree = (kind: SiteKind, at: Vec2) => {
     if (Math.min(at.x, at.z) < EDGE || Math.max(at.x, at.z) > MAP_SIZE - EDGE) return false;
-    if (deposits.some((d) => distance(d, at) < 5)) return false;
+    if (deposits.some((d) => distance(d, at) < 5) || isAtBurrow(w, at, kind === 'den' ? DEN_REACH + 1 : 1.5)) return false;
     if (w.lanes.some((lane) => distance(at, CENTRE) < WAVE_RADIUS + 5 && laneGap(at, lane) < LANE_CLEARANCE)) return false;
     return spots.every((s) => distance(s, at) >= (kind === 'den' || s.kind === 'den' ? DEN_SPACING : SITE_SPACING));
   };
@@ -81,7 +84,7 @@ function settlePack(w: World, packId: number, den: Vec2, remoteness: number) {
   ];
   const turn = w.rng.range(0, Math.PI * 2);
   pack.forEach((kind, i) => {
-    const angle = turn + (i / pack.length) * Math.PI * 2, reach = w.rng.range(2.6, 4.4);
+    const angle = turn + (i / pack.length) * Math.PI * 2, reach = w.rng.range(2.6, DEN_REACH);
     bed(w, kind, packId, { x: den.x + Math.sin(angle) * reach, z: den.z + Math.cos(angle) * reach });
   });
 }

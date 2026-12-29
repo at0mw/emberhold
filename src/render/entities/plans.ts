@@ -24,13 +24,24 @@ export class Plans {
       if (!view.sees(x, z, size + 1.5)) continue;
       const chosen = session.selection.has(plan.id), hover = session.hoverId === plan.id;
       const colour = plan.approved ? APPROVED : IDEA, bright = chosen || hover ? 1.35 : strength;
-      if (plan.kind === 'paving') this.fx.decal(Ring.Tile, x, z, 0.47, colour, 0.85 * bright, 0.05, 0.92, 0.03);
+      if (plan.kind === 'paving') this.paving(plan, x, z, colour, bright);
       else {
         this.fx.decal(Ring.Tile, x, z, size / 2 - 0.04, colour, 0.6 * bright, 0.05, 0.85, 0.03);
         this.outline(plan.kind, x, z, colour, bright, state.tier, t);
       }
       if (chosen || hover) this.fx.decal(Ring.Brackets, x, z, size / 2 + 0.12 + (chosen ? Math.sin(t * 3) * 0.02 : 0), colour, chosen ? 1 : 0.65, 0.09, 0.8, 0.12);
     }
+  }
+
+  /** An idea for a road is only drawn on the snow; an approved one has its timber laid out and pegged. */
+  private paving({ tx, ty, approved }: Plan, x: number, z: number, colour: RGB, bright: number): void {
+    this.fx.decal(Ring.Tile, x, z, 0.47, colour, (approved ? 0.6 : 0.85) * bright, 0.05, 0.92, 0.03);
+    if (!approved) return;
+    const { pen } = this;
+    pen.look = defaultLook();
+    pen.look.warm = 0.05;
+    pen.start(x, z, (tx + ty) % 2 ? Math.PI / 2 : 0).draw('paving.bearers');
+    if ((tx + ty * 2) % 3 === 0) pen.start(x + 0.4, z - 0.4, tx * 1.7).draw('paving.peg');
   }
 
   /** What the player is about to build, solid enough to judge. */

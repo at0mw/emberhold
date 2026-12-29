@@ -60,6 +60,8 @@ float frost = vState.x;
 float lit = step(0.3, vGlow);
 if (vGlow < -0.5) diffuseColor.rgb *= vTint.rgb;
 vec3 lamp = diffuseColor.rgb;
+// Warm lamps redden as they die, like any coal.
+if (lamp.r > lamp.b) lamp *= mix(vec3(1.0, 0.3, 0.12), vec3(1.0), smoothstep(0.05, 0.75, vState.y));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.08, 0.13), lit * (1.0 - min(vState.y, 1.0)));
 float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
 diffuseColor.rgb = mix(diffuseColor.rgb, grey * vec3(0.7, 0.95, 1.25) + vec3(0.03, 0.06, 0.1), frost * 0.75);

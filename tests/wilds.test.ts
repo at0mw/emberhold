@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_LENGTH, MAP_SIZE, MAX_POPULATION, NIGHT_START, SITES, START_STOCK, UNITS, WARMTH, WAVE_RADIUS, WILDS } from '../src/shared/config';
+import { DAY_LENGTH, EMBERS, MAP_SIZE, MAX_POPULATION, NIGHT_START, SITES, START_STOCK, UNITS, WARMTH, WAVE_RADIUS, WILDS } from '../src/shared/config';
 import type { Command, SiteKind, Unit, Vec2 } from '../src/shared/types';
 import { siteRect, tileAt } from '../src/sim/geometry';
 import { generateMap } from '../src/sim/mapgen';
 import { createWorld, type SimEnemy, type SimUnit } from '../src/sim/world';
-import { CENTRE, chooseFounders, harness, ids, raiders, type Harness } from './helpers';
+import { CENTRE, chooseFounders, harness, ids, onlyDo, raiders, type Harness } from './helpers';
 
 const fromHold = (p: Vec2) => Math.hypot(p.x - CENTRE, p.z - CENTRE);
 const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -91,6 +91,7 @@ describe('exploring', () => {
     const time = (hands: number) => {
       const h = harness(3);
       exploreAll(h);
+      onlyDo(h);
       const crew = h.units('worker').slice(0, hands), [site] = sitesOf(h, 'supplies');
       crew.forEach((u, i) => put(u, site.x + 1.5, site.z - 0.5 + i * 0.5));
       expect(reason(h, { type: 'interact', unitIds: ids(crew), targetId: site.id })).toBe('ok');
@@ -198,6 +199,7 @@ describe('cold and shelters', () => {
     expect(u.warmth).toBeGreaterThanOrEqual(WARMTH.resumeAt);
     h.state.stock.coal = 0;
     h.run(3, () => { h.state.enemies.clear(); h.state.stock.coal = 0; return false; });
+    h.run(EMBERS.coreFade, () => { h.state.enemies.clear(); h.state.stock.coal = 0; return false; });
     expect(h.buildings('core')[0].operational).toBe(false);
     expect(h.state.heat[tileAt(site.x + 1.5, site.z)]).toBeGreaterThan(35);
     // Dusk far from home: the stove, not the long walk.
@@ -229,6 +231,8 @@ describe('sleeping packs', () => {
     const guns = h.units('worker').slice(0, size);
     for (const u of guns) arm(u, h);
     h.run(40, () => guns.every((u) => u.kind === 'rifleman'));
+    // Soldiers, with no day jobs to wander off to.
+    h.sim.dispatch({ type: 'guardDuty', unitIds: ids(guns), always: true });
     return guns;
   };
   const beside = (units: Unit[], den: Vec2, reach: number) => {
@@ -282,6 +286,8 @@ describe('sleeping packs', () => {
     const guns = party(h, size);
     for (const u of guns) Object.assign(u.person, { traits: [] });
     beside(guns, den, 12);
+    // Or they would walk back to their posts.
+    h.sim.dispatch({ type: 'stop', unitIds: ids(guns) });
     for (const e of [...h.state.enemies.values()] as SimEnemy[]) if (e.lair?.packId !== den.id) h.state.enemies.delete(e.id);
     h.run(60, () => {
       const prey = packAt(h, den)[0];
@@ -293,21 +299,29 @@ describe('sleeping packs', () => {
   };
 
   it('falls to three rifles at the nearest den, which then holds the best loot, but not at the furthest', () => {
+    // About four in five succeed, so it takes more than a handful to tell.
+    const SEEDS = 20;
     let near = 0, far = 0;
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (let seed = 1; seed <= SEEDS; seed++) {
       const { h, den, guns, cleared } = raid(seed, 3, 0);
-      far += Number(raid(seed, 3, -1).cleared);
+      if (seed <= 6) far += Number(raid(seed, 3, -1).cleared);
       const finder = guns.find((u) => u.downed === null);
       if (!cleared || !finder) continue;
       near++;
       expect(reason(h, { type: 'interact', unitIds: [finder.id], targetId: den.id })).toBe('ok');
+      // Nobody else brings anything in meanwhile.
+      onlyDo(h);
+      const rest = ids([...h.state.units.values()].filter((u) => u !== finder && u.downed === null));
+      h.sim.dispatch({ type: 'stop', unitIds: rest });
+      for (const u of h.state.units.values()) u.carrying = null;
+      h.run(0.1);
       const { steel } = h.state.stock;
       inPeace(h, 25, () => den.progress >= 1);
       expect(den.loot!.steel).toBeGreaterThan(75);
       expect(h.state.stock.steel).toBe(steel + den.loot!.steel!);
     }
-    console.info(`three rifles cleared ${near}/6 nearest and ${far}/6 furthest dens`);
-    expect(near).toBeGreaterThanOrEqual(5);
+    console.info(`three rifles cleared ${near}/${SEEDS} nearest and ${far}/6 furthest dens`);
+    expect(near).toBeGreaterThanOrEqual(13);
     expect(far).toBeLessThanOrEqual(3);
   });
 });

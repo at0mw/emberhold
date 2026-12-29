@@ -51,6 +51,7 @@ export class NavGrid {
   private paving: { tiles: Uint8Array; cost: number; bounds: TileRect } | null = null;
 
   setPaving(paving: NavGrid['paving']) { this.paving = paving; }
+  get pavedBounds() { return this.paving?.bounds ?? null; }
 
   occupy(rect: TileRect, id: number, type: Occupancy) {
     eachTile(rect, (t) => {

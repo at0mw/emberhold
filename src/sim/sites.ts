@@ -5,6 +5,8 @@ import { distance, siteRect, tileAt, tileCentre } from './geometry';
 import { remember } from './morale';
 import { approach, faceToward } from './movement';
 import { packOf } from './packs';
+import { tellDiscovery } from './story';
+import { waitIfFar } from './watch';
 import { finishJob, setOrder } from './workers';
 import { addPerson, credit, DT, fullName, type SimSite, type SimUnit, type World } from './world';
 
@@ -36,7 +38,7 @@ function searchRefusal(w: World, site: SimSite) {
 export function search(w: World, u: SimUnit, siteId: number) {
   const site = w.state.sites.get(siteId);
   if (!site || site.progress >= 1 || u.unreachable || searchRefusal(w, site)) {
-    finishJob(u);
+    endErrand(u);
     return;
   }
   u.targetId = site.id;
@@ -52,17 +54,23 @@ export function search(w: World, u: SimUnit, siteId: number) {
   complete(w, u, site);
 }
 
+function endErrand(u: SimUnit) {
+  finishJob(u);
+  waitIfFar(u);
+}
+
 function complete(w: World, finder: SimUnit, site: SimSite) {
   const at = { x: site.x, z: site.z };
   site.loot = site.contents;
   credit(w, site.loot, 1);
   w.events.push({ type: 'siteDone', siteId: site.id, at });
+  const found = site.kind === 'survivor' ? rescue(w, finder, site) : null;
+  tellDiscovery(w, finder, site, found);
   switch (site.kind) {
     case 'shelter':
       w.heatDirty = true;
       remember(w, finder, 'I lit a stove at the end of the world. It caught first time.', 6, 1);
       break;
-    case 'survivor': rescue(w, finder, site); break;
     case 'mast':
       reveal(w, at, WILDS.mastReveal);
       remember(w, finder, 'From up there you can see how small we are. And how warm.', 6, 1);
@@ -71,19 +79,21 @@ function complete(w: World, finder: SimUnit, site: SimSite) {
   }
 }
 
-function rescue(w: World, finder: SimUnit, site: SimSite) {
+function rescue(w: World, finder: SimUnit, site: SimSite): SimUnit | null {
   const { person } = site;
-  if (!person) return;
+  if (!person) return null;
   site.person = null;
   const tile = w.nav.nearestFree('unit', site.x, site.z + 1.5, tileAt(finder.x, finder.z));
   const u = addPerson(w, { ...person, since: w.state.weather.day }, 'worker', tile === null ? finder : tileCentre(tile));
   u.warmth = STRANDED_WARMTH;
+  waitIfFar(u);
   remember(w, u, `I had stopped counting the days when ${finder.person.first} knocked on the hatch.`, 20, 2.5);
   remember(w, finder, `${u.person.first} would not let go of my sleeve all the way out.`, 10, 1.5);
   for (const o of w.state.units.values()) {
     if (o !== u && o !== finder) remember(w, o, `They found ${fullName(u.person)} alive out there.`, 5, 1);
   }
   w.events.push({ type: 'arrived', unitId: u.id, at: { x: u.x, z: u.z } });
+  return u;
 }
 
 export const isRelit = (site: SimSite) => site.kind === 'shelter' && site.progress >= 1;

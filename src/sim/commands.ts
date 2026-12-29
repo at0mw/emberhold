@@ -1,17 +1,20 @@
 import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/config';
 import type { Command, CommandResult, Outfit, Vec2 } from '../shared/types';
 import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
-import { breakGround, nearestIdleWorker, placeRefusal } from './construction';
-import { buildingCentre, distance } from './geometry';
+import { isCurfewed } from './behaviour';
+import { breakGround, placeRefusal } from './construction';
+import { buildingCentre, buildingRect, distance } from './geometry';
 import { assignHome } from './homes';
 import { formationSlots } from './movement';
 import { orderInteract } from './orders';
 import { orderEquip } from './outfits';
-import { liftPaving, pave, readTiles } from './paving';
-import { approve, erasePlans, outline } from './plans';
+import { liftPaving, readTiles } from './paving';
+import { approve, erasePlans, markPaving, outline } from './plans';
 import { usePower } from './powers';
-import { goIdle, setOrder } from './workers';
-import { credit, missingResource, isAdult, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
+import { setGuardDuty } from './watch';
+import { isOwnMaster, mostWilling, prioritise, resumeWork, seekWork, setTarget } from './work';
+import { goIdle, setOrder, updateDomes } from './workers';
+import { canWork, credit, missingResource, isAdult, isArmed, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
 
 const OK: CommandResult = { ok: true };
 const fail = (reason: string): CommandResult => ({ ok: false, reason });
@@ -20,6 +23,13 @@ const result = (reason: string | null) => (reason === null ? OK : fail(reason));
 type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
 
 export function dispatch(w: World, command: Command): CommandResult {
+  const outcome = carryOut(w, command);
+  // Whoever was called away no longer has a place in the dome, even with time frozen.
+  updateDomes(w);
+  return outcome;
+}
+
+function carryOut(w: World, command: Command): CommandResult {
   if (w.state.status !== 'playing') return fail('The game is over');
   if (w.state.founding) {
     if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null));
@@ -31,8 +41,12 @@ export function dispatch(w: World, command: Command): CommandResult {
     case 'move': return move(w, command);
     case 'interact': return interact(w, command);
     case 'stop': return stop(w, command);
+    case 'prioritise': return withUnits(livingUnits(w, command.unitIds), (units) => thenSeek(w, units, prioritise(units, command.priorities)));
+    case 'resumeWork': return withUnits(ableUnits(w, command.unitIds), (units) => thenSeek(w, units, resumeWork(units)));
+    case 'guardDuty': return withUnits(livingUnits(w, command.unitIds), (units) => thenSeek(w, units, setGuardDuty(w, units, !!command.always)));
+    case 'target': return result(setTarget(w, command.resource, command.amount));
     case 'build': return build(w, command);
-    case 'pave': return result((command.lift ? liftPaving : pave)(w, readTiles(command.tiles)));
+    case 'pave': return paveTiles(w, command);
     case 'plan': return result(outline(w, command.kind, readTiles(command.at)));
     case 'approve': return approvePlans(w, command);
     case 'unplan': return result(erasePlans(w, command.planIds));
@@ -69,6 +83,9 @@ function ableUnits(w: World, ids: number[]): SimUnit[] | string {
   return downed !== null ? `${person.first} is down and needs help` : `${person.first} is still a child, let them play`;
 }
 
+const withUnits = (units: SimUnit[] | string, act: (units: SimUnit[]) => string | null) =>
+  (typeof units === 'string' ? fail(units) : units.length === 0 ? fail('Nobody selected') : result(act(units)));
+
 function withBuilding(w: World, id: number, act: (b: SimBuilding) => CommandResult) {
   const building = w.state.buildings.get(id);
   return building ? act(building) : fail('That building is gone');
@@ -81,8 +98,22 @@ function move(w: World, command: CommandOf<'move'>) {
   markOrdered(w, units);
   const slots = formationSlots(w, units, clampToMap(command));
   units.forEach((u, i) => setOrder(u, { type: 'move', to: slots[i], attack: !!command.attackMove }));
-  for (const u of units) u.activity = 'idle';
+  units.forEach((u, i) => askToWait(u, slots[i]));
   return OK;
+}
+
+function askToWait(u: SimUnit, at: Vec2) {
+  u.waiting = true;
+  if (isArmed(u)) u.guard.post = { x: at.x, z: at.z };
+}
+
+/** Lets those free to choose set about it at once. */
+function thenSeek(w: World, units: SimUnit[], refusal: string | null) {
+  if (refusal !== null) return refusal;
+  // Kept from tick to tick, but not in a save.
+  w.enemyHash.rebuild(w.state.enemies.values());
+  for (const u of units) if (isOwnMaster(u) && !u.alarm && !u.retreating && !u.tending && !isCurfewed(w, u)) seekWork(w, u);
+  return null;
 }
 
 function interact(w: World, command: CommandOf<'interact'>) {
@@ -97,6 +128,9 @@ function interact(w: World, command: CommandOf<'interact'>) {
     if (refusal === null) {
       accepted = true;
       markOrdered(w, [u]);
+      // Sent to stand by something rather than to work on it.
+      if (u.order.type === 'move') askToWait(u, u.order.to);
+      else if (!patient) u.waiting = false;
       if (patient) break;
     } else reason = refusal;
   }
@@ -112,7 +146,10 @@ function stop(w: World, command: CommandOf<'stop'>) {
   const units = ableUnits(w, command.unitIds);
   if (typeof units === 'string') return fail(units);
   markOrdered(w, units);
-  units.forEach(goIdle);
+  for (const u of units) {
+    goIdle(u);
+    askToWait(u, u);
+  }
   return OK;
 }
 
@@ -125,14 +162,23 @@ function build(w: World, { kind, tx, ty, workerIds }: CommandOf<'build'>) {
 
   const crew = crewOf(w, workerIds);
   // A site placed with nobody selected still gets a builder if anyone is free.
-  const volunteer = crew.length === 0 ? nearestIdleWorker(w, buildingCentre(site)) : null;
+  const volunteer = crew.length === 0 ? mostWilling(w, buildingCentre(site), buildingRect(site), Infinity, true) : null;
   if (volunteer) crew.push(volunteer);
   markOrdered(w, crew);
-  for (const u of crew) orderInteract(w, u, site.id);
+  for (const u of crew) {
+    u.waiting = false;
+    orderInteract(w, u, site.id);
+  }
   return OK;
 }
 
-const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => u.kind === 'worker' && u.downed === null);
+const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => canWork(u) && u.downed === null);
+
+function paveTiles(w: World, { tiles, lift, unitIds }: CommandOf<'pave'>) {
+  if (lift) return result(liftPaving(w, readTiles(tiles)));
+  const crew = crewOf(w, Array.isArray(unitIds) ? unitIds : []);
+  return result(markPaving(w, readTiles(tiles), crew));
+}
 
 function approvePlans(w: World, { planIds, approved, workerIds }: CommandOf<'approve'>) {
   const crew = crewOf(w, workerIds);

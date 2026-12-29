@@ -9,6 +9,10 @@ export const LIGHT = {
   rail: [2.6, 1.5, 0.6], ice: [0.55, 1.5, 2.3], frost: [0.75, 0.9, 1.05], red: [2.2, 0.25, 0.12], green: [0.5, 2.0, 0.6],
 } as const satisfies Record<string, RGB>;
 
+/** Fire of a given strength: `full` when it burns well, a dull red as it dies. */
+export const dying = (full: RGB, fire: number): RGB =>
+  (fire >= 1 ? full : [full[0] * (0.55 + 0.45 * fire), full[1] * (0.18 + 0.82 * fire * fire), full[2] * (0.1 + 0.9 * fire * fire)]);
+
 export enum Shape { Glow, Smoke, Shard, Star, Flake, Flame, Heart, Chevron, Cross }
 
 export interface ParticleOptions {

@@ -3,7 +3,9 @@ import {
   ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
 import { BUILDINGS } from '../../shared/config';
-import type { BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
+import type { Building, BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
+import { isExplored } from '../entities/climate';
+import { fireIn, gutter } from '../embers';
 import type { Mood } from './mood';
 
 export const GLOW_COUNT = 8;
@@ -24,8 +26,13 @@ const GLOWS: Partial<Record<BuildingKind, GlowSpec>> = {
 /** A relit shelter: the only warm light for miles. */
 const SHELTER: GlowSpec = { colour: new Color(1, 0.5, 0.2), power: 9, height: 1.1, reach: 9, rank: 60 };
 
+/** Whatever burns at the bottom of a stirring burrow. */
+const BURROW: GlowSpec = { colour: new Color(0.1, 1, 0.62), power: 2.6, height: 1.7, reach: 12, rank: 45 };
+
 /** Somewhere a lamp could stand. */
-interface Source { id: number; kind: BuildingKind | 'shelter'; x: number; z: number; spec: GlowSpec }
+interface Source { id: number; kind: BuildingKind | 'shelter' | 'burrow'; x: number; z: number; spec: GlowSpec; building?: Building }
+/** Coals about to go out. */
+const EMBER_RED = new Color(1, 0.13, 0.03);
 const LAMPLIGHT = new Color(1, 0.72, 0.47);
 const FLARE_COLOUR = new Color(1, 0.86, 0.6);
 
@@ -34,6 +41,8 @@ class Glow {
   readonly light = new PointLight(0xffffff, 0, 10, 1.8);
   source: Source | null = null;
   level = 0;
+  /** What is left of the fire behind it, smoothed. */
+  fire = 1;
   private readonly phase = Math.random() * 100;
 
   constructor() { this.light.position.set(0, -50, 0); }
@@ -123,14 +132,17 @@ export class Lighting {
       const { source, light } = glow;
       if (source) {
         const { spec, kind } = source, home = kind === 'habitat';
-        const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.3 : kind === 'park' ? 0.6 + state.tier * 0.4 : 1;
+        const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.3 : kind === 'park' ? 0.6 + state.tier * 0.4 : kind === 'burrow' ? 1 + 0.4 * Math.sin(elapsed * 2.6) : 1;
         light.position.set(source.x, home ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, source.z);
         light.color.copy(spec.colour);
         // Up close, lamplight rather than furnace light, so that faces and fabrics keep their own colours.
         const indoors = home ? close : kind === 'greenhouse' ? close * 0.8 : 0;
         light.color.lerp(LAMPLIGHT, indoors);
-        light.distance = spec.reach * (1 + mood.surge * 0.25);
-        light.intensity = spec.power * boost * strength * (1 - indoors * 0.4) * glow.level * glow.flicker(elapsed);
+        glow.fire = MathUtils.damp(glow.fire, source.building ? fireIn(source.building, state) : 1, 3.5, dt);
+        if (state.embers === 1 && glow.fire > 0.995) glow.fire = 1;
+        light.color.lerp(EMBER_RED, 1 - glow.fire);
+        light.distance = spec.reach * (1 + mood.surge * 0.25) * (0.5 + 0.5 * glow.fire);
+        light.intensity = spec.power * boost * strength * (1 - indoors * 0.4) * glow.level * glow.flicker(elapsed) * (0.14 + 0.86 * glow.fire) * gutter(elapsed, 0, glow.fire);
       } else {
         light.intensity = 0;
       }
@@ -142,13 +154,14 @@ export class Lighting {
   /** The lit places that matter most to what is on screen. */
   private chooseSources(state: Readonly<GameState>, target: Vec2, close: number): Source[] {
     const sources: Source[] = [];
-    for (const { id, kind, tx, ty, operational } of state.buildings.values()) {
-      const spec = GLOWS[kind], half = BUILDINGS[kind].size / 2;
-      if (operational && spec) sources.push({ id, kind, x: tx + half, z: ty + half, spec });
+    for (const building of state.buildings.values()) {
+      const { id, kind, tx, ty, operational } = building, spec = GLOWS[kind], half = BUILDINGS[kind].size / 2;
+      if (operational && spec) sources.push({ id, kind, x: tx + half, z: ty + half, spec, building });
     }
     for (const { id, kind, x, z, found, progress } of state.sites.values()) {
       if (kind === 'shelter' && found && progress >= 1) sources.push({ id, kind, x, z, spec: SHELTER });
     }
+    for (const { id, x, z, stirring } of state.burrows.values()) if (stirring && isExplored(state, x, z)) sources.push({ id, kind: 'burrow', x, z, spec: BURROW });
     const score = ({ x, z, spec }: Source) => {
       const away = Math.hypot(x - target.x, z - target.z);
       // The room being looked into must have its lamp lit, however busy the hold.

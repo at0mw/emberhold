@@ -14,7 +14,7 @@ export interface Look {
 }
 export const defaultLook = (): Look => ({ frost: 0, glow: 1, warm: 0, flash: 0, r: 1, g: 1, b: 1, cut: UNCUT, melt: 0 });
 
-export interface Part { geometry: BufferGeometry; surface: Surface }
+export interface Part { geometry: BufferGeometry; surface: Surface; /** Small, or lost in the shadow of what it hangs on: casts none of its own. */ shadeless?: boolean }
 
 interface Slot { mesh: InstancedMesh; state: InstancedBufferAttribute; tint: InstancedBufferAttribute; melt: InstancedBufferAttribute; count: number }
 
@@ -82,7 +82,8 @@ export class PartBatch {
     mesh.frustumCulled = false;
     mesh.name = slotKey;
     if (surface === 'solid') {
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true;
+      mesh.castShadow = !part.shadeless;
       mesh.customDepthMaterial = this.shadow;
     } else {
       mesh.renderOrder = surface === 'ghost' ? 4 : 2;

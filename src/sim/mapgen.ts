@@ -1,5 +1,6 @@
 import { BUILDINGS, MAP_SIZE, NODES, WAVE_RADIUS, WILDS } from '../shared/config';
 import type { NodeKind, Vec2 } from '../shared/types';
+import { digBurrows, isAtBurrow } from './burrows';
 import { reveal } from './exploration';
 import { CENTRE, distance, inBounds, isLargeNode, nodeRect, siteRect, tileAt, tileIndex, type TileRect } from './geometry';
 import type { Rng } from './rng';
@@ -36,7 +37,7 @@ export function generateMap(w: World) {
   for (const to of near) corridors.push({ from: CENTRE, to, halfWidth: 1.2 });
   const deposits = [...near, ...placeRichDeposits(w, near)];
   const sites = placeSites(w, deposits);
-  const isClear = (p: Vec2) => deposits.every((d) => distance(p, d) > 2.4)
+  const isClear = (p: Vec2) => !isAtBurrow(w, p, 0.8) && deposits.every((d) => distance(p, d) > 2.4)
     && sites.every((s) => distance(p, s) > SITE_CLEARING[s.kind])
     && corridors.every((c) => segmentDistance(p, c.from, c.to) > (distance(p, CENTRE) < WOODS ? Math.min(c.halfWidth, INNER_LANE_HALF_WIDTH) : c.halfWidth));
 
@@ -45,7 +46,7 @@ export function generateMap(w: World) {
     ...[...w.state.nodes.values()].filter((n) => n.kind !== 'pine').map(nodeRect),
     ...sites.map(siteRect), ...w.lanes.map((lane) => ({ x0: Math.floor(lane.x), y0: Math.floor(lane.z), x1: Math.floor(lane.x), y1: Math.floor(lane.z) })),
   ]);
-  for (const lane of w.lanes) { const id = w.nextId++; w.state.burrows.set(id, { id, x: lane.x, z: lane.z, stirring: false }); }
+  digBurrows(w);
   scatterSleepers(w);
   reveal(w, CENTRE, WILDS.homeRadius);
 }
@@ -68,6 +69,7 @@ function depositPlacer(w: World, placed: Vec2[], spacing: number) {
         ? { x: Math.round(p.x), z: Math.round(p.z) }
         : { x: Math.floor(p.x) + 0.5, z: Math.floor(p.z) + 0.5 };
       if (Math.min(at.x, at.z) < 5 || Math.max(at.x, at.z) > MAP_SIZE - 5) continue;
+      if (isAtBurrow(w, at, 1.5)) continue;
       if (placed.some((other) => distance(at, other) < spacing)) continue;
       addNode(w, kind, at.x, at.z, Math.round(NODES[kind].amount * richness));
       placed.push(at);

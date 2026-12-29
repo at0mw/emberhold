@@ -40,10 +40,21 @@ export const JOBS: Record<JobKind, { name: string; description: string }> = {
   coal: { name: 'Coal', description: 'Digs the nearest safe coal seam.' },
   wood: { name: 'Wood', description: 'Fells the nearest safe trees.' },
   steel: { name: 'Steel', description: 'Salvages the nearest safe wreck.' },
-  building: { name: 'Building', description: 'Raises what is planned and repairs what is damaged.' },
+  building: { name: 'Building', description: 'Mends what is badly damaged, raises what is planned, then mends the rest.' },
 };
 /** Villagers find work for themselves only this close to the Core. */
 export const WORK_RADIUS = 40;
+/** Running out of coal: a warning, then a dying fire, then the cold. */
+export const EMBERS = {
+  /** Seconds of coal left, at the present rate of burning, at which to warn. */
+  warnings: [90, 30],
+  /** Seconds for the heat to fade once coal is gone. Pylons go first, the Core holds out longest. */
+  pylonFade: 20, coreFade: 75,
+  /** Coal villagers keep in hand from the start, until the player changes it. */
+  startingTarget: 120,
+};
+/** Armed people working by day do so at this rate: the rifle stays on their back. */
+export const ARMED_WORK = 0.75;
 export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
@@ -132,6 +143,8 @@ export const COMFORT = {
 /** Per tile. `speed` multiplies the walking speed of people (never the frozen); `names` are shown to the player. */
 export const PAVING = {
   hotkey: 'R', cost: { wood: 2 } as Cost,
+  /** Seconds for an average villager to lay one tile. */
+  layTime: 0.4,
   speed: { 1: 1.25, 2: 1.4, 3: 1.6 } as Record<Tier, number>,
   names: { 1: 'Boardwalk', 2: 'Cobbled road', 3: 'Heated causeway' } as Record<Tier, string>,
 };

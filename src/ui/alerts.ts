@@ -1,11 +1,14 @@
 import { toScreen, cameraAxes } from '../input/projection';
 import { nextAge } from '../input/comfort';
 import { costEntries } from '../input/entities';
-import { canAct, isSoldier, listWords } from '../input/people';
+import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { distance } from '../input/wilds';
-import { BUILDINGS, CLIMATE, FINAL_WAVE, SITES, TIERS } from '../shared/config';
+import { BUILDINGS, BURROWS, CLIMATE, EMBERS, FINAL_WAVE, SITES, TIERS } from '../shared/config';
 import type { GameEvent, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
+import { createFireWarning } from './fire';
+import { load, save } from './storage';
+import { fuelLeft, knownSeams } from '../input/fuel';
 import type { Beacon, Component, HudContext } from './context';
 import { button, degrees, h, setText } from './dom';
 import { icon } from './icons';
@@ -15,7 +18,7 @@ import { bestShot } from './people';
 import { face } from './portrait';
 
 type Tone = 'warm' | 'cold' | 'danger';
-interface ToastOptions { icon: string; text: string; tone: Tone; point?: Vec2; key: string; quietFor?: number; people?: Unit[]; onclick?: () => void; urgent?: boolean; seconds?: number; action?: string }
+interface ToastOptions { icon: string; text: string; tone: Tone; point?: Vec2; key: string; quietFor?: number; people?: Unit[]; onclick?: () => void; urgent?: boolean; seconds?: number; action?: string; /** Takes the place of earlier news with the same key. */ replaces?: boolean }
 
 const TOAST_SECONDS = 6;
 const MAX_TOASTS = 4;
@@ -32,12 +35,12 @@ const RESCUE_REACH = 6;
 const CRAFT: Record<SkillKind, string> = { labour: 'labourer', building: 'builder', farming: 'farmer', shooting: 'shot' };
 
 /** What stops time by itself, for those who asked for it. */
-const ALARMING: ReadonlySet<GameEvent['type']> = new Set(['downed', 'waveIncoming', 'packWoken']);
+const ALARMING: ReadonlySet<GameEvent['type']> = new Set(['downed', 'waveIncoming', 'packWoken', 'burrowStirring', 'outOfCoal']);
 
 export function createToasts({ stage }: HudContext) {
   const element = h('section', { class: 'toasts', label: 'Alerts', live: 'polite' });
   const lastShown = new Map<string, number>();
-  const live: { node: HTMLElement; left: number }[] = [];
+  const live: { node: HTMLElement; left: number; key: string }[] = [];
   let now = 0;
 
   const remove = (index: number) => {
@@ -48,17 +51,20 @@ export function createToasts({ stage }: HudContext) {
 
   return {
     element,
-    show({ icon: glyph, text, tone, point, key, quietFor = 0, people = [], onclick, urgent, seconds = TOAST_SECONDS, action = 'View' }: ToastOptions) {
+    show({ icon: glyph, text, tone, point, key, quietFor = 0, people = [], onclick, urgent, seconds = TOAST_SECONDS, action, replaces }: ToastOptions) {
       if (now - (lastShown.get(key) ?? -Infinity) < quietFor) return;
       lastShown.set(key, now);
+      if (replaces) this.clear(key);
       const content = [...(people.length ? people.map((unit) => face(unit.person, unit.kind)) : [icon(glyph)]), h('span', {}, text)];
       const look = onclick ?? (point && (() => stage.focus(point)));
       const style = `toast toast--${tone}${people.length ? ' toast--people' : ''}${urgent ? ' is-urgent' : ''}`;
-      const node = look ? button({ class: style, onclick: look }, ...content, h('small', {}, action)) : h('div', { class: style }, ...content);
+      const node = look ? button({ class: style, onclick: look }, ...content, action ? h('b', { class: 'toast-do' }, action) : h('small', {}, 'View')) : h('div', { class: style }, ...content);
       element.prepend(node);
-      live.push({ node, left: seconds });
+      live.push({ node, left: seconds, key });
       if (live.length > MAX_TOASTS) remove(0);
     },
+    /** Take back what is no longer so. */
+    clear(key: string) { for (let i = live.length - 1; i >= 0; i--) if (live[i].key === key) remove(i); },
     update(dt: number) {
       now += dt;
       for (let i = live.length - 1; i >= 0; i--) if ((live[i].left -= dt) <= 0) remove(i);
@@ -102,7 +108,7 @@ export function createBanners() {
 }
 
 /** Arrows at the edge of the view for beacons that are out of sight. */
-const EDGE_ICON: Record<Beacon['kind'], string> = { attack: 'attack', cold: 'snow', wave: 'husk', downed: 'help', pod: 'pod', site: 'wilds', pack: 'stalker' };
+const EDGE_ICON: Record<Beacon['kind'], string> = { attack: 'attack', cold: 'snow', wave: 'husk', downed: 'help', pod: 'pod', site: 'wilds', pack: 'stalker', burrow: 'burrow' };
 
 function createEdgeMarkers({ beacons, stage, state, controller }: HudContext) {
   const element = h('div', { class: 'edge-markers' });
@@ -147,7 +153,7 @@ function createEdgeMarkers({ beacons, stage, state, controller }: HudContext) {
     update() {
       for (const [beacon, { node }] of nodes) if (!beacons.includes(beacon)) { node.remove(); nodes.delete(beacon); }
       if (!beacons.length) return;
-      obstacles = [...element.closest('.play')!.querySelectorAll<HTMLElement>('.objective, .plan-bar, .roster, .toasts, .dock, .compass')].map((panel) => panel.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
+      obstacles = [...element.closest('.play')!.querySelectorAll<HTMLElement>('.objective, .plan-bar, .fire, .roster, .toasts, .dock, .compass')].map((panel) => panel.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
       for (const beacon of beacons) {
         const person = state.units.get(beacon.unitId ?? -1);
         let marker = nodes.get(beacon);
@@ -174,6 +180,7 @@ export function createAlerts(context: HudContext): Component {
   const toasts = createToasts(context);
   const banners = createBanners();
   const edges = createEdgeMarkers(context);
+  const fire = createFireWarning(context, dig);
   let clockSeconds = 0;
   let podBeacon: Beacon | null = null;
   let warnings = 0;
@@ -197,15 +204,15 @@ export function createAlerts(context: HudContext): Component {
     warnings = wave.timeUntil <= LAST_WARNING ? 2 : 1;
     if (!first && guards.length) return;
     const from = describeEntries(wave.entries);
-    for (const entry of wave.entries) raise(entry, 'wave', 'The first attack comes from here', 14);
+    for (const entry of wave.entries) raise(entry, 'wave', 'The first raiders come up here', 14);
     if (guards.length) {
       const names = guards.map(({ person }) => person.first);
-      toasts.show({ icon: 'rifleman', text: `The first attack comes at dusk, from ${from}. ${listWords(names)} ${names.length > 1 ? 'are' : 'is'} armed`, tone: 'warm', key: 'dusk', people: guards.slice(0, 3), point: wave.entries[0], seconds: 14 });
+      toasts.show({ icon: 'rifleman', text: `The first raiders climb out at dusk, in ${from}. ${listWords(names)} ${names.length > 1 ? 'are' : 'is'} armed`, tone: 'warm', key: 'dusk', people: guards.slice(0, 3), point: wave.entries[0], seconds: 14 });
       return;
     }
     const able = [...state.units.values()].filter(canAct);
     toasts.show({
-      icon: 'attack', text: `${first ? 'The first attack comes at dusk' : `Attack in ${Math.ceil(wave.timeUntil)} seconds`}, from ${from}, and nobody is armed`, tone: 'danger', key: 'dusk', urgent: true, seconds: 16,
+      icon: 'attack', text: `${first ? 'The first raiders climb out at dusk' : `Attack in ${Math.ceil(wave.timeUntil)} seconds`}, in ${from}, and nobody is armed`, tone: 'danger', key: 'dusk', urgent: true, seconds: 16,
       action: 'Pick your best shot', onclick: () => { const best = bestShot(able); if (best && state.units.has(best.id)) controller.visit(best.id); },
     });
   }
@@ -220,6 +227,30 @@ export function createAlerts(context: HudContext): Component {
     // A mast shows many at once: one line for all of them.
     if (sites.length > 1) toasts.show({ icon: 'wilds', text: `${sites.length} places found out in the wilds`, tone: 'warm', key: 'found-many', seconds: 9 });
     else toasts.show({ icon: site.kind, text: `Found: ${SITES[site.kind].name.toLowerCase()}. ${SITES[site.kind].description}`, tone: site.kind === 'den' ? 'danger' : 'warm', key: `found-${site.id}`, point: site, seconds: 9 });
+  }
+
+  /** Several may stir in one breath: one line for all, and a mark at each. */
+  function stir(at: Vec2[]) {
+    if (!at.length) return;
+    for (const point of at) raise(point, 'burrow', 'They are coming up here', BURROWS.warning);
+    controller.lastAlert = { point: { ...at[0] }, at: performance.now() };
+    toasts.show({ icon: 'burrow', text: `They are coming up in ${describeEntries(at)}`, tone: 'danger', key: 'burrow', point: at[0], seconds: 14 });
+  }
+
+  /** Whoever can be spared goes, and the player hears who. */
+  function dig() {
+    const party = controller.sendForCoal();
+    if (party.length) toasts.show({ icon: 'coal', text: `${nameList(party.map(({ person }) => person))} ${party.length > 1 ? 'are' : 'is'} off to dig coal`, tone: 'warm', key: 'coal', people: party, replaces: true, onclick: () => controller.visit(party[0].id) });
+  }
+
+  function warnOfCoal(secondsLeft: number, tonight: boolean) {
+    const critical = secondsLeft <= EMBERS.warnings[1];
+    const text = tonight ? 'Not enough coal to last the night' : `Coal for ${Math.round(secondsLeft)} seconds`;
+    const way = knownSeams(state).length ? { onclick: dig, action: 'Send people to coal' } : {};
+    toasts.show({ icon: 'coal', text: way.onclick ? text : `${text}, and no safe seam is known. Send someone out to look`, tone: critical ? 'danger' : 'warm', urgent: critical, key: 'coal', seconds: critical ? 20 : 14, replaces: true, ...way });
+    if (load('knowsCoal')) return;
+    save('knowsCoal', '1');
+    toasts.show({ icon: 'overdrive', text: 'The Core and every pylon burn coal, day and night. Each new pylon burns more', tone: 'warm', key: 'coal-hint', seconds: 16 });
   }
 
   function finish(site: Site, rescued: Unit | undefined) {
@@ -264,7 +295,7 @@ export function createAlerts(context: HudContext): Component {
         return banners.show({ key: 'night', title: 'Night falls', subtitle: 'Keep the fire fed', tone: 'cold' });
       case 'waveIncoming': {
         const from = describeEntries(event.entries);
-        banners.show({ key: 'night', title: event.number === FINAL_WAVE ? 'The last night' : 'Night falls', subtitle: `Wave ${event.number} walks in from ${from}`, tone: 'danger' });
+        banners.show({ key: 'night', title: event.number === FINAL_WAVE ? 'The last night' : 'Night falls', subtitle: `Wave ${event.number} climbs out in ${from}`, tone: 'danger' });
         for (const entry of event.entries) raise(entry, 'wave', `Wave ${event.number}`, 16);
         if (event.entries[0]) controller.lastAlert = { point: event.entries[0], at: performance.now() };
         return;
@@ -312,7 +343,11 @@ export function createAlerts(context: HudContext): Component {
         if (MILESTONES[event.level]) tell([event.unitId], ([name]) => `${name} is now ${article(MILESTONES[event.level])} ${CRAFT[event.skill]}`);
         return;
       case 'outOfCoal':
-        return toasts.show({ icon: 'coal', text: 'Out of coal. The fires are dying', tone: 'danger', key: 'coal', quietFor: 15 });
+        return toasts.clear('coal');
+      case 'coalLow': return warnOfCoal(event.secondsLeft, event.tonight);
+      case 'relit':
+        toasts.clear('coal');
+        return banners.show({ key: 'fire', title: 'The fire burns again', subtitle: Number.isFinite(fuelLeft(state)) ? `Coal for ${Math.round(fuelLeft(state))} seconds. Keep it coming` : 'Keep the coal coming', tone: 'warm' });
       case 'buildingDestroyed':
         return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} lost`, tone: 'danger', point: event.at, key: `lost-${event.kind}`, quietFor: event.kind === 'barrier' || event.kind === 'tree' ? 10 : 0 });
       case 'buildingComplete':
@@ -330,20 +365,24 @@ export function createAlerts(context: HudContext): Component {
   }
 
   return {
-    element: h('div', { class: 'alerts' }, edges.element, toasts.element, banners.element),
-    update({ dt, events }) {
+    element: h('div', { class: 'alerts' }, edges.element, toasts.element, fire.element, banners.element),
+    update(frame) {
+      const { dt, events } = frame;
       clockSeconds += dt;
       const finished = events.flatMap((event) => (event.type === 'siteDone' ? state.sites.get(event.siteId) ?? [] : [])).map((site) => ({ site, rescued: site.kind === 'survivor' ? rescuedAt(site) : undefined }));
       const rescued = new Set(finished.flatMap((done) => done.rescued?.id ?? []));
       for (const event of events) handle(event, rescued);
       for (const done of finished) finish(done.site, done.rescued);
       discover(events.flatMap((event) => (event.type === 'siteFound' ? state.sites.get(event.siteId) ?? [] : [])));
+      stir(events.flatMap((event) => (event.type === 'burrowStirring' ? [event.at] : [])));
       forewarn();
+      for (const { icon: glyph, text } of controller.notices.splice(0)) toasts.show({ icon: glyph, text, tone: 'danger', key: text, seconds: 10, replaces: true });
       if (preferences.autoFreeze && !session.frozen && events.some(({ type }) => ALARMING.has(type))) controller.toggleFreeze();
       track();
       for (let i = beacons.length - 1; i >= 0; i--) if (beacons[i].expires <= clockSeconds) beacons.splice(i, 1);
       toasts.update(dt);
       banners.update(dt);
+      fire.update(frame);
       edges.update();
     },
   };

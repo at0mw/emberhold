@@ -17,6 +17,7 @@ import { paveRefusal } from './paving';
 import { planRefusal, updatePlans } from './plans';
 import { updatePowers } from './powers';
 import { readWorld, writeWorld } from './save';
+import { updateStory } from './story';
 import { advanceTier } from './tier';
 import { updateWarmth } from './warmth';
 import { prepareWaves, updateWaves } from './waves';
@@ -57,6 +58,13 @@ function tick(w: World) {
   const { state } = w;
   rememberPositions(w);
   if (state.status !== 'playing' || state.founding) return;
+  const already = w.events.length;
+  live(w);
+  updateStory(w, w.events.slice(already));
+}
+
+function live(w: World) {
+  const { state } = w;
   state.time = ++w.tick * DT;
   updateClimate(w);
   updatePowers(w);

@@ -55,7 +55,7 @@ export interface HudActions {
   readonly resumed: { day: number; population: number; savedAt: number } | null;
 }
 
-/** src/audio/index.ts exports createAudio(game, session): AudioLayer */
+/** src/audio/index.ts exports createAudio(game, session, stage): AudioLayer */
 export interface AudioLayer { update(frame: Frame): void; muted: boolean }
 
 /**

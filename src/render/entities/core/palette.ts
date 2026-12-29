@@ -14,8 +14,12 @@ export const C = {
   snow: 0xeaf2fb, snowShade: 0xc3d6ea, bark: 0x4d3b36, pine: 0x4a8a7d, pineDark: 0x3a7272,
   rock: 0x6b7888, coal: 0x2b3240, coalLight: 0x4c5870,
   leaf: 0x5fae3c, leafLight: 0x9ad14b, leafDark: 0x35752f, soil: 0x4a2f22, tomato: 0xe8452c,
+  // raiders: ashen skin gone blue with frostbite, and whatever fell from orbit
+  ash: 0xa9aaa4, ashDark: 0x737a7c, bitten: 0x343a47, bone: 0xf0e2bd, hide: 0x3a3636, hideLight: 0x5d5751, scrap: 0x55626d, scrapDark: 0x2c343c, scrapRust: 0x6b4334, hull: 0x9a8f7c,
+  // broken ground
+  earth: 0x3b312c, earthDark: 0x221d1d, slush: 0x7f8c9e,
   // the frozen
-  ice: 0xa9dcf5, iceDeep: 0x5c9ccc, iceDark: 0x3a6488, flesh: 0x86a3b8, fleshDark: 0x5a7690, rag: 0x3c4d66,
+  ice: 0xa9dcf5, iceDeep: 0x5c9ccc, iceDark: 0x3a6488, rag: 0x3c4d66,
   eye: 0x5fe6ff,
   skin: 0xd9a27c, fur: 0xf0e4cf, glove: 0x3a2c28,
 } as const;

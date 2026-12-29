@@ -47,7 +47,8 @@ export function retreatToWarmth(w: World, u: SimUnit): boolean {
     return false;
   }
   u.activity = 'warming';
-  u.targetId = null;
+  // Their place in a dome is kept for them.
+  u.targetId = u.order.type === 'farm' ? u.order.buildingId : null;
   u.planted = false;
 
   const goalTile = u.goal && 'point' in u.goal ? tileAt(u.goal.point.x, u.goal.point.z) : null;

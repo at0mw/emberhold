@@ -1,6 +1,6 @@
 import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, SITES } from '../shared/config';
 import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Unit, Vec2 } from '../shared/types';
-import { fullHealth, fullName } from './people';
+import { fullHealth, fullName, isOnWatch } from './people';
 import { planCentre, planName } from './plans';
 
 export type Entity =
@@ -87,8 +87,9 @@ export const missingFor = (stock: Stockpile, cost: Cost): ResourceKind[] =>
 
 export const notEnough = (missing: ResourceKind[]) => `Not enough ${missing.join(' or ')}`;
 
+/** People with truly nothing to do; those told to stay somewhere or keeping watch are not idle. */
 export function idleWorkers(state: State): Unit[] {
   const idle: Unit[] = [];
-  for (const unit of state.units.values()) if (unit.kind === 'worker' && unit.activity === 'idle') idle.push(unit);
+  for (const unit of state.units.values()) if (unit.kind !== 'child' && unit.activity === 'idle' && !unit.waiting && !isOnWatch(state, unit)) idle.push(unit);
   return idle;
 }

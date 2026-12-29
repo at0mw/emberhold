@@ -1,4 +1,5 @@
-import { emitCount, LIGHT, Ring } from '../core/fx';
+import { dying, emitCount, LIGHT, Ring } from '../core/fx';
+import { gutter } from '../../embers';
 import { C } from '../core/palette';
 import { chimneySmoke, lantern, part, window, type BuildingModel } from './model';
 
@@ -74,15 +75,15 @@ export const coreModel: BuildingModel = {
       s.ring(6, () => s.block(0.24, 0.16, 0.26, C.steelLight, { z: 1.18 }, 0.05));
     }),
   },
-  draw(pen, { t, dt, on, tier, overdrive }, fx) {
+  draw(pen, { t, dt, on, fire, tier, overdrive }, fx) {
     const glow = pen.look.glow;
     pen.draw('core.base');
     if (tier >= 2) pen.draw('core.tier2');
     if (tier >= 3) pen.draw('core.tier3');
     const beat = 1 + Math.sin(t * 2.6) * 0.05 + Math.sin(t * 6.1) * 0.02;
-    const power = on * (1 + overdrive * 0.6);
+    const power = on * (1 + overdrive * 0.6) * (0.12 + 0.88 * fire) * gutter(t, 0, fire);
     pen.look.glow = glow * beat * (1 + overdrive * 0.6);
-    pen.save().move(0, HEART_Y, 0).rotY(t * 0.5).scale(beat * (0.82 + 0.18 * on + overdrive * 0.12)).draw('core.heart').restore();
+    pen.save().move(0, HEART_Y, 0).rotY(t * 0.5).scale(beat * (0.72 + 0.1 * fire + 0.18 * on * fire + overdrive * 0.12)).draw('core.heart').restore();
     const spin = t * (0.25 + on * 0.35 + overdrive * 1.6);
     pen.save().move(0, HEART_Y, 0).rotX(0.12).rotY(spin).draw('core.ring').restore();
     if (tier >= 2) pen.save().move(0, HEART_Y, 0).rotZ(0.5 + Math.sin(t * 0.4) * 0.08).rotY(-spin * 1.4).scale(1.13).draw('core.ring').restore();
@@ -91,12 +92,12 @@ export const coreModel: BuildingModel = {
     if (!fx || on < 0.05) return;
     const heart = pen.at(0, HEART_Y, 0);
     const { x, z } = heart;
-    fx.glow(x, HEART_Y, z, 3.1 * beat, LIGHT.ember, 0.09 * power);
-    fx.glow(x, HEART_Y, z, 1.2 * beat, LIGHT.gold, 0.12 * power);
-    fx.decal(Ring.Pool, x, z, 7.5 + overdrive * 2, LIGHT.amber, 0.096 * power * beat);
-    chimneySmoke(fx, pen.at(0, 5.8, 0), emitCount(7 * on, dt), 0.62, 0.7);
-    if (tier >= 2) for (const side of [-1, 1]) chimneySmoke(fx, pen.at(side * 1.52, 3.55, 0), emitCount(3 * on, dt), 0.26, 0.6);
-    if (Math.random() < dt * (5 + overdrive * 40) * on) {
+    fx.glow(x, HEART_Y, z, 3.1 * beat, dying(LIGHT.ember, fire), 0.09 * power);
+    fx.glow(x, HEART_Y, z, 1.2 * beat, dying(LIGHT.gold, fire), 0.12 * power);
+    fx.decal(Ring.Pool, x, z, (7.5 + overdrive * 2) * (0.45 + 0.55 * fire), dying(LIGHT.amber, fire), 0.096 * power * beat);
+    chimneySmoke(fx, pen.at(0, 5.8, 0), emitCount((1.2 + 5.8 * fire) * on, dt), 0.24 + 0.38 * fire, 0.7);
+    if (tier >= 2) for (const side of [-1, 1]) chimneySmoke(fx, pen.at(side * 1.52, 3.55, 0), emitCount(3 * on * fire, dt), 0.26, 0.6);
+    if (Math.random() < dt * (5 + overdrive * 40) * on * fire) {
       fx.spawn({ x: x + (Math.random() - 0.5) * 0.5, y: 5.8, z: z + (Math.random() - 0.5) * 0.5, vy: 1.6 + Math.random(), life: 1.6, size: 0.055, color: LIGHT.ember, wind: 1.6, drag: 0.4 });
     }
   },

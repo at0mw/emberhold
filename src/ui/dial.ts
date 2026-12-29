@@ -52,7 +52,7 @@ export function createDial({ state, tooltips }: HudContext): Component {
   }));
   tooltips.attach(wave, () => ({
     title: `Wave ${state.wave.number} of ${FINAL_WAVE}`,
-    body: 'The frozen walk in from the arrows on the map and head for your warmest buildings.',
+    body: 'The frozen climb out of the burrows the arrows on the map point to, and head for your warmest buildings.',
   }));
   tooltips.attach(cold, () => ({
     title: 'Outside temperature', body: `People freeze anywhere below ${CLIMATE.comfort}°. Heat sources raise the ground around them.`,

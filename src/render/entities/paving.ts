@@ -6,14 +6,24 @@ import { warmthAt } from './climate';
 import { emitCount, LIGHT, Ring, Shape, type Fx } from './core/fx';
 import { C } from './core/palette';
 import { defaultLook, type Part, type Pen } from './core/parts';
-import { part } from './models/model';
+import { part, slight } from './models/model';
 import type { View } from './view';
 
 /** Tiles between lamps along a road, and the least distance between any two. */
 const SPACING = 6, APART = 3.6;
+/** Seconds between looks for new lamps while a road is being laid, and for one to rise. */
+const REVIEW = 0.3, RISE = 0.5;
 const N = MAP_SIZE;
 
 export const pavingParts: Record<string, Part> = {
+  /** What marks a stretch about to be paved: bearers on the snow and a flagged peg. */
+  'paving.bearers': slight((s) => {
+    for (const z of [-0.27, 0.27]) s.box(0.86, 0.05, 0.075, C.timber, { y: 0.02, z, ry: z * 0.12 });
+    s.box(0.07, 0.04, 0.72, C.timberDark, { x: 0.03, y: 0.055, ry: 0.05 });
+  }),
+  'paving.peg': part((s) => {
+    s.box(0.045, 0.42, 0.045, C.timberDark, { y: 0.19, rz: 0.06 }).box(0.17, 0.1, 0.014, C.orange, { x: 0.09, y: 0.33, rz: 0.06 });
+  }),
   'lamp.post1': part((s) => {
     s.block(0.09, 0.56, 0.09, C.timberDark, { y: 0.28 }, 0.02).rod([0, 0.5, 0], [0, 0.56, 0.15], 0.02, C.timberDark).cone(0.08, 0.07, 4, C.snow, { y: 0.59, ry: Math.PI / 4 });
     s.cone(0.075, 0.055, 6, C.iron, { y: 0.51, z: 0.15 }).cyl(0.06, 0.06, 0.02, 6, C.iron, { y: 0.385, z: 0.15 });
@@ -30,7 +40,7 @@ export const pavingParts: Record<string, Part> = {
   'lamp.light3': part((s) => { s.ring(4, () => s.box(0.03, 0.46, 0.012, C.gold, { y: 0.45, z: 0.062, glow: 2.6 })).block(0.1, 0.07, 0.1, C.gold, { y: 0.86, glow: 2.8 }, 0.03); }),
 };
 
-interface Lamp { x: number; z: number; /** Way it leans, towards the road. */ heading: number; tier: Tier }
+interface Lamp { x: number; z: number; /** Way it leans, towards the road. */ heading: number; tier: Tier; /** 0..1, how far it has been put up. */ up: number }
 
 /** What stands along the roads. The paving itself is drawn by the terrain. */
 export class Paving {
@@ -40,15 +50,18 @@ export class Paving {
   private version = -1;
   private buildings = -1;
   private nodes = -1;
+  private review = 0;
 
   constructor(private pen: Pen, private fx: Fx, private upgrade: Upgrade) {}
 
   update(state: Readonly<GameState>, { elapsed: t, dt }: Frame, view: View): void {
-    if (state.pavedVersion !== this.version || state.buildings.size !== this.buildings || state.nodes.size !== this.nodes) {
+    this.review -= dt;
+    if (this.review <= 0 && (state.pavedVersion !== this.version || state.buildings.size !== this.buildings || state.nodes.size !== this.nodes)) {
+      this.review = REVIEW;
+      this.rebuild(state);
       this.version = state.pavedVersion;
       this.buildings = state.buildings.size;
       this.nodes = state.nodes.size;
-      this.rebuild(state);
     }
     const { pen, fx } = this;
     for (const lamp of this.lamps) {
@@ -57,11 +70,12 @@ export class Paving {
         lamp.tier = tier;
         fx.burst(5, 0.7, 2, { x, y: 0.4, z, life: 0.8, size: 0.05, color: LIGHT.gold, fade: LIGHT.ember });
       }
+      lamp.up = Math.min(1, lamp.up + dt / RISE);
       if (!view.sees(x, z, 1.5)) continue;
       pen.look = defaultLook();
       pen.look.warm = 0.06;
-      pen.start(x, z, lamp.heading).draw(`lamp.post${tier}`);
-      const flicker = tier === 3 ? 1 : 0.92 + 0.08 * Math.sin(t * 6.3 + x * 5) * Math.sin(t * 2.1 + z);
+      pen.start(x, z, lamp.heading).scale(1, 1 - (1 - lamp.up) ** 3, 1).draw(`lamp.post${tier}`);
+      const flicker = lamp.up < 1 ? lamp.up * lamp.up : tier === 3 ? 1 : 0.92 + 0.08 * Math.sin(t * 6.3 + x * 5) * Math.sin(t * 2.1 + z);
       pen.look.glow = flicker;
       pen.draw(`lamp.light${tier}`);
       const p = pen.at(0, tier === 1 ? 0.44 : tier === 2 ? 0.86 : 0.6, tier === 1 ? 0.15 : 0);
@@ -83,7 +97,7 @@ export class Paving {
   }
 
   private rebuild(state: Readonly<GameState>): void {
-    const { paved } = state, before = new Map(this.lamps.map((lamp) => [`${lamp.x},${lamp.z}`, lamp.tier]));
+    const { paved } = state, before = new Map(this.lamps.map((lamp) => [`${lamp.x},${lamp.z}`, lamp])), first = this.version < 0;
     this.lamps = [];
     this.tiles = [];
     const taken = new Set<number>();
@@ -91,11 +105,14 @@ export class Paving {
       const { size } = BUILDINGS[b.kind];
       for (let y = b.ty; y < b.ty + size; y++) for (let x = b.tx; x < b.tx + size; x++) taken.add(y * N + x);
     }
+    // Nor where the road is still to be widened, or the lamp would have to move again.
+    for (const plan of state.plans.values()) if (plan.kind === 'paving' && plan.approved) taken.add(plan.ty * N + plan.tx);
     const laid = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && paved[y * N + x] === 1;
     const open = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && paved[y * N + x] === 0 && !taken.has(y * N + x);
     const place = (x: number, z: number, heading: number) => {
       if (this.lamps.some((lamp) => Math.hypot(lamp.x - x, lamp.z - z) < APART)) return;
-      this.lamps.push({ x, z, heading, tier: before.get(`${x},${z}`) ?? this.upgrade.tierAt(x, z) });
+      const old = before.get(`${x},${z}`);
+      this.lamps.push({ x, z, heading, tier: old?.tier ?? this.upgrade.tierAt(x, z), up: old?.up ?? (first ? 1 : 0) });
     };
     const junctions: [number, number][] = [], stretches: [number, number][] = [];
     for (let i = 0; i < N * N; i++) {

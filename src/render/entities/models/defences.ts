@@ -1,5 +1,5 @@
 import { PlaneGeometry } from 'three';
-import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
+import { dying, emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
 import { part, snowdrift, type BuildingModel } from './model';
@@ -22,8 +22,9 @@ export const pylonModel: BuildingModel = {
     }),
     'pylon.ring': part((s) => { s.torus(0.34, 0.032, C.gold, { rx: Math.PI / 2, glow: 2.6 }, 22); }),
   },
-  draw(pen, { t, dt, on, overdrive, seed }, fx) {
+  draw(pen, { t, dt, on: lit, fire, overdrive, seed }, fx) {
     pen.draw('pylon');
+    const on = lit * fire;
     const speed = 0.45 + overdrive * 0.9;
     const glow = pen.look.glow;
     for (const k of on > 0.1 ? [0, 0.5] : [0]) {
@@ -35,11 +36,11 @@ export const pylonModel: BuildingModel = {
     if (!fx || on < 0.05) return;
     const p = pen.at(0, 2.36, 0);
     const pulse = 1 + Math.sin(t * 3 + seed * 6) * 0.08 + overdrive * 0.4;
-    fx.glow(p.x, p.y, p.z, 1.25 * pulse, LIGHT.amber, 0.275 * on);
-    fx.glow(p.x, 1.3, p.z, 1.1, LIGHT.ember, 0.121 * on);
-    fx.decal(Ring.Pool, p.x, p.z, 3.6 * pulse, LIGHT.amber, 0.144 * on);
+    fx.glow(p.x, p.y, p.z, 1.25 * pulse, dying(LIGHT.amber, fire), 0.275 * on);
+    fx.glow(p.x, 1.3, p.z, 1.1, dying(LIGHT.ember, fire), 0.121 * on);
+    fx.decal(Ring.Pool, p.x, p.z, 3.6 * pulse, dying(LIGHT.amber, fire), 0.144 * on);
     const wave = (t * 0.32 + seed) % 1;
-    fx.decal(Ring.Solid, p.x, p.z, 0.4 + wave * 3.4, LIGHT.ember, (1 - wave) * 0.22 * on, 0.1);
+    fx.decal(Ring.Solid, p.x, p.z, 0.4 + wave * 3.4, dying(LIGHT.ember, fire), (1 - wave) * 0.22 * on, 0.1);
     if (emitCount(1.5 * on, dt)) fx.spawn({ x: p.x, y: 2.8, z: p.z, vy: 0.8, life: 1.6, size: 0.14, grow: 3, color: [0.8, 0.72, 0.65], alpha: 0.22, matter: 1, shape: Shape.Smoke, wind: 0.8 });
   },
 };

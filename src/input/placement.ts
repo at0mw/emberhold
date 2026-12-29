@@ -104,7 +104,7 @@ export function createPlacement(controller: Controller) {
         playSfx('plan');
         return true;
       }
-      const workerIds = controller.selectedUnits('worker');
+      const workerIds = controller.selectedUnits('hands');
       let founded = 0;
       for (const { tx, ty } of tiles) {
         if (!controller.send({ type: 'build', kind: placing.kind, tx, ty, workerIds })) break;

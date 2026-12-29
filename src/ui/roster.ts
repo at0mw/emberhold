@@ -1,10 +1,11 @@
 import type { Unit } from '../shared/types';
-import { fullHealth, fullName } from '../input/people';
+import { fullHealth, fullName, isOnWatch } from '../input/people';
 import type { Component, HudContext } from './context';
 import { button, h, setClass, setContent, setHidden, setText, setVar } from './dom';
 import { icon } from './icons';
-import { ACTIVITY, activityIcon, groupOf, LOW_WARMTH, troubleOf } from './people';
+import { activityIcon, doingText, groupOf, LOW_WARMTH, troubleOf } from './people';
 import { createFace } from './portrait';
+import { isWaiting } from '../input/jobs';
 import { load, save } from './storage';
 
 const GROUPS = [['villagers', 'Villagers'], ['soldiers', 'Soldiers'], ['children', 'Children']] as const;
@@ -16,8 +17,11 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
   const rows = new Map<number, ReturnType<typeof createRow>>();
   const total = h('b');
   const list = h('div', { class: 'roster-list' });
+  const jobs = button({ class: 'close roster-jobs', label: 'Who does what', onclick: () => { controller.jobsOpen = !controller.jobsOpen; } }, icon('jobs'));
+  tooltips.attach(jobs, () => ({ title: 'Who does what', hotkey: 'Shift N', body: 'Everyone\'s jobs side by side: what each does first, second, last or never.' }));
+  const grid = setClass(jobs, 'is-on');
   const element = h('section', { class: 'panel roster', label: 'Everyone' },
-    h('header', {}, h('h2', {}, 'The hold'), total, button({ class: 'close', label: 'Close the roster', onclick: () => { controller.rosterOpen = false; } }, icon('close'))), list);
+    h('header', {}, h('h2', {}, 'The hold'), total, jobs, button({ class: 'close', label: 'Close the roster', onclick: () => { controller.rosterOpen = false; } }, icon('close'))), list);
   const hide = setHidden(element);
   const setTotal = setText(total);
   const setList = setContent(list);
@@ -34,7 +38,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
     tooltips.attach(node, () => {
       const unit = state.units.get(id);
       return unit ? {
-        title: fullName(person), body: ACTIVITY[unit.activity], warning: troubleOf(unit, state)?.text,
+        title: fullName(person), body: doingText(unit, controller), warning: troubleOf(unit, state)?.text,
         facts: [`Health ${Math.ceil(unit.hp)}`, `Warmth ${Math.round(unit.warmth)}%`, `Morale ${Math.round(person.morale)}`, 'Double-click to go there'],
       } : null;
     });
@@ -59,7 +63,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
         flags.urgent(problem?.urgent ?? false);
         flags.hurt(problem?.icon === 'help');
         flags.wilds(problem?.icon === 'wilds');
-        flags.idle(unit.kind === 'worker' && unit.activity === 'idle');
+        flags.idle(unit.kind !== 'child' && unit.activity === 'idle' && !isWaiting(unit) && !isOnWatch(state, unit));
       },
     };
   }
@@ -75,6 +79,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
       for (const id of rows.keys()) if (!state.units.has(id)) rows.delete(id);
       for (const unit of people) if (!rows.has(unit.id)) rows.set(unit.id, createRow(unit));
       setTotal(people.length);
+      grid(controller.jobsOpen);
       setList(people.map((unit) => unit.id + groupOf(unit)).join(), () => GROUPS.flatMap(([group, title]) => {
         const members = people.filter((unit) => groupOf(unit) === group);
         return members.length ? [h('h3', {}, title, h('span', {}, String(members.length))), ...members.map(({ id }) => rows.get(id)!.node)] : [];

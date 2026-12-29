@@ -11,6 +11,8 @@ export interface BuildingPose {
   dt: number;
   /** Smoothed 0..1: dark and frosted to lit and warm. */
   on: number;
+  /** What is left of the fire, for whatever burns coal: 1 burning well .. 0 dead embers. */
+  fire: number;
   tier: Tier;
   /** Extra heat-source brightness during Overdrive, 0..1. */
   overdrive: number;
@@ -41,7 +43,7 @@ export interface HomePose {
 }
 
 export const idlePose = (tier: Tier): BuildingPose => ({
-  t: 0, dt: 0, on: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, seed: 0,
+  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, seed: 0,
 });
 
 export interface BuildingModel {
@@ -51,6 +53,9 @@ export interface BuildingModel {
   draw(pen: Pen, pose: BuildingPose, fx: Fx | null): void;
 }
 export type BuildingModels = Record<BuildingKind, BuildingModel>;
+
+/** A part too slight to need a shadow. */
+export const slight = (fn: (s: Sculpt) => void): Part => ({ ...part(fn), shadeless: true });
 
 export const part = (fn: (s: Sculpt) => void, surface: Surface = 'solid'): Part => ({ geometry: sculpt(fn), surface });
 

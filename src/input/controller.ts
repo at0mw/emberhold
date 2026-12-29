@@ -2,11 +2,14 @@ import { playSfx } from '../audio';
 import { BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { SavedView } from '../storage';
-import type { Building, BuildingKind, Command, GamePort, Outfit, PowerKind, Vec2 } from '../shared/types';
+import type { Building, BuildingKind, Command, GamePort, JobKind, Outfit, PowerKind, Priority, ResourceKind, Unit, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
 import { spareSettled } from './boxSelect';
 import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnough, positionOf } from './entities';
-import { canAct, freeBeds, isSoldier } from './people';
+import { knownSeams, stokers } from './fuel';
+import { EVERYTHING, isHeld, isWaiting, prioritiseCommands, withMainJob } from './jobs';
+import { createErrands, type Heading } from './errands';
+import { canAct, canWork, freeBeds, isAlwaysOn, isSoldier } from './people';
 import { toScreen } from './projection';
 
 export type PingKind = 'move' | 'work' | 'attack' | 'search' | 'explore';
@@ -33,10 +36,29 @@ export interface Controller {
   assigningHome: boolean;
   picking: Picking | null;
   rosterOpen: boolean;
+  /** Everyone's priorities, side by side. */
+  jobsOpen: boolean;
+  /** The resource whose target is being set, if any. */
+  settingTarget: ResourceKind | null;
+  /** The story so far, open over everything. Time waits while it is. */
+  readonly bookOpen: boolean;
+  /** Whether anyone has been given a job this session, for the guide. */
+  readonly jobGiven: boolean;
   /** Whether the passengers on offer are spread out or tucked away for later. */
   offerOpen: boolean;
+  /** Things to tell the player that outlast the moment, for the alerts to show and clear. */
+  readonly notices: { icon: string; text: string }[];
   /** Whether the map shows all the land known so far, rather than the land around the view. */
   atlasOpen: boolean;
+  setBook(open: boolean): void;
+  /** Make one job their first, or all alike for null, and send them off to find it. */
+  setMainJob(job: JobKind | null, unitIds?: number[]): void;
+  setPriority(unitIds: number[], job: JobKind, priority: Priority): void;
+  /** Drop orders and waiting, and let them find work again. */
+  backToWork(unitIds?: number[]): void;
+  setTarget(resource: ResourceKind, amount: number | null): void;
+  /** Send the few who can best be spared to the handiest seam. Returns who went. */
+  sendForCoal(): Unit[];
   /** The most people the hold has ever had, for the final reckoning. */
   peak: number;
   readonly groups: ReadonlyMap<number, ReadonlySet<number>>;
@@ -47,8 +69,12 @@ export interface Controller {
   select(ids: Iterable<number>, additive?: boolean): void;
   /** Select someone and look at them. */
   visit(id: number): void;
-  /** Selected people who can take orders. */
-  selectedUnits(filter?: 'worker' | 'military'): number[];
+  /** Selected people who can take orders. 'hands' are those to put to work, villagers first: soldiers always on guard only if there is nobody else. */
+  selectedUnits(filter?: 'worker' | 'military' | 'hands'): number[];
+  /** Where someone on their way is going, as far as anyone can tell. */
+  headingOf(unit: Unit): Heading | null;
+  /** Whether soldiers keep guard by day too, or help with the work until dusk. */
+  setGuardDuty(always: boolean, unitIds?: number[]): void;
   selectedBuildings(): number[];
   beginPlacing(kind: BuildingKind): void;
   usePower(power: PowerKind): void;
@@ -104,11 +130,16 @@ export function getController(game: GamePort, session: Session, stage: Stage): C
 
 function createController(game: GamePort, session: Session, stage: Stage): Controller {
   const { state } = game;
+  const errands = createErrands(state);
   const groups = new Map<number, Set<number>>();
   let lastIdle = -1;
   let alertVisited = false;
   /** Whether time should stand still once planning is over. */
   let frozenAfterwards = false;
+  /** The same for the book, which may be opened while planning. */
+  let frozenBeforeBook = false;
+  let bookOpen = false;
+  let jobGiven = false;
 
   const controller: Controller = {
     session, game, groups,
@@ -118,16 +149,21 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     assigningHome: false,
     picking: null,
     rosterOpen: false,
+    jobsOpen: false,
+    settingTarget: null,
+    get bookOpen() { return bookOpen; },
+    get jobGiven() { return jobGiven; },
     offerOpen: true,
+    notices: [],
     atlasOpen: false,
     peak: 0,
     lastAlert: null,
 
-    isPlaying: () => session.started && !session.paused && state.status === 'playing' && !state.founding,
+    isPlaying: () => session.started && !session.paused && !bookOpen && state.status === 'playing' && !state.founding,
 
     send(command) {
       const result = game.dispatch(command);
-      if (!result.ok) fail(result.reason);
+      if (result.ok) errands.note(command); else fail(result.reason);
       return result.ok;
     },
 
@@ -159,7 +195,14 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       stage.focus(positionOf(entity));
     },
 
+    headingOf: errands.headingOf,
+
     selectedUnits(filter) {
+      if (filter === 'hands') {
+        const able = controller.selectedUnits().map((id) => state.units.get(id)!).filter(canWork).sort((a, b) => Number(isSoldier(a)) - Number(isSoldier(b)));
+        const free = able.filter((unit) => !isAlwaysOn(unit));
+        return (free.length ? free : able).map(({ id }) => id);
+      }
       const ids: number[] = [];
       for (const id of session.selection) {
         const unit = state.units.get(id);
@@ -225,6 +268,65 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     selectedPlans: () => [...session.selection].filter((id) => state.plans.has(id)),
+
+    setBook(open) {
+      if (open === bookOpen) return;
+      if (open) {
+        controller.cancelMode();
+        frozenBeforeBook = session.frozen;
+      }
+      bookOpen = open;
+      session.frozen = open || frozenBeforeBook;
+    },
+
+    setMainJob(job, unitIds = controller.selectedUnits('hands')) {
+      if (!unitIds.length) return;
+      const sent = prioritiseCommands(state, unitIds, (now) => (job ? withMainJob(now, job) : EVERYTHING)).map((command) => controller.send(command));
+      if (!sent.some(Boolean)) return;
+      jobGiven = true;
+      // Asked to do a job, they go and do it, whatever they were told before.
+      const held = unitIds.filter((id) => { const unit = state.units.get(id); return unit && isHeld(state, unit); });
+      if (held.length) controller.send({ type: 'resumeWork', unitIds: held });
+      playSfx('gather');
+    },
+
+    setPriority(unitIds, job, priority) {
+      if (!unitIds.length || !controller.send({ type: 'prioritise', unitIds, priorities: { [job]: priority } })) return;
+      jobGiven = true;
+      playSfx('click');
+    },
+
+    backToWork(unitIds = controller.selectedUnits('hands')) {
+      if (unitIds.length && controller.send({ type: 'resumeWork', unitIds })) playSfx('move');
+    },
+
+    setGuardDuty(always, unitIds = controller.selectedUnits('military')) {
+      const guards = unitIds.filter((id) => { const unit = state.units.get(id); return unit && isSoldier(unit) && canWork(unit); });
+      if (guards.length && controller.send({ type: 'guardDuty', unitIds: guards, always })) playSfx(always ? 'attack' : 'gather');
+    },
+
+    setTarget(resource, amount) {
+      if (controller.send({ type: 'target', resource, amount })) playSfx('click');
+    },
+
+    sendForCoal() {
+      const seams = knownSeams(state);
+      if (!seams.length) { fail('No safe coal seam is known. Send someone out to look'); return []; }
+      let reason = '';
+      for (const seam of seams) {
+        const party = stokers(state, seam);
+        if (!party.length) { fail('Everyone who can dig is already on coal'); return []; }
+        const result = game.dispatch({ type: 'interact', unitIds: party.map(({ id }) => id), targetId: seam.id });
+        if (result.ok) {
+          controller.feedback.ping(seam, 'work');
+          playSfx('gather');
+          return party;
+        }
+        reason = result.reason;
+      }
+      fail(reason);
+      return [];
+    },
 
     approve(planIds, approved, workerIds = []) {
       if (!planIds.length || !controller.send({ type: 'approve', planIds, approved, workerIds })) return false;
@@ -328,7 +430,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     cancelMode() {
-      const active = session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.demolishArmed !== null;
+      const active = session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.settingTarget || controller.demolishArmed !== null;
       session.placing = null;
       session.paving = null;
       session.targeting = null;
@@ -336,6 +438,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       controller.demolishArmed = null;
       controller.assigningHome = false;
       controller.picking = null;
+      controller.settingTarget = null;
       return Boolean(active);
     },
 
@@ -354,8 +457,10 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     cycleIdle(all) {
-      const idle = idleWorkers(state);
-      if (!idle.length) return fail('Nobody is idle');
+      const free = idleWorkers(state);
+      // With nobody idle, those told to wait are the next best thing.
+      const idle = free.length ? free : [...state.units.values()].filter(isWaiting);
+      if (!idle.length) return fail('Everyone has something to do');
       if (all) return controller.select(idle.map((unit) => unit.id));
       const next = idle.find((unit) => unit.id > lastIdle) ?? idle[0];
       lastIdle = next.id;

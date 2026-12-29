@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, ENEMIES, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
+import { BUILDINGS, BURROWS, EMBERS, ENEMIES, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
 import type { Command, Enemy, Outfit, Unit } from '../src/shared/types';
 import { createSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
-import { CENTRE, findSpot, harness, ids, nearestNode, raiders, type Harness } from './helpers';
+import { CENTRE, findSpot, harness, ids, nearestNode, onlyDo, raiders, type Harness } from './helpers';
 
 const tempAt = (h: Harness, x: number, z: number) =>
   h.state.weather.ambient + h.state.heat[Math.floor(z) * MAP_SIZE + Math.floor(x)];
@@ -71,6 +71,9 @@ describe('economy', () => {
     const h = harness();
     const crew = ids(h.units('worker')).slice(0, 3);
     for (const u of h.units('worker')) { u.person.skills.building = 3; u.person.traits = []; }
+    // Farming is what this crew does when not under orders, and nobody else does anything.
+    onlyDo(h);
+    onlyDo(h, { food: 1 }, crew.map((id) => h.state.units.get(id)!));
     const spot = findSpot(h.sim, 'greenhouse', 4)!;
     expect(h.sim.dispatch({ type: 'build', kind: 'greenhouse', ...spot, workerIds: crew }).ok).toBe(true);
     expect(h.state.stock.wood).toBe(START_STOCK.wood - BUILDINGS.greenhouse.cost.wood!);
@@ -122,7 +125,7 @@ describe('command validation', () => {
       { type: 'move', unitIds: [9999], x: 1, z: 1 },
       { type: 'move', unitIds: [worker], x: NaN, z: 1 },
       { type: 'interact', unitIds: [worker], targetId: 9999 },
-      { type: 'interact', unitIds: [rifle], targetId: pine.id },
+      { type: 'guardDuty', unitIds: [worker], always: true },
       { type: 'build', kind: 'workshop', tx: CENTRE - 8, ty: CENTRE - 8, workerIds: [worker] },
       { type: 'build', kind: 'core', tx: CENTRE - 8, ty: CENTRE - 8, workerIds: [worker] },
       { type: 'build', kind: 'depot', tx: -1, ty: 4, workerIds: [worker] },
@@ -141,6 +144,12 @@ describe('command validation', () => {
       { type: 'power', power: 'flare', x: 1, z: 1 },
     ];
     for (const command of refused) expect(reason(sim.dispatch(command)), JSON.stringify(command)).toMatch(/^[A-Z].{8,}/);
+    // Soldiers lend a hand, walkers have none to lend.
+    expect(reason(sim.dispatch({ type: 'interact', unitIds: [rifle], targetId: pine.id }))).toBe('ok');
+    h.state.units.get(rifle)!.kind = 'walker';
+    for (const command of [
+      { type: 'interact', unitIds: [rifle], targetId: pine.id }, { type: 'resumeWork', unitIds: [rifle] }, { type: 'guardDuty', unitIds: [rifle], always: false },
+    ] as Command[]) expect(reason(sim.dispatch(command)), JSON.stringify(command)).toMatch(/^Walkers.{8,}/);
     expect(h.state.stock).toEqual({ ...START_STOCK });
   });
 });
@@ -179,11 +188,15 @@ describe('warmth and heat', () => {
     expect(h.state.coalBurn).toBeCloseTo((BUILDINGS.core.heat!.coalPerSecond + BUILDINGS.pylon.heat!.coalPerSecond) * OVERDRIVE.coalMultiplier);
   });
 
-  it('goes dark without coal, once, and workers can bring it back', () => {
+  it('goes dark without coal, slowly and once, and workers can bring it back', () => {
     const h = harness();
+    onlyDo(h);
     h.finish('habitat');
     h.state.stock.coal = 1;
     h.run(4);
+    expect(h.events.filter((e) => e.type === 'outOfCoal')).toHaveLength(1);
+    expect(h.buildings('core')[0].operational).toBe(true);
+    h.run(EMBERS.coreFade);
     expect(h.buildings('core')[0].operational).toBe(false);
     expect(h.buildings('habitat')[0].operational).toBe(false);
     expect(Math.max(...h.state.heat)).toBe(0);
@@ -293,6 +306,9 @@ describe('movement', () => {
     h.run(waveTime(1) + 5, () => raiders(h.state).length > 0);
     const [husk] = raiders(h.state);
     h.state.explored.fill(1);
+    // Nothing can be built where it climbed out.
+    const [from] = h.state.wave.entries;
+    h.run(30, () => Math.hypot(husk.x - from.x, husk.z - from.z) > BURROWS.clearRadius + 5);
     const x = Math.floor(husk.x), y = Math.floor(husk.z);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
@@ -335,12 +351,15 @@ describe('waves', () => {
     expect(h.state.status).toBe('won');
     expect(h.events.filter((e) => e.type === 'waveIncoming')).toHaveLength(FINAL_WAVE);
     expect(h.events.filter((e) => e.type === 'waveCleared')).toHaveLength(FINAL_WAVE);
-    expect(h.events.at(-1)).toEqual({ type: 'gameOver', won: true });
+    // Only the story has a last word after that.
+    expect(h.events.filter((e) => e.type !== 'storyWritten').at(-1)).toEqual({ type: 'gameOver', won: true });
   });
 
   it('is lost when the core falls, after which nothing moves', () => {
     const h = harness();
     h.buildings('core')[0].hp = 1;
+    // Or they would mend it.
+    onlyDo(h);
     bystander(h);
     h.run(waveTime(1) + 90);
     expect(h.state.status).toBe('lost');

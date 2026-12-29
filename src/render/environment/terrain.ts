@@ -1,9 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, ConeGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector2, Vector3, Vector4,
+  BufferAttribute, BufferGeometry, ConeGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, Path, Shape, ShapeGeometry, Vector2, Vector3, Vector4,
 } from 'three';
 import { BUILDINGS, MAP_SIZE } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { GameState, Vec2 } from '../../shared/types';
+import { CUT } from '../burrow-ground';
+import { isExplored } from '../entities/climate';
 import { FIELDS_GLSL, type Fields } from './fields';
 import { fbm, smoothstep, valueNoise } from './noise';
 import { Paving, PAVING_GLSL } from './paving';
@@ -38,16 +40,24 @@ function groundHeight(x: number, z: number): number {
   return -0.02 + drift + foot * (tiers + jagged + shatter);
 }
 
-/** The rim in chunks. The map itself is flat and needs no more than one quad. */
-function buildGround(): BufferGeometry[] {
+/** Corners of the cut made for a burrow, or of the plug that closes it. */
+const cut = ({ x, z }: Vec2, radius: number): Vector2[] =>
+  Array.from({ length: 16 }, (_, i) => new Vector2(x + Math.cos((i / 8) * Math.PI) * radius, -z + Math.sin((i / 8) * Math.PI) * radius));
+
+const flat = (shape: Shape, y: number): BufferGeometry => new ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, y, 0).deleteAttribute('uv');
+
+/** The rim in chunks. The map itself is flat: a single sheet, with real holes in it for the burrows. */
+function buildGround(burrows: readonly Vec2[]): BufferGeometry[] {
   const N = CELLS + 3, heights = new Float32Array(N * N);
   // One extra cell all round, so that normals agree across every seam.
   const world = (i: number) => -MARGIN + (i - 1) * CELL;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) heights[z * N + x] = groundHeight(world(x), world(z));
 
-  const floor = new PlaneGeometry(MAP_SIZE + CELL, MAP_SIZE + CELL).rotateX(-Math.PI / 2);
+  const lo = -CELL / 2, hi = MAP_SIZE + CELL / 2;
+  const sheet = new Shape([new Vector2(lo, -hi), new Vector2(hi, -hi), new Vector2(hi, -lo), new Vector2(lo, -lo)]);
+  sheet.holes = burrows.map((burrow) => new Path(cut(burrow, CUT)));
   // A hair lower than the rim, which overlaps it.
-  floor.translate(MAP_SIZE / 2, -0.022, MAP_SIZE / 2).deleteAttribute('uv');
+  const floor = flat(sheet, -0.022);
   const chunks: BufferGeometry[] = [floor];
   const first = Math.round(MARGIN / CELL / CHUNK), beyond = first + Math.round(MAP_SIZE / CELL / CHUNK);
   const across = CELLS / CHUNK, side = CHUNK + 1;
@@ -226,20 +236,27 @@ export class Terrain {
   private readonly overlay = { uOverlay: { value: 0 }, uGrid: { value: new Vector4() }, uGridAt: { value: new Vector2() } };
   private readonly paving = new Paving();
 
-  constructor(fields: Fields) {
+  /** Unbroken snow over the burrows nobody has seen yet. */
+  private readonly plugs: { at: Vec2; mesh: Mesh }[];
+
+  constructor(fields: Fields, burrows: readonly Vec2[]) {
     const material = this.groundMaterial(fields);
-    for (const geometry of buildGround()) {
+    const lay = (geometry: BufferGeometry): Mesh => {
       const ground = new Mesh(geometry, material);
       ground.receiveShadow = true;
       ground.name = 'terrain';
       this.object.add(ground);
-    }
+      return ground;
+    };
+    buildGround(burrows).forEach(lay);
+    this.plugs = burrows.map(({ x, z }) => ({ at: { x, z }, mesh: lay(flat(new Shape(cut({ x, z }, CUT + 0.05)), -0.024)) }));
     this.object.add(this.buildSpires());
   }
 
   /** `dt` is real time; `worldDt` stands still with the simulation. */
   update(state: Readonly<GameState>, session: Session, target: Vec2, distance: number, forward: Vec2, dt: number, worldDt: number): void {
     this.paving.update(state, worldDt);
+    for (const { at, mesh } of this.plugs) mesh.visible = !isExplored(state, at.x, at.z);
     this.view.uViewTarget.value.set(target.x, target.z);
     this.view.uViewForward.value.set(forward.x, forward.z);
     const { uOverlay, uGrid, uGridAt } = this.overlay, blend = 1 - Math.exp(-dt * 10);

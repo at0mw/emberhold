@@ -4,9 +4,10 @@ import { cameraAxes } from '../input/projection';
 import { distance, forecast, HEARTH, siteNotes } from '../input/wilds';
 import { planSize } from '../input/plans';
 import { BUILDINGS, CLIMATE, MAP_SIZE, NODES, SITES, WAVE_RADIUS } from '../shared/config';
-import type { ResourceKind, Site, SiteKind, Vec2 } from '../shared/types';
+import { BURROW_NAME, burrowNotes } from '../input/burrows';
+import type { Burrow, ResourceKind, Site, SiteKind, Vec2 } from '../shared/types';
 import type { Component, HudContext } from './context';
-import { button, compass, h, setClass } from './dom';
+import { button, compass, h, reducedMotion, setClass } from './dom';
 import { icon, SITE_PATHS } from './icons';
 
 const REDRAW_SECONDS = 0.08;
@@ -45,6 +46,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
   let size = 0;
   let scale = 1;
   let axes = { fx: 0, fz: -1, rx: 1, rz: 0 };
+  const still = reducedMotion();
   let sinceDraw = Infinity;
   let sinceLand = Infinity;
   let drawnLand = '';
@@ -52,6 +54,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
   const shown = { ...HEARTH, reach: NEAR_REACH };
   let known = NEAR_REACH;
   let hovered: Site | null = null;
+  let burrow: Burrow | null = null;
 
   const observer = new ResizeObserver(() => {
     const ratio = Math.min(devicePixelRatio, 2);
@@ -79,20 +82,23 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     return { x: clamp(shown.x + u * axes.rx + v * axes.fx), z: clamp(shown.z + u * axes.rz + v * axes.fz) };
   }
 
-  function siteUnder(event: PointerEvent): Site | null {
+  /** The nearest of the places shown to the pointer, if it is on one. */
+  function under<T extends Vec2>(event: PointerEvent, places: Iterable<T>, isShown: (place: T) => boolean): T | null {
     const rect = canvas.getBoundingClientRect();
     const px = ((event.clientX - rect.left) / rect.width) * size;
     const py = ((event.clientY - rect.top) / rect.height) * size;
-    let best: Site | null = null;
+    let best: T | null = null;
     let nearest = (SITE_REACH * size) / 200;
-    for (const site of state.sites.values()) {
-      if (!site.found || distance(site, shown) > shown.reach) continue;
-      const [sx, sy] = project(site.x, site.z);
+    for (const place of places) {
+      if (!isShown(place) || distance(place, shown) > shown.reach) continue;
+      const [sx, sy] = project(place.x, place.z);
       const d = Math.hypot(sx - px, sy - py);
-      if (d < nearest) { nearest = d; best = site; }
+      if (d < nearest) { nearest = d; best = place; }
     }
     return best;
   }
+  const siteUnder = (event: PointerEvent) => under(event, state.sites.values(), (site) => site.found);
+  const burrowUnder = (event: PointerEvent) => under(event, state.burrows.values(), (hole) => isExplored(state, hole));
 
   /** Orders given from afar skip the hint at the cursor, so say afterwards what it would have said. */
   function order(target: Site | null, point: Vec2) {
@@ -121,13 +127,18 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
       stage.focus(point);
     }
   });
-  canvas.addEventListener('pointermove', (event) => { hovered = siteUnder(event); if (dragging) stage.focus(unproject(event)); });
-  canvas.addEventListener('pointerleave', () => { hovered = null; });
+  canvas.addEventListener('pointermove', (event) => { hovered = siteUnder(event); burrow = hovered ? null : burrowUnder(event); if (dragging) stage.focus(unproject(event)); });
+  canvas.addEventListener('pointerleave', () => { hovered = burrow = null; });
   for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => { dragging = false; });
   canvas.addEventListener('wheel', (event) => { if (event.deltaY) controller.atlasOpen = event.deltaY > 0; }, { passive: true });
 
   tooltips.attach(canvas, () => {
-    if (!hovered || dragging) return null;
+    if (dragging) return null;
+    if (burrow) {
+      const { status, danger } = burrowNotes(burrow);
+      return { title: BURROW_NAME, body: `${status}.`, facts: [`${Math.round(distance(burrow, HEARTH))} tiles from the Core`], warning: danger };
+    }
+    if (!hovered) return null;
     const { status, danger } = siteNotes(state, hovered);
     const { name, description } = SITES[hovered.kind];
     return { title: name, body: hovered.progress < 1 ? description : status, facts: [`${Math.round(distance(hovered, HEARTH))} tiles from the Core`, ...(hovered.progress < 1 ? [status, 'Right-click to send people'] : [])], warning: danger };
@@ -216,12 +227,13 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
       ctx.fillRect(plan.tx - shown.x, plan.ty - shown.z, planSize(plan.kind), planSize(plan.kind));
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawBurrows(unit, now);
     drawSites(unit);
 
     for (const enemy of state.enemies.values()) if (isExplored(state, enemy)) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * unit, enemy.dormant ? '#7f93b8' : '#ff4b36');
 
     for (const beacon of beacons) {
-      if (beacon.kind === 'wave') continue;
+      if (beacon.kind === 'wave' || beacon.kind === 'burrow') continue;
       const [sx, sy] = project(beacon.point.x, beacon.point.z);
       const pulse = (now * 1.4) % 1;
       ctx.strokeStyle = `rgba(${beacon.kind === 'cold' || beacon.kind === 'site' ? '150,215,255' : beacon.kind === 'pod' ? '255,214,140' : '255,75,54'},${1 - pulse})`;
@@ -243,6 +255,27 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     }
     drawEntries(unit, now);
     drawNorth(unit);
+  }
+
+  /** Holes in the ground, breathing cold light when something is on its way up. */
+  function drawBurrows(unit: number, now: number) {
+    for (const hole of state.burrows.values()) {
+      if (!isExplored(state, hole) || distance(hole, shown) > shown.reach) continue;
+      const [sx, sy] = project(hole.x, hole.z);
+      const pulse = still ? 0.6 : (now * 0.7 + hole.id * 0.37) % 1;
+      const circle = (radius: number) => { ctx.beginPath(); ctx.arc(sx, sy, radius * unit, 0, Math.PI * 2); };
+      const ring = (radius: number, colour: string, width: number) => { ctx.strokeStyle = colour; ctx.lineWidth = width * unit; circle(radius); ctx.stroke(); };
+      if (hole.stirring) {
+        ring(4 + pulse * 11, `rgba(95,224,214,${(1 - pulse) * 0.95})`, 1.8);
+        ctx.fillStyle = 'rgba(95,224,214,0.28)';
+        circle(7);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#04090f';
+      circle(4.2);
+      ctx.fill();
+      ring(4.2, hole === burrow ? '#ffffff' : hole.stirring ? '#8ff5ec' : '#6fbfc2', 1.6);
+    }
   }
 
   function drawSites(unit: number) {

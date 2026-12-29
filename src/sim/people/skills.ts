@@ -1,5 +1,5 @@
-import { MORALE, skillFactor, UNITS } from '../../shared/config';
-import type { Person, SkillKind, TraitKind, UnitKind } from '../../shared/types';
+import { ARMED_WORK, MORALE, skillFactor, UNITS } from '../../shared/config';
+import type { JobKind, Person, Priority, SkillKind, TraitKind, UnitKind } from '../../shared/types';
 import { PRACTICE_PER_SECOND } from '../tuning';
 import type { SimUnit, World } from '../world';
 
@@ -17,14 +17,21 @@ export const walkingSpeed = (p: Person, kind: UnitKind) => UNITS[kind].speed * (
 export const chillFactor = (p: Person, kind: UnitKind) =>
   UNITS[kind].exposure * (has(p, 'thickBlooded') ? 0.6 : has(p, 'coldSensitive') ? 1.3 : 1);
 
-export const workFactor = ({ person: p }: SimUnit, skill: SkillKind) =>
-  skillFactor(p.skills[skill]) * moraleFactor(p) * (has(p, 'tireless') ? 1.15 : 1)
+export const workFactor = ({ person: p, kind }: SimUnit, skill: SkillKind) =>
+  (kind === 'worker' ? 1 : ARMED_WORK) * skillFactor(p.skills[skill]) * moraleFactor(p) * (has(p, 'tireless') ? 1.15 : 1)
   * (skill === 'farming' && has(p, 'greenThumb') ? 1.3 : 1);
 
 /** Skill and morale are shared evenly between harder hits and quicker fire, so together they scale damage once. */
 export function marksmanship({ person: p }: SimUnit) {
   const share = Math.sqrt(skillFactor(p.skills.shooting) * moraleFactor(p));
   return { damage: share * (has(p, 'deadeye') ? 1.2 : 1), cooldown: 1 / share };
+}
+
+/** What people would rather do, by what they are good at. Everyone will lend a hand with food and coal. */
+export function naturalPriorities({ skills }: Person): Record<JobKind, Priority> {
+  const liking = (skill: SkillKind): Priority => (skills[skill] >= 4.5 ? 1 : skills[skill] >= 2.5 ? 2 : skills[skill] >= 1.2 ? 3 : 4);
+  const hands = liking('labour'), needed = (p: Priority) => Math.min(p, 3) as Priority;
+  return { food: needed(liking('farming')), coal: needed(hands), wood: hands, steel: hands, building: liking('building') };
 }
 
 /** Skill grows with time spent on the job, more slowly for experts. */

@@ -1,8 +1,10 @@
 import { buildingCentre, findCore } from '../input/entities';
 import { isSoldier, listWords } from '../input/people';
 import { distance, HEARTH } from '../input/wilds';
-import { NODES, SITES } from '../shared/config';
+import { SITES } from '../shared/config';
 import type { BuildingKind, GameState, Vec2 } from '../shared/types';
+import { isOnCoal } from '../input/fuel';
+import type { Controller } from '../input/controller';
 import type { Component, HudContext } from './context';
 import { describeEntries } from './minimap';
 import { button, h, setHidden, setText } from './dom';
@@ -13,7 +15,7 @@ type State = Readonly<GameState>;
 interface Objective {
   title: string;
   how: string | ((state: State) => string);
-  done(state: State): boolean;
+  done(state: State, controller: Controller): boolean;
   /** Not needed to win; shown without a number. */
   optional?: boolean;
   /** Where "Show me" looks. */
@@ -27,14 +29,7 @@ const GUARD_DISTANCE = 9;
 const built = (state: State, ...kinds: BuildingKind[]) => [...state.buildings.values()].some((b) => kinds.includes(b.kind) && b.progress >= 1);
 const founded = (state: State, ...kinds: BuildingKind[]) => [...state.buildings.values()].some((b) => kinds.includes(b.kind));
 
-function minersOnCoal(state: State): number {
-  let count = 0;
-  for (const unit of state.units.values()) {
-    const node = unit.targetId === null ? undefined : state.nodes.get(unit.targetId);
-    if ((node && NODES[node.kind].yields === 'coal') || unit.carrying?.kind === 'coal') count++;
-  }
-  return count;
-}
+const minersOnCoal = (state: State) => [...state.units.values()].filter((unit) => isOnCoal(state, unit)).length;
 
 function nearestCoal(state: State): Vec2 | null {
   const core = findCore(state);
@@ -75,7 +70,12 @@ const unsearched = (state: State) => [...state.sites.values()].filter((site) => 
 const OBJECTIVES: Objective[] = [
   { title: 'Choose your founders', how: 'Five people, and one fire to keep them by.', done: (state) => state.founding === null },
   {
-    title: 'Feed the fire', how: 'Drag a box over two or three people, then right-click a coal seam. Space stops time whenever you want to think.',
+    title: 'Give someone a job',
+    how: 'Click a villager, then Coal under Main job. They will find the nearest seam, dig, carry and go back by themselves.',
+    done: (_, controller) => controller.jobGiven, where: (state) => [...state.units.values()].find((unit) => unit.kind === 'worker') ?? null,
+  },
+  {
+    title: 'Feed the fire', how: 'Have two people on coal: give another the same job, or select anyone and right-click a seam for an order of your own. Space stops time to think.',
     done: (state) => minersOnCoal(state) >= 2, where: nearestCoal,
   },
   {
@@ -93,14 +93,19 @@ const OBJECTIVES: Objective[] = [
     how: (state) => {
       const guards = armed(state).map(({ person }) => person.first);
       const from = describeEntries(state.wave.entries);
-      return guards.length ? `The first attack comes from ${from}. Send ${listWords(guards)} to warm ground on that side, or arm a second person: select them and press T.`
-        : `The first attack comes from ${from} and nobody is armed. Select your best shot and press T.`;
+      return guards.length ? `Raiders climb out of a burrow in ${from} at nightfall. You cannot block it. Send ${listWords(guards)} to warm ground on that side, or arm a second person: select them and press T. They keep working by day.`
+        : `Raiders climb out of a burrow in ${from} at nightfall, and nobody is armed. Select your best shot and press T.`;
     },
     done: isGuarded, where: watchPost,
   },
   {
     title: 'Survive the first night', how: 'Keep soldiers on warm ground. If someone falls, right-click them with anyone else to save them.',
     done: (state) => state.wave.number > 1,
+  },
+  {
+    title: 'Let it run itself', optional: true,
+    how: 'Click coal or food at the top to say how much to always keep. Shift N shows everyone\'s jobs at once, and Shift J opens the story they are writing.',
+    done: (state) => Object.values(state.targets).some((amount) => amount !== null),
   },
   {
     title: 'See what is out there', optional: true,
@@ -113,15 +118,15 @@ const OBJECTIVES: Objective[] = [
   },
   {
     title: 'Make it somewhere to live', optional: true,
-    how: 'Press R and drag out a road: people walk faster on it. A park (9) or lantern trees (0) by the homes lift morale. All of it improves with the age.',
+    how: 'Press R and drag out a road: villagers lay it in moments, and walk faster on it. A park (9) or lantern trees (0) by the homes lift morale. All of it improves with the age.',
     done: (state) => built(state, 'park', 'tree') || state.paved.includes(1), where: coreView,
   },
 ];
 
 /** A short, skippable guide that watches what the player does and never blocks them. */
-export function createObjectives({ state, stage, actions }: HudContext): Component & { setEnabled(on: boolean): void; readonly enabled: boolean } {
+export function createObjectives({ state, stage, actions, controller }: HudContext): Component & { setEnabled(on: boolean): void; readonly enabled: boolean } {
   /** A loaded game picks up after the last thing already done, however it was reached. */
-  let index = actions.resumed ? OBJECTIVES.map((objective) => objective.done(state)).lastIndexOf(true) + 1 : 0;
+  let index = actions.resumed ? OBJECTIVES.map((objective) => objective.done(state, controller)).lastIndexOf(true) + 1 : 0;
   const needed = OBJECTIVES.filter((objective) => !objective.optional).length;
   let enabled = load('guide') !== '0';
   let celebrating = 0;
@@ -159,7 +164,7 @@ export function createObjectives({ state, stage, actions }: HudContext): Compone
       setTitle(objective.title);
       setHow(typeof objective.how === 'string' ? objective.how : objective.how(state));
       hideShow(!objective.where?.(state));
-      if (objective.done(state)) { celebrating = DONE_SECONDS; element.classList.add('is-done'); }
+      if (objective.done(state, controller)) { celebrating = DONE_SECONDS; element.classList.add('is-done'); }
     },
   };
 }

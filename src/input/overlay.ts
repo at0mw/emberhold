@@ -62,6 +62,7 @@ export function createOverlay(canvas: HTMLCanvasElement, stage: Stage, pointer: 
   };
 
   return {
+    ground,
     feedback,
     box(rect: { left: number; top: number; width: number; height: number } | null) {
       box.classList.toggle('is-shown', rect !== null);

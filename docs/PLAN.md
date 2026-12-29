@@ -43,7 +43,7 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Simple on purpose.** Costs are still paid from the shared stock; nobody hauls materials to building sites.
 
 ## A nicer hold
-- **Paving.** Drag out roads and squares, laid at once. People walk faster on it and choose it; the frozen gain nothing.
+- **Paving.** Drag out roads and squares; villagers lay them very quickly, tile by tile. People walk faster on it and choose it; the frozen gain nothing.
 - **Parks and lantern trees.** Comfort for homes and workplaces nearby, which lifts morale and with it work and fighting.
 - **Grows with the age.** Boardwalk, then cobbles, then a heated causeway; parks and trees grow richer too. No upgrading by hand, and the bonuses rise with the looks.
 
@@ -68,7 +68,9 @@ One founder lands with a rifle, chosen on the founder screen (the best shot by d
 ## Round one: a hold that runs and remembers (in progress)
 - **Priorities.** Every villager ranks wood, coal, steel, food and building from 1 (first) to 4 (last), or never. One click makes a job their main one; the roster has the full grid. Newcomers start with what they are good at.
 - **They find the work.** A workplace with room first, then the nearest safe source, then their next choice. Direct orders always win, and they go back to work afterwards. Curfew and the cold still come first, and nobody goes into the wilds unasked.
+- **Day shift, night watch.** Riflemen and pyros help with the work by day, a little slower, and are back at their posts before the burrows open. Anyone can be kept on guard all day instead. Walkers only fight.
 - **Targets.** "Keep at least 200 coal": while short, suitable people switch to it.
+- **A dying fire, not a switch.** Clear warnings when coal is running low or will not last the night. Once it is gone, pylons fade first and the Core glows on for over a minute: time to save the hold, if you act.
 - **Story book.** Births, couples, deaths, raids, ages and discoveries write themselves into a book, a page a day, with names and pasts. It is saved with the game and can be kept when the game ends.
 - **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
 

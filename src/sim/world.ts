@@ -1,14 +1,16 @@
-import { BUILDINGS, ENEMIES, MAP_SIZE, NODES, START_STOCK, TICK_RATE, UNITS } from '../shared/config';
+import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, START_STOCK, TICK_RATE, UNITS } from '../shared/config';
 import type {
   Building, BuildingKind, Cost, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
   Plan, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
 } from '../shared/types';
 import type { Surroundings } from './comfort';
 import { buildingRect, buildingCentre, eachTile, footprint, nodeRect, planRect, siteRect, tileAt, type TileRect } from './geometry';
+import { createHearth, type Hearth } from './hearth';
 import { NavGrid, type Side } from './nav';
-import { maxHp, walkingSpeed } from './people/skills';
+import { maxHp, naturalPriorities, walkingSpeed } from './people/skills';
 import { createRng, type Rng } from './rng';
 import { SpatialHash } from './spatial';
+import { createSaga, type Saga } from './story/saga';
 import { UNDER_ATTACK_THROTTLE } from './tuning';
 import type { WaveSchedule } from './waves';
 
@@ -45,13 +47,17 @@ export interface Mover {
 }
 
 export type Order =
-  | { type: 'idle'; post: Vec2 }
-  | { type: 'move'; to: Vec2; attack: boolean }
+  /** `posted` once someone on guard has been given their post for the night. */
+  | { type: 'idle'; post: Vec2; posted?: boolean }
+  /** `walking` once under way, so that arriving can be told from not having set out. */
+  | { type: 'move'; to: Vec2; attack: boolean; walking?: boolean }
   | { type: 'attack'; enemyId: number }
   /** `nodeId` null once the area is exhausted: deliver what is carried, then stop. */
   | { type: 'gather'; nodeId: number | null; kind: NodeKind; near: Vec2; hauling: boolean }
   | { type: 'build'; buildingId: number }
   | { type: 'farm'; buildingId: number }
+  /** `tiles` still to lay before thinking again, `laid` 0..1 of the first of them, and the `last` one finished. */
+  | { type: 'pave'; tiles: number[]; laid: number; last?: number; walking?: boolean }
   | { type: 'search'; siteId: number }
   /** Sent home by the player; lasts until the dawn after `day`. */
   | { type: 'rest'; day: number }
@@ -107,6 +113,17 @@ export interface SimUnit extends Unit, Mover {
   freeKit: boolean;
   /** Tile they last looked around from. */
   lookedFrom: number;
+  /** When to look for work, or think again about what they are doing, and when they took up `job`. */
+  thinkAt: number;
+  jobSince: number;
+  /** A resource so short that they put it before everything else. */
+  called: ResourceKind | null;
+  /** Keeping indoors until then, with nowhere safe to work. */
+  hideUntil: number;
+  /** Armed people: on guard rather than free to work, the day they last reported for the night, and where they fight if trouble interrupts their work. */
+  onWatch: boolean;
+  reported: number;
+  alarm: Vec2 | null;
 }
 
 export interface SimEnemy extends Enemy, Mover {
@@ -120,6 +137,8 @@ export interface SimEnemy extends Enemy, Mover {
   whim: number;
   /** The sleeping pack it belongs to and where it sleeps; null for those that come in waves. */
   lair: { packId: number; at: Vec2 } | null;
+  /** Middle of the burrow it came out of, for those that come in waves. */
+  burrow: Vec2 | null;
 }
 
 export interface SimBuilding extends Building {
@@ -141,6 +160,8 @@ export interface SimSite extends Site {
 export interface SimPlan extends Plan {
   /** Place in the queue: lower was approved earlier. */
   queued: number;
+  /** Paving: whether the stock allows for it, after what was approved earlier. */
+  funded: boolean;
 }
 
 export interface SimState extends GameState {
@@ -167,12 +188,16 @@ export interface World {
   unitHash: SpatialHash<SimUnit>;
   enemyHash: SpatialHash<SimEnemy>;
   pathQueue: Mover[];
-  /** Where waves gather, each joined to the core by a clear lane. */
+  /** Where the burrows are, each joined to the core by a clear lane. */
   lanes: Vec2[];
   waves: WaveSchedule;
-  /** False while the fires are out for want of coal. */
+  hearth: Hearth;
+  /** False from the moment the coal runs out until the fires are relit. */
   fuelled: boolean;
   hungry: boolean;
+  /** Resources below their target, until there is a little more than that again. */
+  short: Record<ResourceKind, boolean>;
+  saga: Saga;
   heatDirty: boolean;
   /** Highest value in the heat map, to tell quickly whether anywhere can be warm. */
   hottest: number;
@@ -189,11 +214,11 @@ export function createWorld(seed: number): World {
   return {
     state: {
       time: 0, founding: null, pod: { cooldown: 0, offer: null, incoming: null }, fallen: [], curfew: true, status: 'playing', tier: 1, tierProgress: null,
-      stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0,
+      stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, embers: 1,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
-      sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: null, steel: null },
+      sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: EMBERS.startingTarget, steel: null },
       weather: { timeOfDay: 0, day: 1, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
       wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0 },
       powers: { overdrive: { cooldown: 0, active: 0 }, flare: { cooldown: 0, active: 0 } },
@@ -201,7 +226,7 @@ export function createWorld(seed: number): World {
     },
     tick: 0, rng: createRng(seed), peopleRng: createRng(seed ^ 0x5eed1e), taken: new Set(), closeness: new Map(), nav: new NavGrid(), events: [],
     unitHash: new SpatialHash(), enemyHash: new SpatialHash(), pathQueue: [], lanes: [], waves: { started: 0, pending: [], upcoming: [] },
-    fuelled: true, hungry: false, heatDirty: true, hottest: 0, comfort: new Map(), planned: new Map(), nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
+    hearth: createHearth(), fuelled: true, hungry: false, short: { food: false, wood: false, coal: false, steel: false }, saga: createSaga(), heatDirty: true, hottest: 0, comfort: new Map(), planned: new Map(), nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
   };
 }
 
@@ -222,7 +247,8 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     downedBy: 'killed', tended: 0, attendedAt: -Infinity, weakUntil: 0, safeUntil: 0,
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
-    priorities: { food: 3, wood: 3, coal: 3, steel: 3, building: 3 }, job: null, waiting: false,
+    thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null,
+    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false },
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;
@@ -239,13 +265,16 @@ export function changeKind(u: SimUnit, kind: UnitKind) {
 }
 
 export const isAdult = (u: Unit) => u.kind !== 'child';
+export const isArmed = (u: Unit) => UNITS[u.kind].weapon !== undefined;
+/** Whether they have the hands for it: a walker does not. */
+export const canWork = (u: Unit) => isAdult(u) && u.kind !== 'walker';
 export const fullName = ({ first, last }: Person) => `${first} ${last}`;
 
 export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2): SimEnemy {
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
     ...createMover('enemy', at, def.hp, def.radius, def.speed),
-    id: w.nextId++, kind, dormant: false, emerging: 0, lair: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    id: w.nextId++, kind, dormant: false, emerging: 0, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);
@@ -308,9 +337,10 @@ export function addSite(w: World, site: Pick<SimSite, 'kind' | 'x' | 'z' | 'cont
 }
 
 export function addPlan(w: World, kind: Plan['kind'], tx: number, ty: number) {
-  const plan: SimPlan = { id: w.nextId++, kind, tx, ty, approved: false, queued: 0 };
+  const plan: SimPlan = { id: w.nextId++, kind, tx, ty, approved: false, queued: 0, funded: false };
   w.state.plans.set(plan.id, plan);
   eachTile(planRect(plan), (t) => { w.planned.set(t, plan.id); });
+  return plan;
 }
 
 export function removePlan(w: World, plan: SimPlan) {

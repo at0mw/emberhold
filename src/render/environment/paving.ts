@@ -5,18 +5,24 @@ import { Upgrade } from '../upgrade';
 
 /** Longest stretch looked at when deciding which way a road runs. */
 const RUN = 9;
+/** Seconds for a new tile to settle, and its red texel at first; settled is 255. */
+const SETTLE = 0.45, LAID = 130;
 /** Neighbour offsets in the order of the bits the shader reads: W E N S, then the diagonals. */
 const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 
 /**
  * Paving is drawn by the ground's own shader, so thousands of tiles cost no geometry and settle into the snow.
- * One texel per tile: r = paved, g = which neighbours are too, b = which way it runs, a = in the middle of a square.
+ * One texel per tile: r = paved (and how far settled), g = which neighbours are too, b = which way it runs, a = in the middle of a square.
  */
 export class Paving {
   readonly uniforms;
   private readonly texels = new Uint8Array(MAP_SIZE * MAP_SIZE * 4);
   private readonly texture = new DataTexture(this.texels, MAP_SIZE, MAP_SIZE, RGBAFormat, UnsignedByteType);
   private readonly upgrade = new Upgrade();
+  private readonly laid = new Uint8Array(MAP_SIZE * MAP_SIZE);
+  private readonly built = new Uint8Array(MAP_SIZE * MAP_SIZE);
+  /** How far each fresh tile has settled, 0..1. */
+  private readonly settling = new Map<number, number>();
   private version = -1;
   private buildings = -1;
 
@@ -32,43 +38,83 @@ export class Paving {
     uniforms.uPaveAge.value.set(upgrade.from, upgrade.to);
     uniforms.uRipple.value.set(upgrade.centre.x, upgrade.centre.z, upgrade.radius);
     // Paving runs flush up to walls, so buildings matter too.
-    if (state.pavedVersion === this.version && state.buildings.size === this.buildings) return;
+    if (state.buildings.size !== this.buildings) this.rebuild(state);
+    else if (state.pavedVersion !== this.version) this.revise(state);
     this.version = state.pavedVersion;
-    this.buildings = state.buildings.size;
-    this.rebuild(state);
+    this.settle(dt);
+  }
+
+  /** Newly laid tiles drop into place. */
+  private settle(dt: number): void {
+    if (!this.settling.size) return;
+    for (const [i, age] of this.settling) {
+      const k = Math.min(1, age + dt / SETTLE);
+      if (this.laid[i]) this.texels[i * 4] = LAID + (255 - LAID) * k;
+      if (k < 1 && this.laid[i]) this.settling.set(i, k); else this.settling.delete(i);
+    }
+    this.texture.needsUpdate = true;
   }
 
   private rebuild(state: Readonly<GameState>): void {
-    const { paved } = state, { texels } = this, N = MAP_SIZE;
-    const built = new Uint8Array(N * N);
+    const N = MAP_SIZE, first = this.buildings < 0;
+    this.buildings = state.buildings.size;
+    this.built.fill(0);
     for (const b of state.buildings.values()) {
       const { size } = BUILDINGS[b.kind];
       // Slender posts stand on the paving; everything else has a base of its own to pave up to.
-      if (size > 1) for (let y = b.ty; y < b.ty + size; y++) built.fill(1, y * N + b.tx, y * N + b.tx + size);
+      if (size > 1) for (let y = b.ty; y < b.ty + size; y++) this.built.fill(1, y * N + b.tx, y * N + b.tx + size);
     }
-    const laid = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && paved[y * N + x] === 1;
-    const flush = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && (paved[y * N + x] === 1 || built[y * N + x] === 1);
-    const run = (x: number, y: number, dx: number, dy: number) => {
+    this.compare(state, first);
+    for (let i = 0; i < N * N; i++) this.describe(i);
+    this.texture.needsUpdate = true;
+  }
+
+  /** Describes afresh only what a change can reach, since villagers lay roads one tile at a time. */
+  private revise(state: Readonly<GameState>): void {
+    const N = MAP_SIZE, stale = new Set<number>();
+    for (const i of this.compare(state, false)) {
+      const x = i % N, y = Math.floor(i / N);
+      const touch = (tx: number, ty: number) => { if (tx >= 0 && ty >= 0 && tx < N && ty < N) stale.add(ty * N + tx); };
+      for (let d = -RUN; d <= RUN; d++) { touch(x + d, y); touch(x, y + d); }
+      for (const [dx, dy] of AROUND) touch(x + dx, y + dy);
+    }
+    for (const i of stale) this.describe(i);
+    this.texture.needsUpdate ||= stale.size > 0;
+  }
+
+  /** Takes note of what was laid or lifted, and returns it. What was there from the `first` has long settled. */
+  private compare({ paved }: Readonly<GameState>, first: boolean): number[] {
+    const changed: number[] = [];
+    for (let i = 0; i < paved.length; i++) {
+      if (paved[i] === this.laid[i]) continue;
+      this.laid[i] = paved[i];
+      changed.push(i);
+      if (paved[i] && !first) this.settling.set(i, 0);
+    }
+    return changed;
+  }
+
+  private describe(i: number): void {
+    const { laid, built, texels } = this, N = MAP_SIZE, x = i % N, y = Math.floor(i / N), here = laid[i] === 1;
+    const within = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < N && ty < N;
+    const isLaid = (tx: number, ty: number) => within(tx, ty) && laid[ty * N + tx] === 1;
+    const run = (dx: number, dy: number) => {
       let n = 0;
-      while (n < RUN && laid(x + dx * (n + 1), y + dy * (n + 1))) n++;
+      while (n < RUN && isLaid(x + dx * (n + 1), y + dy * (n + 1))) n++;
       return n;
     };
-    texels.fill(0);
-    for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
-      const here = paved[i] === 1;
-      let bits = 0;
-      AROUND.forEach(([dx, dy], k) => { if (here ? flush(x + dx, y + dy) : laid(x + dx, y + dy)) bits |= 1 << k; });
-      if (!here && !bits) continue;
-      texels[i * 4] = here ? 255 : 0;
-      texels[i * 4 + 1] = bits;
-      if (!here) continue;
-      const along = run(x, y, 1, 0) + run(x, y, -1, 0), across = run(x, y, 0, 1) + run(x, y, 0, -1);
-      // Even squares get a parquet of alternating blocks.
-      const turned = along === across ? ((x >> 1) + (y >> 1)) % 2 === 1 : across > along;
-      texels[i * 4 + 2] = turned ? 255 : 0;
-      texels[i * 4 + 3] = bits === 255 && Math.min(along, across) >= 3 ? 255 : 0;
+    let bits = 0;
+    for (let k = 0; k < AROUND.length; k++) {
+      const tx = x + AROUND[k][0], ty = y + AROUND[k][1];
+      if (isLaid(tx, ty) || (here && within(tx, ty) && built[ty * N + tx] === 1)) bits |= 1 << k;
     }
-    this.texture.needsUpdate = true;
+    const along = here ? run(1, 0) + run(-1, 0) : 0, across = here ? run(0, 1) + run(0, -1) : 0;
+    // Even squares get a parquet of alternating blocks.
+    const turned = along === across ? ((x >> 1) + (y >> 1)) % 2 === 1 : across > along;
+    texels[i * 4] = !here ? 0 : this.settling.has(i) ? LAID + (255 - LAID) * this.settling.get(i)! : 255;
+    texels[i * 4 + 1] = bits;
+    texels[i * 4 + 2] = here && turned ? 255 : 0;
+    texels[i * 4 + 3] = here && bits === 255 && Math.min(along, across) >= 3 ? 255 : 0;
   }
 }
 
@@ -240,6 +286,16 @@ export const PAVING_GLSL = /* glsl */ `
     float drift = smoothstep(0.03, -0.05, edge.x - creep * mix(0.15, 1.0, cold) * (1.0 - heated * 0.75));
     float patches = smoothstep(0.52, 0.72, broad * 0.75 + rough * 0.35 + (cold - 1.0) * 0.6 + uStorm * 0.12) * cold * (1.0 - heated) * (1.0 - pressed * 0.6);
     s.solid = step(0.0, edge.x) * (1.0 - max(drift * mix(0.35, 1.0, cold), patches * 0.8));
+    // A fresh tile lands a little askew and small, still dusted with snow, then beds down.
+    float fresh = 1.0 - clamp((texel.r * 255.0 - 130.0) / 125.0, 0.0, 1.0);
+    if (fresh > 0.0) {
+      fresh *= fresh;
+      vec2 from = abs(f - 0.5);
+      float inside = 0.5 - fresh * 0.17 - max(from.x, from.y);
+      s.lean += (vec2(bits & 3, (bits >> 2) & 3) - 1.5) * 0.45 * fresh;
+      s.shade = 0.5 * smoothstep(-0.14, 0.0, inside) * min(1.0, fresh * 4.0);
+      s.solid *= smoothstep(-0.5 * px, 0.5 * px + 0.001, inside) * (1.0 - fresh * smoothstep(0.35, 0.65, rough) * 0.8);
+    }
     s.glow *= s.solid;
 
     float front = (from - uRipple.z) / 1.3;

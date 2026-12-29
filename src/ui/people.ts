@@ -1,7 +1,10 @@
 import { FAMILY, NODES, skillFactor, SKILLS, TRAITS } from '../shared/config';
+import type { Controller } from '../input/controller';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
-import { fullHealth, isSoldier } from '../input/people';
+import { fullHealth, isOnWatch, isSoldier } from '../input/people';
+import { isWaiting, reasonFor } from '../input/jobs';
 import { isOutInWilds, warmthLeft } from '../input/wilds';
+import { REASON_TEXT } from './jobs';
 import { h, setText, setVar } from './dom';
 import { icon } from './icons';
 import { createFace, face } from './portrait';
@@ -16,16 +19,37 @@ const ACTIVITY_ICON: Record<UnitActivity, string> = {
   warming: 'heat', resting: 'bed', arming: 'barracks', tending: 'help', playing: 'play', downed: 'warn',
 };
 export const ACTIVITY: Record<UnitActivity, string> = {
-  idle: 'Waiting for something to do', moving: 'On the move', gathering: 'Gathering', hauling: 'Hauling', building: 'Building',
+  idle: 'Nothing to do', moving: 'On the move', gathering: 'Gathering', hauling: 'Hauling', building: 'Building',
   farming: 'Tending the dome', attacking: 'Fighting', warming: 'Warming up by the heat', resting: 'Resting at home', arming: 'Changing outfit',
   tending: 'Saving a life', playing: 'Playing', downed: 'Down, and bleeding warmth',
 };
 
 export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
   if (isSearching(unit, state)) return 'search';
+  if (isWaiting(unit)) return 'waiting';
+  if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'barracks';
   const node = unit.activity === 'gathering' ? state.nodes.get(unit.targetId ?? -1) : undefined;
   if (node) return NODES[node.kind].yields;
   return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
+}
+
+export function activityOf(unit: Unit, controller: Controller): string {
+  const { state } = controller.game;
+  // A road has no entity to aim at, which tells laying one from any other building.
+  if (unit.activity === 'building' && unit.targetId === null) return 'Laying the road';
+  if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
+  if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
+  return controller.headingOf(unit)?.text ?? (isSoldier(unit) && unit.job === null ? 'Heading to their post' : ACTIVITY.moving);
+}
+
+/** Nobody takes a step while time stands still, whatever they were told. */
+export const isHeldUp = (unit: Unit, { session }: Controller) => session.frozen && unit.activity === 'moving';
+
+/** What someone is doing and, when somebody decided it, who. */
+export function doingText(unit: Unit, controller: Controller): string {
+  const doing = `${activityOf(unit, controller)}${isHeldUp(unit, controller) ? ', once time runs' : ''}`;
+  const why = reasonFor(controller.game.state, unit);
+  return why === 'waiting' || why === 'post' ? REASON_TEXT[why] : why ? `${doing} (${REASON_TEXT[why]})` : doing;
 }
 
 /** At work on a place in the wilds, rather than still walking to it. */

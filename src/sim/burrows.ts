@@ -1,0 +1,63 @@
+import { BURROWS, FINAL_WAVE } from '../shared/config';
+import type { Burrow, Vec2 } from '../shared/types';
+import { reveal } from './exploration';
+import { rectDistance, type TileRect } from './geometry';
+import { spawnEnemy, DT, type SimEnemy, type World } from './world';
+import { waveTime, type Spawn } from './waves';
+
+/** Raiders come up this close to the middle, so that even the widest rises out of the hole itself. */
+const MOUTH = 1.1;
+/** The first of them to break the surface lights up this much of the land. */
+const REVEAL_RADIUS = BURROWS.clearRadius + 3;
+
+export function digBurrows(w: World) {
+  for (const { x, z } of w.lanes) {
+    const id = w.nextId++;
+    w.state.burrows.set(id, { id, x, z, stirring: false });
+  }
+}
+
+/** Whether a point is too near the end of a lane for anything to stand there, `margin` being its own size. */
+export const isAtBurrow = (w: World, p: Vec2, margin = 0) =>
+  w.lanes.some((lane) => Math.hypot(p.x - lane.x, p.z - lane.z) < BURROWS.clearRadius + margin);
+
+export function burrowRefusal(w: World, rect: TileRect): string | null {
+  for (const b of w.state.burrows.values()) if (rectDistance(b, rect) < BURROWS.clearRadius) return 'Too close to a burrow, the ground will not hold';
+  return null;
+}
+
+const burrowAt = (w: World, { x, z }: Vec2): Burrow | undefined =>
+  [...w.state.burrows.values()].find((b) => b.x === x && b.z === z);
+
+/** Tonight's rumble from shortly before nightfall until their last raider is out. */
+export function updateBurrows(w: World) {
+  const { state, waves } = w;
+  const isNear = waves.started < FINAL_WAVE && waveTime(waves.started + 1) - state.time <= BURROWS.warning;
+  const burrows = [...state.burrows.values()];
+  if (!isNear && !burrows.some((b) => b.stirring)) return;
+  const busy = [...(isNear ? waves.upcoming : []), ...waves.pending.map((s) => s.entry)];
+  for (const e of state.enemies.values()) if (e.emerging > 0) busy.push(e.burrow!);
+  for (const b of burrows) {
+    const stirring = busy.some(({ x, z }) => x === b.x && z === b.z);
+    if (stirring && !b.stirring) w.events.push({ type: 'burrowStirring', burrowId: b.id, at: { x: b.x, z: b.z } });
+    b.stirring = stirring;
+  }
+}
+
+export function emerge(w: World, { kind, entry }: Spawn) {
+  const angle = w.rng.range(0, Math.PI * 2), reach = MOUTH * Math.sqrt(w.rng.next());
+  const at = { x: entry.x + Math.sin(angle) * reach, z: entry.z + Math.cos(angle) * reach };
+  const e = spawnEnemy(w, kind, at);
+  e.emerging = 1;
+  e.burrow = { x: entry.x, z: entry.z };
+  reveal(w, entry, REVEAL_RADIUS);
+  w.events.push({ type: 'emerged', enemyId: e.id, burrowId: burrowAt(w, entry)!.id, at });
+}
+
+/** True while it is still on its way out of the ground. */
+export function climb(e: SimEnemy): boolean {
+  if (e.emerging === 0) return false;
+  e.emerging = Math.max(0, e.emerging - DT / BURROWS.climb);
+  if (e.emerging < 1e-9) e.emerging = 0;
+  return true;
+}

@@ -5,7 +5,9 @@ export type SfxName =
   | 'arrived' | 'paired' | 'born' | 'downed' | 'revived' | 'mourn' | 'skillUp'
   | 'rifle' | 'turret' | 'cannon' | 'flame' | 'melee' | 'enemyDeath' | 'collapse'
   | 'horn' | 'dawn' | 'storm' | 'alarm' | 'coalOut' | 'tierUp' | 'overdrive' | 'flare' | 'freezing'
-  | 'found' | 'searched' | 'packWoken' | 'saved' | 'pave' | 'unpave' | 'plan' | 'freeze' | 'unfreeze'
+  | 'found' | 'searched' | 'packWoken' | 'saved' | 'lay' | 'unpave' | 'plan' | 'freeze' | 'unfreeze'
+  | 'coalLow' | 'coalCritical'
+  | 'rumble' | 'emerge' | 'page'
   | 'cleared' | 'won' | 'lost' | 'ignite';
 
 interface Voice { engine: Engine; out: AudioNode; at: number }
@@ -13,11 +15,14 @@ interface Voice { engine: Engine; out: AudioNode; at: number }
 /** Minimum gap between repeats, so forty rifles sound like a volley and not a buzz. */
 const GAP: Partial<Record<SfxName, number>> = {
   rifle: 0.07, turret: 0.09, cannon: 0.12, flame: 0.14, melee: 0.11, enemyDeath: 0.09, mourn: 2, downed: 1.5, arrived: 1.5, skillUp: 1,
-  found: 1.2, searched: 0.6, packWoken: 2, saved: 1, collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, complete: 0.2, equipped: 0.3, place: 0.06, select: 0.05, error: 0.15,
+  rumble: 8, emerge: 0.45, page: 0.12, found: 1.2, searched: 0.6, packWoken: 2, saved: 1, collapse: 0.25, alarm: 6, freezing: 9, coalOut: 12, coalLow: 20, coalCritical: 20, complete: 0.2, equipped: 0.3, place: 0.06, lay: 0.14, select: 0.05, error: 0.15,
 };
 
 /** Small interface sounds need lifting to sit clear of the wind. */
-const LIFT: Partial<Record<SfxName, number>> = { click: 1.7, open: 1.6, select: 2, move: 2, gather: 1.6, attack: 1.8, error: 1.9, freezing: 1.8, flame: 1.4, rifle: 1.3 };
+const LIFT: Partial<Record<SfxName, number>> = { click: 1.7, open: 1.6, select: 2, move: 2, gather: 1.6, attack: 1.8, error: 1.9, page: 1.8, freezing: 2.6, alarm: 1.8, coalLow: 1.3, flame: 1.4, rifle: 1.3 };
+
+/** News that must be heard through any storm: the wind drops to about a third for it. */
+const HUSHES: ReadonlySet<SfxName> = new Set(['alarm', 'freezing', 'downed', 'horn', 'storm', 'coalLow', 'coalCritical', 'coalOut']);
 
 const listener = { x: 0, z: 0, rightX: 1, rightZ: 0 };
 /** Where the player is looking, so distant fights are quieter and panned to their side. */
@@ -161,9 +166,26 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
     tone(v, { from: 62, to: 36, gain: 0.45, attack: 0.1, length: 2.6, delay: 0.2 });
     noise(v, { filter: 'bandpass', from: 500, to: 1400, q: 5, gain: 0.12, attack: 0.5, length: 2.2, delay: 0.3 });
   } },
+  // The ground itself: a long shudder that comes in waves, with stones shaken loose on top.
+  rumble: { wet: 0.7, play: (v) => {
+    for (const [d, g] of [[0, 0.5], [1.1, 0.75], [2.5, 0.55]]) {
+      noise(v, { filter: 'lowpass', from: 70, to: 130, q: 3, gain: g, attack: 0.6, length: 2, delay: d, brown: true });
+      tone(v, { from: 34 * vary(0.06), to: 27, gain: g * 0.7, attack: 0.5, length: 1.9, delay: d });
+    }
+    for (let i = 0; i < 9; i++) noise(v, { filter: 'bandpass', from: 700 * vary(0.5), q: 6, gain: 0.07 * vary(0.5), length: 0.06, delay: 0.7 + i * 0.32 * vary(0.3) });
+  } },
+  // Three scrapes of frozen earth and a throat behind them.
+  emerge: { wet: 0.3, play: (v) => {
+    for (let i = 0; i < 3; i++) noise(v, { filter: 'bandpass', from: 520 * vary(0.25), to: 1300 * vary(0.2), q: 1.6, gain: 0.3, attack: 0.05, length: 0.2, delay: i * 0.24 * vary(0.15) });
+    const p = vary(0.18);
+    tone(v, { type: 'sawtooth', from: 84 * p, to: 58 * p, gain: 0.26, attack: 0.05, length: 0.36, delay: 0.55, cutoff: 460 });
+    tone(v, { type: 'sawtooth', from: 89 * p, to: 55 * p, gain: 0.2, attack: 0.07, length: 0.32, delay: 0.57, cutoff: 720 });
+    noise(v, { filter: 'bandpass', from: 380 * p, to: 240, q: 4, gain: 0.3, attack: 0.05, length: 0.32, delay: 0.55 });
+  } },
+  page: { wet: 0.08, play: (v) => { const p = vary(0.12); noise(v, { filter: 'bandpass', from: 1500 * p, to: 4200 * p, q: 0.8, gain: 0.05, attack: 0.16, length: 0.34 }); noise(v, { filter: 'bandpass', from: 2600 * p, to: 900, q: 0.9, gain: 0.045, attack: 0.03, length: 0.2, delay: 0.3 }); } },
   saved: { wet: 0.25, play: (v) => { tone(v, { type: 'triangle', from: 880, gain: 0.014, length: 0.09 }); tone(v, { type: 'triangle', from: 1174.7, gain: 0.012, length: 0.16, delay: 0.07 }); } },
-  // Slabs knocked down one after another; lifting is the same work backwards, ending on a scrape.
-  pave: { wet: 0.12, play: (v) => { for (let i = 0; i < 3; i++) { const p = vary(0.08); tone(v, { from: 210 * p, to: 95, gain: 0.26, length: 0.08, delay: i * 0.075 }); noise(v, { filter: 'bandpass', from: 1500 * p, q: 5, gain: 0.24, length: 0.045, delay: i * 0.075 }); } } },
+  // One slab set down, over and over: hardly there. Lifting ends on a scrape.
+  lay: { wet: 0.1, play: (v) => { const p = vary(0.15); tone(v, { from: 190 * p, to: 100, gain: 0.09, length: 0.06 }); noise(v, { filter: 'bandpass', from: 1300 * p, q: 5, gain: 0.07, length: 0.04 }); } },
   unpave: { wet: 0.12, play: (v) => { tone(v, { from: 110, to: 190, gain: 0.2, length: 0.1 }); noise(v, { filter: 'bandpass', from: 600, to: 1900, q: 2.5, gain: 0.2, attack: 0.05, length: 0.24 }); } },
   plan: { wet: 0.05, play: (v) => { noise(v, { filter: 'bandpass', from: 2600 * vary(0.1), to: 3600, q: 3, gain: 0.07, attack: 0.02, length: 0.1 }); tone(v, { type: 'triangle', from: 660 * vary(0.03), gain: 0.03, length: 0.06, delay: 0.05 }); } },
   freeze: { wet: 0.4, play: (v) => { tone(v, { from: 440, to: 220, gain: 0.08, length: 0.28 }); chime(v, 1174.7, 0.02, 0.05, 0.7); } },
@@ -181,6 +203,9 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
   dawn: { wet: 0.7, play: (v) => { [293.7, 370, 440, 587.3].forEach((f, i) => chime(v, f, 0.07, i * 0.22, 2)); } },
   storm: { wet: 0.5, play: (v) => { noise(v, { filter: 'bandpass', from: 240, to: 1000, q: 1.8, gain: 0.5, attack: 1.5, length: 3.4 }); horn(v, 55, 3.2, 0.1, 0.3); } },
   alarm: { wet: 0.25, play: (v) => { for (const d of [0, 0.32]) { tone(v, { type: 'sawtooth', from: 440, gain: 0.08, length: 0.15, delay: d, cutoff: 1500 }); tone(v, { type: 'sawtooth', from: 349, gain: 0.08, length: 0.17, delay: d + 0.15, cutoff: 1300 }); } } },
+  // A grate raked over too few coals and two notes sinking; then the same, short of breath.
+  coalLow: { wet: 0.4, play: (v) => { for (let i = 0; i < 3; i++) noise(v, { filter: 'bandpass', from: 1500 * vary(0.3), q: 3, gain: 0.12, length: 0.09, delay: i * 0.11 }); chime(v, 392, 0.09, 0.3, 0.9); chime(v, 311.1, 0.09, 0.62, 1.3); } },
+  coalCritical: { wet: 0.35, play: (v) => { for (const d of [0, 0.42, 0.84]) { tone(v, { from: 110, to: 58, gain: 0.4, length: 0.24, delay: d }); chime(v, 370, 0.09, d + 0.05, 0.3); chime(v, 261.6, 0.09, d + 0.17, 0.45); } noise(v, { filter: 'highpass', from: 2600, gain: 0.06, attack: 0.1, length: 1.3, delay: 0.2 }); } },
   coalOut: { wet: 0.4, play: (v) => { tone(v, { type: 'sawtooth', from: 170, to: 30, gain: 0.2, length: 1.7, cutoff: 480 }); noise(v, { filter: 'lowpass', from: 900, to: 60, gain: 0.25, length: 1.5 }); } },
   tierUp: { wet: 0.6, play: (v) => { noise(v, { filter: 'bandpass', from: 200, to: 2600, q: 0.6, gain: 0.25, attack: 1, length: 1.8 }); tone(v, { from: 49, to: 98, gain: 0.35, attack: 0.5, length: 1.8 }); [293.7, 440, 587.3, 740, 880].forEach((f, i) => chime(v, f, 0.1, 0.9 + i * 0.1, 2.2)); } },
   overdrive: { wet: 0.35, play: (v) => { tone(v, { type: 'sawtooth', from: 48, to: 145, gain: 0.25, attack: 0.5, length: 1.4, cutoff: 700 }); noise(v, { filter: 'bandpass', from: 180, to: 1500, gain: 0.42, attack: 0.6, length: 1.5 }); } },
@@ -197,7 +222,7 @@ const lastPlayed = new Map<SfxName, number>();
 /** Play an effect. Pass a world position to attenuate and pan it relative to the camera. */
 export function playSfx(name: SfxName, at?: { x: number; z: number }): void {
   const engine = getEngine();
-  if (!engine || engine.ctx.state !== 'running') return;
+  if (!engine) return;
   const now = engine.ctx.currentTime;
   if (now - (lastPlayed.get(name) ?? -Infinity) < (GAP[name] ?? 0.03)) return;
 
@@ -211,6 +236,11 @@ export function playSfx(name: SfxName, at?: { x: number; z: number }): void {
     pan = Math.max(-0.7, Math.min(0.7, (dx * listener.rightX + dz * listener.rightZ) / 24));
   }
   lastPlayed.set(name, now);
+
+  if (HUSHES.has(name)) {
+    engine.hush.gain.setTargetAtTime(0.35, now, 0.08);
+    engine.hush.gain.setTargetAtTime(1, now + 1.4, 0.5);
+  }
 
   const { ctx } = engine;
   const recipe = RECIPES[name];

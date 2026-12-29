@@ -9,8 +9,10 @@ import { createCameraControl, type Pointer } from './camera';
 import { getController } from './controller';
 import { CURSORS } from './cursors';
 import { costEntries, findEntity, isExplored, positionOf } from './entities';
+import { BURROW_NAME, burrowNear, burrowNotes } from './burrows';
 import { bindHotkeys } from './hotkeys';
 import { attackMove, giveOrder, intentFor } from './orders';
+import { createMarks } from './marks';
 import { createOverlay, type Hint } from './overlay';
 import { canAct, freeBeds, habitatAt, nameList } from './people';
 import { createPaving } from './paving';
@@ -40,6 +42,7 @@ export function createInput(
   const modifiers = { shift: false, alt: false };
   const overlay = createOverlay(canvas, stage, pointer);
   controller.feedback = overlay.feedback;
+  const marks = createMarks(overlay.ground, controller, stage);
   bindHotkeys(controller, held);
 
   const ndc = new Vector2();
@@ -225,7 +228,7 @@ export function createInput(
     const hovered = findEntity(state, session.hoverId);
     if (hovered?.type === 'plan') {
       const { kind } = hovered.value;
-      const hands = controller.selectedUnits('worker').length;
+      const hands = controller.selectedUnits('hands').length;
       return {
         title: planName(kind, state.tier), text: planStatus(state, hovered.value), bad: false,
         notes: [{ text: costEntries(planCost(kind)).map(([resource, amount]) => `${amount} ${resource}`).join(', ') },
@@ -245,6 +248,11 @@ export function createInput(
     }
     if (hovered?.type === 'enemy' && hovered.value.dormant) return { text: people.length ? 'Asleep. An attack would wake them all' : 'Asleep. Let it lie', bad: true };
     const ground = groundUnder();
+    const burrow = hovered ? null : burrowNear(state, ground);
+    if (burrow) {
+      const { status, danger } = burrowNotes(burrow);
+      return { title: BURROW_NAME, text: status, bad: false, notes: danger ? [{ text: danger, bad: true }] : [] };
+    }
     if (!ground || !people.length || hovered) return null;
     const cold = forecast(state, people, ground);
     if (!isExplored(state, ground)) return { text: 'Unexplored', bad: false, notes: cold ? [cold] : [] };
@@ -276,6 +284,7 @@ export function createInput(
       session.boxed = new Set(dragged ? squadInBox(dragged) : []);
       overlay.box(dragged && boxRect(dragged));
       overlay.hint(hint);
+      marks.update();
       overlay.update(frame.dt);
 
       const { rx, rz } = cameraAxes(stage);

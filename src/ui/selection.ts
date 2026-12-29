@@ -1,5 +1,5 @@
 import { BUILDINGS, COMFORT, ENEMIES, NODES, SITES, SKILLS, UNITS } from '../shared/config';
-import type { Building, Plan, Site, Unit, UnitKind } from '../shared/types';
+import type { Building, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
 import { isAmenity, isLivedIn, ratingOf } from '../input/comfort';
@@ -10,7 +10,8 @@ import { createBar } from './bar';
 import type { Component, HudContext } from './context';
 import { button, compass, degrees, h, setClass, setHidden, setText, setVar } from './dom';
 import { icon } from './icons';
-import { ACTIVITY, createPersonLink, householdStory, LOW_WARMTH } from './people';
+import { createJobRow } from './jobs';
+import { createPersonLink, doingText, householdStory, LOW_WARMTH } from './people';
 import { drawPerson } from './person';
 import { createFace } from './portrait';
 
@@ -35,7 +36,7 @@ export function createSelection(context: HudContext): Component {
     if (entity.type === 'site') return `${entity.value.id}|${entity.value.progress >= 1}`;
     if (entity.type !== 'building') return String(entity.value.id);
     const { id, progress, kind, residentIds, outfitting } = entity.value;
-    return [id, progress < 1, kind === 'core' && state.tierProgress !== null, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', outfitting.map(({ unitId, outfit }) => unitId + outfit).join()].join('|');
+    return [id, progress < 1, kind === 'core' && state.tierProgress !== null, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', outfitting.map(({ unitId, outfit }) => unitId + outfit).join(), BUILDINGS[kind].outfits ? comingToChange(id).map(({ unitId, outfit }) => unitId + outfit).join() : ''].join('|');
   }
 
   function drawThing(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): Drawing {
@@ -49,7 +50,7 @@ export function createSelection(context: HudContext): Component {
     const work = building && (building.progress < 1 || (building.kind === 'core' && state.tierProgress !== null))
       ? createBar('progress', building.progress < 1 ? 'Construction' : 'Advancing') : null;
     const surroundings = building && (isLivedIn(building.kind) || isAmenity(building.kind)) ? drawComfort(building) : null;
-    const extra = building && building.progress >= 1 ? (BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length ? drawOutfitting(building) : null) : null;
+    const extra = building && building.progress >= 1 ? (BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length || comingToChange(id).length ? drawOutfitting(building) : null) : null;
 
     return {
       nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
@@ -114,21 +115,30 @@ export function createSelection(context: HudContext): Component {
     };
   }
 
-  /** The people changing at this building, first in line first. */
+  /** On their way here for an outfit, but not in line yet. */
+  function comingToChange(buildingId: number): { unitId: number; outfit: Outfit }[] {
+    return [...state.units.values()].flatMap((unit) => {
+      const outfit = unit.targetId === buildingId ? controller.headingOf(unit)?.outfit : undefined;
+      return outfit ? [{ unitId: unit.id, outfit }] : [];
+    });
+  }
+
+  /** The people changing at this building, first in line first, and then those still on their way. */
   function drawOutfitting(building: Building): Drawing {
-    const people = building.outfitting.slice(0, 6).map(({ unitId, outfit }, index) => {
+    const line = [...building.outfitting, ...comingToChange(building.id)];
+    const people = line.slice(0, 6).map(({ unitId, outfit }, index) => {
       const link = createPersonLink(`${state.units.get(unitId)?.person.first ?? 'Someone'}, becoming ${UNITS[outfit].name}`, () => controller.visit(unitId));
       const setProgress = setVar(link.node, '--level');
-      link.node.append(h('span', {}, h('b', {}, state.units.get(unitId)?.person.first ?? ''), h('small', {}, UNITS[outfit].name)), h('i', { class: 'fill' }));
+      link.node.append(h('span', {}, h('b', {}, state.units.get(unitId)?.person.first ?? ''), h('small', {}, index < building.outfitting.length ? UNITS[outfit].name : 'On the way')), h('i', { class: 'fill' }));
       return () => {
         const unit = state.units.get(unitId);
         // Shown as they will be, so the change is something to look forward to.
         if (unit) link.set({ ...unit, kind: outfit });
-        setProgress(index === 0 ? building.outfitting[0]?.progress ?? 0 : 0);
+        setProgress(index === 0 && building.outfitting[0]?.unitId === unitId ? building.outfitting[0]?.progress ?? 0 : 0);
         return link.node;
       };
     });
-    const more = building.outfitting.length - people.length;
+    const more = line.length - people.length;
     return {
       nodes: [h('div', { class: 'outfitting', label: 'Changing outfit' }, ...people.map((draw) => draw()), more > 0 && h('b', {}, `+${more}`))],
       update: () => { for (const draw of people) draw(); },
@@ -194,7 +204,7 @@ export function createSelection(context: HudContext): Component {
       link.node.append(level, h('b', {}, person.first), doing);
       tooltips.attach(link.node, () => {
         const now = state.units.get(id);
-        return now ? { title: person.first, body: ACTIVITY[now.activity], facts: [`${SKILLS.farming.name} ${Math.floor(person.skills.farming)}`, 'Click to select'] } : null;
+        return now ? { title: person.first, body: doingText(now, controller), facts: [`${SKILLS.farming.name} ${Math.floor(person.skills.farming)}`, 'Click to select'] } : null;
       });
       updates.push(() => {
         const unit = state.units.get(id);
@@ -254,7 +264,7 @@ export function createSelection(context: HudContext): Component {
       node.addEventListener('dblclick', () => controller.visit(id));
       tooltips.attach(node, () => {
         const now = state.units.get(id);
-        return now ? { title: person.first, body: 'Click to select. Shift-click to leave out.', facts: [ACTIVITY[now.activity], `${Math.round(now.warmth)}% warmth`, `Morale ${Math.round(person.morale)}`] } : null;
+        return now ? { title: person.first, body: 'Click to select. Shift-click to leave out.', facts: [doingText(now, controller), `${Math.round(now.warmth)}% warmth`, `Morale ${Math.round(person.morale)}`] } : null;
       });
       return {
         node,
@@ -273,10 +283,11 @@ export function createSelection(context: HudContext): Component {
     for (const { kind } of units) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     const more = units.length - tiles.length;
     const actions = createActions(context);
+    const jobs = createJobRow(context, () => units.flatMap(({ id }) => state.units.get(id) ?? []));
     return {
       nodes: [h('div', { class: 'many' }, h('h2', {}, [...counts].map(([kind, count]) => countUnits(kind, count)).join(' · ')),
-        h('div', { class: 'mates' }, ...tiles.map(({ node }) => node), more > 0 && h('b', {}, `+${more}`)), units.some(canAct) && actions.node)],
-      update() { for (const { update } of tiles) update(); actions.update(); },
+        h('div', { class: 'mates' }, ...tiles.map(({ node }) => node), more > 0 && h('b', {}, `+${more}`)), units.some(canAct) && jobs.node, units.some(canAct) && actions.node)],
+      update() { for (const { update } of tiles) update(); jobs.update(); actions.update(); },
     };
   }
 

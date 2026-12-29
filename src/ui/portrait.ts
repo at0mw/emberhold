@@ -81,7 +81,10 @@ const HEADSET = '<path d="M27 46C25 22 37 12 50 12s25 10 23 34" fill="none" stro
 const MOUSTACHE = 'M50 53.500c-4-2.500-9-1-11 3 4 .8 8 .5 11-1.200 3 1.700 7 2 11 1.200-2-4-7-5.500-11-3z';
 const BEARD = 'M31.500 45c1 7 4 9 8 8 4-2 17-2 21 0 4 1 7-1 8-8 1.500 15-6 28-18.500 28S30 60 31.500 45z';
 
-const mood = ({ morale }: Person) => (morale >= 62 ? 'glad' : morale >= 35 ? 'calm' : 'low');
+/** All of a person that shows in their face. */
+type Likeness = Pick<Person, 'sex' | 'look' | 'morale'>;
+
+const mood = ({ morale }: Likeness) => (morale >= 62 ? 'glad' : morale >= 35 ? 'calm' : 'low');
 const MOUTH = {
   glad: 'M42 56.500c4 5 12 5 16 0',
   calm: 'M43.500 58c4 1.800 9 1.800 13 0',
@@ -89,7 +92,7 @@ const MOUTH = {
 };
 
 /** Everything a portrait depends on, so callers can redraw only when it changes. */
-export function portraitKey(person: Person, kind: UnitKind): string {
+export function portraitKey(person: Likeness, kind: UnitKind): string {
   const { skin, hair, hairStyle, coat } = person.look;
   return [person.sex, skin, hair, hairStyle, coat, kind, mood(person)].join();
 }
@@ -97,7 +100,7 @@ export function portraitKey(person: Person, kind: UnitKind): string {
 const pick = (palette: readonly number[], index: number) => palette[((index % palette.length) + palette.length) % palette.length];
 
 /** A small painted likeness. A pure function of the person and what they wear. */
-export function portraitMarkup(person: Person, kind: UnitKind): string {
+export function portraitMarkup(person: Likeness, kind: UnitKind): string {
   const { sex, look } = person;
   const child = kind === 'child';
   const skin = pick(APPEARANCE.skin, look.skin);
@@ -140,7 +143,7 @@ export function portraitMarkup(person: Person, kind: UnitKind): string {
     + (kind === 'walker' ? HEADSET : '');
 }
 
-export function portrait(person: Person, kind: UnitKind): SVGSVGElement {
+export function portrait(person: Likeness, kind: UnitKind): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('class', 'likeness');
@@ -156,7 +159,7 @@ export function createFace(className = '') {
   let drawn = '';
   return {
     node,
-    set(person: Person, kind: UnitKind) {
+    set(person: Likeness, kind: UnitKind) {
       const key = portraitKey(person, kind);
       if (key === drawn) return;
       drawn = key;
@@ -166,7 +169,7 @@ export function createFace(className = '') {
 }
 
 /** A portrait that will not change. */
-export function face(person: Person, kind: UnitKind, className = ''): HTMLElement {
+export function face(person: Likeness, kind: UnitKind, className = ''): HTMLElement {
   const frame = createFace(className);
   frame.set(person, kind);
   return frame.node;

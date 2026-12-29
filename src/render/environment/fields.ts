@@ -137,6 +137,7 @@ export class Fields {
         const size = BUILDINGS[building.kind].size;
         this.press(building.tx + size / 2, building.ty + size / 2, size * 0.72 + 0.5, 210, true);
       }
+      for (const { x, z } of state.burrows.values()) this.press(x, z, 4.4, 190, true);
     }
     this.trailTexture.needsUpdate = true;
   }

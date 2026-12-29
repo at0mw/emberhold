@@ -14,6 +14,7 @@ import { FIELD_HEIGHT } from './models/defences';
 import { WALL_ANGLES } from './models/habitat';
 import { idlePose, type BuildingPose, type HomePose } from './models/model';
 import { coatColour } from './models/people';
+import { fireIn, gutter } from '../embers';
 import type { Upgrade } from '../upgrade';
 import type { View } from './view';
 
@@ -27,6 +28,8 @@ interface BuildingView {
   /** 0..1 rime cover on a finished building that has gone cold. */
   frost: number;
   warm: number;
+  /** Its fire has died down, and will flare up when there is coal again. */
+  low: boolean;
   built: boolean;
   /** Linear progress of `pose.open` and `pose.walls`, and of melting out of the camera's way. */
   opening: number;
@@ -142,12 +145,12 @@ export class Buildings {
   private track(b: Building, state: Readonly<GameState>, frame: Frame, overdrive: number): BuildingView {
     let v = this.views.get(b.id);
     const { dt } = frame;
-    const built = b.progress >= 1;
+    const built = b.progress >= 1, fire = fireIn(b, state);
     if (!v) {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
-        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0,
-        pose: { ...idlePose(b.kind === 'core' ? state.tier : this.upgrade.tierAt(c.x, c.z)), on, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
+        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, low: false, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0,
+        pose: { ...idlePose(b.kind === 'core' ? state.tier : this.upgrade.tierAt(c.x, c.z)), on, fire, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
       };
       this.views.set(b.id, v);
     }
@@ -156,6 +159,9 @@ export class Buildings {
     // Lights flicker on quickly; the cold creeps in slowly.
     p.on = damp(p.on, b.operational ? 1 : 0, b.operational ? 4 : 1.5, dt);
     v.frost = damp(v.frost, built && !b.operational ? 1 : 0, b.operational ? 1.5 : 0.6, dt);
+    if (fire === 1 && v.low && built) this.effects.rekindled(v, b.kind === 'core');
+    v.low = fire < 0.7 || (v.low && fire < 1);
+    p.fire = fire === 1 && p.fire > 0.995 ? 1 : damp(p.fire, fire, 3.5, dt);
     p.overdrive = damp(p.overdrive, BUILDINGS[b.kind].heat && b.operational ? overdrive : 0, 3, dt);
     const tier = b.kind === 'core' ? state.tier : this.upgrade.tierAt(v.x, v.z);
     if (tier !== p.tier && built && RENEWS.has(b.kind)) this.effects.renewed(v, BUILDINGS[b.kind].size);
@@ -178,8 +184,9 @@ export class Buildings {
   private applyLook(v: BuildingView): void {
     const look = this.pen.look = defaultLook();
     look.glow = v.pose.on * (0.93 + 0.07 * Math.sin(v.pose.t * 5 + v.pose.seed * 40) * Math.sin(v.pose.t * 1.7 + v.pose.seed * 9));
+    look.glow *= (0.1 + 0.9 * v.pose.fire) * gutter(v.pose.t, v.pose.seed, v.pose.fire);
     look.frost = v.frost;
-    look.warm = v.warm * 0.16 * v.pose.on;
+    look.warm = v.warm * 0.16 * v.pose.on * v.pose.fire;
     look.flash = v.flash;
     look.melt = ease(v.veil);
   }

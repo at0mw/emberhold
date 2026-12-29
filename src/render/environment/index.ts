@@ -1,7 +1,8 @@
 import { MathUtils, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import type { Session } from '../../shared/session';
-import type { GameEvent, GamePort, Vec2 } from '../../shared/types';
+import type { GameEvent, GamePort, GameState, Vec2 } from '../../shared/types';
 import type { Stage } from '../../shared/view';
+import { isExplored } from '../entities/climate';
 import { holdCentre } from '../upgrade';
 import { CameraRig } from './camera-rig';
 import { Fields } from './fields';
@@ -15,10 +16,11 @@ import { Terrain } from './terrain';
 /** Radians per second the camera drifts behind the title screen. */
 const TITLE_DRIFT = 0.02;
 
-const impactOf = (event: GameEvent): { at: Vec2; force: number } | null => {
+const impactOf = (event: GameEvent, state: Readonly<GameState>): { at: Vec2; force: number } | null => {
   if (event.type === 'power' && event.power === 'flare') return { at: event.at, force: 1 };
   if (event.type === 'buildingDestroyed') return { at: event.at, force: 0.6 };
   if (event.type === 'death' && (event.entity === 'breaker' || event.entity === 'walker')) return { at: event.at, force: 0.45 };
+  if (event.type === 'burrowStirring' && isExplored(state, event.at.x, event.at.z)) return { at: event.at, force: 0.5 };
   return null;
 };
 
@@ -33,7 +35,7 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
   const rig = new CameraRig(holdCentre(game.state));
   const mood = new Mood();
   const fields = new Fields();
-  const terrain = new Terrain(fields);
+  const terrain = new Terrain(fields, [...game.state.burrows.values()]);
   const lighting = new Lighting();
   const snowfall = new Snowfall(fields);
   const post = new PostPipeline(renderer, fields, lighting, snowfall);
@@ -72,7 +74,7 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
       if (governor.sample(dt)) applySize();
       if (!session.started) rig.rotate(TITLE_DRIFT * dt);
       for (const event of events) {
-        const impact = impactOf(event);
+        const impact = impactOf(event, game.state);
         if (!impact) continue;
         const away = Math.hypot(impact.at.x - rig.target.x, impact.at.z - rig.target.z);
         rig.shake(impact.force / (1 + (away / 18) ** 2));

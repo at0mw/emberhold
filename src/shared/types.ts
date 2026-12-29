@@ -95,12 +95,17 @@ export interface Unit {
   carrying: { kind: ResourceKind; amount: number } | null;
   /** Entity being attacked / gathered / built, if any. */
   targetId: number | null;
-  /** What they do when nobody has told them otherwise. Kept while armed, for when they stand down. */
+  /** What they do when nobody has told them otherwise. Riflemen and pyros follow them by day, see `guard`. */
   priorities: Record<JobKind, Priority>;
   /** The job they have found for themselves, or null while idle or following an order from the player. */
   job: JobKind | null;
   /** Told to stay where they are, so not looking for work: after a move or stop order, or an errand in the wilds. */
   waiting: boolean;
+  /**
+   * Armed people. `post` is where they stand at night and whenever they are on duty: the last place the player sent
+   * them, or null for near the Core. `always`: on duty by day too, and never off working. Walkers always are.
+   */
+  guard: { post: Vec2 | null; always: boolean };
 }
 
 export interface Enemy {
@@ -263,6 +268,8 @@ export interface GameState {
   beds: number;
   /** Net coal burn per second at present. */
   coalBurn: number;
+  /** 1 while there is coal; once it runs out, fades to 0 as the Core's fire dies down, see EMBERS. */
+  embers: number;
   units: Map<number, Unit>;
   enemies: Map<number, Enemy>;
   buildings: Map<number, Building>;
@@ -300,9 +307,14 @@ export type Command =
   | { type: 'prioritise'; unitIds: number[]; priorities: Partial<Record<JobKind, Priority>> }
   /** Drops any order and goes back to finding work. */
   | { type: 'resumeWork'; unitIds: number[] }
+  /** Whether armed people keep guard by day as well, or help with the work until dusk. */
+  | { type: 'guardDuty'; unitIds: number[]; always: boolean }
   | { type: 'target'; resource: ResourceKind; amount: number | null }
-  /** Lays paving on every legal, unpaved tile given, as far as the stock allows; `lift` takes it up for a refund. At once, without workers. */
-  | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean }
+  /**
+   * Marks every legal tile given as an approved paving plan, for villagers to lay; `unitIds`, if any, go and start at once.
+   * `lift` takes laid paving up for a refund, and marks off, both at once and without workers.
+   */
+  | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean; unitIds?: number[] }
   /** Outlines each legal spot given, partial success being fine. Works for ages not reached yet. */
   | { type: 'plan'; kind: Plan['kind']; at: { tx: number; ty: number }[] }
   /** `workerIds` go and build what they can afford at once; empty leaves it to whoever is free. */
@@ -347,6 +359,7 @@ export type GameEvent =
   /** A raider has begun climbing out. */
   | { type: 'emerged'; enemyId: number; burrowId: number; at: Vec2 }
   | { type: 'burrowStirring'; burrowId: number; at: Vec2 }
+  | { type: 'paved'; at: Vec2 }
   | { type: 'storyWritten'; entryId: number }
   | { type: 'waveCleared'; number: number }
   | { type: 'stormWarning' | 'stormStart' | 'stormEnd' }
@@ -354,6 +367,9 @@ export type GameEvent =
   | { type: 'underAttack'; at: Vec2 }
   | { type: 'freezing'; unitId: number; at: Vec2 }
   | { type: 'outOfCoal' }
+  /** Once per threshold in EMBERS.warnings each time the stock falls that low, and at dusk if it will not last the night. */
+  | { type: 'coalLow'; secondsLeft: number; tonight: boolean }
+  | { type: 'relit' }
   | { type: 'tierUp'; tier: Tier }
   | { type: 'power'; power: PowerKind; at: Vec2 }
   | { type: 'gameOver'; won: boolean };

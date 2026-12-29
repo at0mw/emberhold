@@ -7,7 +7,11 @@ import type { Component, HudContext } from './context';
 import { button, clock, h, reducedMotion, setClass, setHidden, setText } from './dom';
 import { icon } from './icons';
 import { epitaph } from './memorial';
-import { lastSave } from '../storage';
+import type { Book } from './book';
+import { composeVolume } from './book/volume';
+import { saveBook } from './book/file';
+import { createShelf } from './shelf';
+import { lastSave, readBooks, turnedAway } from '../storage';
 import { since } from './saved';
 import { load, save } from './storage';
 import { face } from './portrait';
@@ -24,9 +28,14 @@ const CONTROLS: [string, string][] = [
   ['V  ·  B', 'Villagers  ·  soldiers in view, twice for all'],
   ['Right click', 'Move, explore, search a place, gather, build, attack, go home, help someone down'],
   ['G then click', 'Attack-move'],
-  ['H', 'Halt'],
+  ['Main job, in their panel', 'What they find for themselves. Building covers repairs too. Orders come first, and Back to work ends them'],
+  ['Shift + N', 'Who does what: everyone\'s priorities'],
+  ['Click a resource', 'Set how much to always keep'],
+  ['Shift + J', 'The story so far'],
+  ['H', 'Halt, and wait there'],
   ['1-0', 'Build, or use the selected building'],
   ['T  Y  U  ·  I', 'Arm: rifle, pyro, walker  ·  stand down'],
+  ['Rifles and pyros', 'Work by day, back at their post before nightfall. Right-click the ground to set the post'],
   ['J  ·  C', 'Assign home  ·  go home'],
   ['N', 'Everyone in the hold'],
   ['O', 'Call a pod, or see who is waiting'],
@@ -35,11 +44,11 @@ const CONTROLS: [string, string][] = [
   ['Space', 'Stop or start time. Orders and building still work'],
   ['F', 'Plan: outline buildings and roads for later'],
   ['G', 'While planning: build what is selected'],
-  ['R', 'Lay paving. R again or Alt lifts it'],
+  ['R', 'Mark out paving, which villagers lay in moments. R again or Alt lifts it'],
   ['Z  X', 'Core powers'],
   ['Ctrl or Cmd + 1-9', 'Set group (Alt works too)'],
   ['Shift + 1-9', 'Recall group, twice to jump'],
-  ['Period', 'Next idle villager'],
+  ['Period', 'Next idle person, or one told to wait'],
   ['K', 'Last alert, then the Core'],
   ['Shift + M, or scroll on the map', 'All the land known'],
   ['W A S D, arrows, screen edge', 'Move the view'],
@@ -82,7 +91,7 @@ function wordmark() {
 }
 
 /** The first thing anyone sees: the live blizzard, a name, and one button. */
-export function createTitle({ state, session, stage, actions }: HudContext): Component {
+export function createTitle({ state, session, stage, actions }: HudContext, book: Book): Component {
   const { resumed } = actions;
   let turned = 0;
   let leaving = false;
@@ -97,20 +106,35 @@ export function createTitle({ state, session, stage, actions }: HudContext): Com
   const question = h('div', { class: 'title-question', role: 'alertdialog', label: 'Start a new game?', hidden: true },
     h('p', {}, `A new game replaces this one. ${people.length > 1 ? `${people[0].person.first} and the others` : 'Your people'} will be gone for good.`),
     h('div', { class: 'title-actions' }, keep, button({ class: 'ghost is-danger', onclick: () => { save(STRAIGHT_IN, '1'); actions.restart(); } }, 'Start a new game')));
-  const howButton = button({ class: 'ghost', onclick: () => { how.hidden = !how.hidden; element.classList.toggle('is-reading', !how.hidden); howButton.setAttribute('aria-expanded', String(!how.hidden)); playSfx('open'); } }, 'Controls');
-  howButton.setAttribute('aria-expanded', 'false');
+  const shelf = createShelf(book);
+  /** The controls and the shelf share one place under the buttons. */
+  function unfold(panel: HTMLElement | null) {
+    if (panel === shelf.element) shelf.draw();
+    for (const [node, opener] of [[how, howButton], [shelf.element, past]] as const) {
+      node.hidden = node !== panel;
+      if (opener) opener.setAttribute('aria-expanded', String(!node.hidden));
+    }
+    element.classList.toggle('is-reading', panel !== null);
+  }
+  const opener = (label: string, panel: HTMLElement) => button({ class: 'ghost', onclick: () => { unfold(panel.hidden ? panel : null); playSfx('open'); } }, label);
+  const howButton = opener('Controls', how);
+  const past = shelf.any() && opener('Past stories', shelf.element);
+  const lost = turnedAway();
+  const turnedNote = lost && h('div', { class: 'title-turned', role: 'status' }, h('p', {}, `Your hold of ${lost.population} on day ${lost.day} ${lost.why === 'version'
+    ? 'was saved by an earlier version of the game. Too much has changed since for it to be carried on, so this is a fresh start.'
+    : 'was saved, but the save is damaged and cannot be opened, so this is a fresh start.'}`));
   const sparks = h('div', { class: 'sparks' }, ...Array.from({ length: 18 }, (_, i) => {
     const spark = h('i');
     spark.style.cssText = `--x:${(i * 61) % 100}%;--drift:${((i * 37) % 9) - 4}em;--delay:${-((i * 1.7) % 9)}s;--life:${6 + ((i * 7) % 5)}s;--size:${0.14 + ((i * 3) % 4) * 0.05}em`;
     return spark;
   }));
   sparks.setAttribute('aria-hidden', 'true');
-  const choices = h('div', { class: 'title-actions' }, start, fresh, howButton);
+  const choices = h('div', { class: 'title-actions' }, start, fresh, past, howButton);
   const element = h('section', { class: 'title', label: 'Emberhold' }, sparks,
     h('div', { class: 'title-block' },
       wordmark(),
       h('p', {}, `One fire. ${FINAL_WAVE === 10 ? 'Ten' : FINAL_WAVE} nights. Keep your people warm.`),
-      kept, choices, question, how),
+      kept, turnedNote, choices, question, how, shelf.element),
     h('footer', {}, 'Best with sound, a mouse and a full screen'));
 
   function begin() {
@@ -127,6 +151,7 @@ export function createTitle({ state, session, stage, actions }: HudContext): Com
   function ask(asking: boolean) {
     question.hidden = !asking;
     choices.hidden = asking;
+    unfold(null);
     (asking ? keep : start).focus({ preventScroll: true });
     playSfx(asking ? 'open' : 'click');
   }
@@ -195,6 +220,7 @@ export function createPauseMenu({ session, state, actions }: HudContext, guide: 
       h('div', { class: 'sheet-side' }, h('h2', {}, 'Paused'), resume, saveNote,
         slider('Volume', getVolume('master'), (value) => setVolume('master', value)),
         slider('Music', getVolume('music'), (value) => setVolume('music', value)),
+        slider('Wind and fire', getVolume('ambience'), (value) => setVolume('ambience', value)),
         mute.node, edge.node, hints.node, freeze.node, full.node,
         h('div', { class: 'setting' }, h('span', {}, 'Speed'), h('div', { class: 'speeds' }, ...speeds.map(({ node }) => node))), restart),
       h('div', { class: 'sheet-main' }, h('h3', {}, 'Controls'), controlsList())));
@@ -224,7 +250,7 @@ export function createPauseMenu({ session, state, actions }: HudContext, guide: 
   };
 }
 
-export function createEndScreen({ state, controller, actions }: HudContext): Component {
+export function createEndScreen({ state, controller, actions }: HudContext, book: Book): Component {
   const element = h('section', { class: 'modal modal--end', role: 'dialog', label: 'The end', hidden: true });
   const hide = setHidden(element);
   let drawn = false;
@@ -241,12 +267,19 @@ export function createEndScreen({ state, controller, actions }: HudContext): Com
     const living = [...state.units.values()].map(({ person, kind }) => ({ person, kind, note: kind === 'child' ? 'Growing up in the warm' : person.kills ? `${person.kills} frozen destroyed` : `Here since day ${person.since}` }));
     const fallen = state.fallen.map((lost) => ({ person: lost.person, kind: lost.outfit, note: epitaph(lost) }));
     const again = button({ class: 'cta', onclick: () => actions.restart() }, icon('overdrive'), won ? 'Light another' : 'Try again');
+    // The shelf's own copy when there is one, so that both are known by the same date.
+    const [newest] = readBooks();
+    const isKept = newest !== undefined && Date.now() - newest.endedAt < 60_000;
+    const volume = isKept ? newest : composeVolume(state, Date.now());
+    const read = button({ class: 'ghost', onclick: () => book.read(volume) }, icon('book'), 'Read the whole story');
+    const file = button({ class: 'ghost', onclick: () => { if (!saveBook(volume)) playSfx('error'); } }, icon('save'), 'Save it as a file');
+    const next = h('div', { class: 'ending-actions' }, again, read, file, h('small', {}, isKept ? 'The story is kept under Past stories, on the title.' : 'This browser would not keep the story, so save it as a file if you want it.'));
     element.classList.add(won ? 'is-won' : 'is-lost');
     element.replaceChildren(h('div', { class: 'ending' },
       h('h1', {}, won ? 'The sun returns' : 'The fire is out'),
       h('p', {}, won ? 'Ten nights, and the hold still glows.' : 'Snow covers the hold. Someone will find the embers.'),
       h('dl', {}, ...stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))),
-      h('div', { class: 'rolls' }, roll(won ? 'They saw the dawn' : 'Still breathing', living, 'roll--living'), roll('We remember', fallen, 'roll--fallen')), again));
+      h('div', { class: 'rolls' }, roll(won ? 'They saw the dawn' : 'Still breathing', living, 'roll--living'), roll('We remember', fallen, 'roll--fallen')), next));
     hide(false);
     again.focus({ preventScroll: true });
   }

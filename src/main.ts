@@ -8,8 +8,9 @@ import { createSession } from './shared/session';
 import type { GameEvent } from './shared/types';
 import type { HudActions, Simulation } from './shared/view';
 import { createSimulation, restoreSimulation } from './sim';
-import { clearSave, readSave, writeSave, type SavedGame } from './storage';
+import { clearSave, keepBook, readSave, turnAway, writeSave, type SavedGame } from './storage';
 import { createHud } from './ui';
+import { composeVolume } from './ui/book/volume';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const hudRoot = document.querySelector<HTMLElement>('#hud')!;
@@ -40,15 +41,15 @@ const actions: HudActions = {
   },
 };
 const hud = createHud(hudRoot, sim, session, stage, actions);
-const audio = createAudio(sim, session);
+const audio = createAudio(sim, session, stage);
 
 function resume(): { save: SavedGame; sim: Simulation } | null {
   const save = readSave();
   if (!save) return null;
-  try {
-    const restored = restoreSimulation(save.sim);
-    return restored?.state.status === 'playing' && !restored.state.founding ? { save, sim: restored } : null;
-  } catch { return null; }
+  let restored: Simulation | null = null;
+  try { restored = restoreSimulation(save.sim); } catch { /* As unreadable as any other. */ }
+  if (!restored) turnAway(save);
+  return restored?.state.status === 'playing' && !restored.state.founding ? { save, sim: restored } : null;
 }
 
 /** Until the title is left there is nothing new to keep, and nobody to keep before the founding. */
@@ -67,7 +68,9 @@ function autosave(events: readonly GameEvent[]) {
   const justFounded = founding && !sim.state.founding;
   founding = sim.state.founding !== null;
   if (justFounded || events.some((event) => event.type === 'dawn')) save();
-  if (events.some((event) => event.type === 'gameOver')) forget();
+  if (!events.some((event) => event.type === 'gameOver')) return;
+  forget();
+  keepBook(composeVolume(sim.state, Date.now()));
 }
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

@@ -68,6 +68,13 @@ const GLYPHS = {
   tree: '<path class="s" d="M10.500 18h3v4.500h-3z"/><path class="d" d="M12 1.500l5 7h-2l4.500 6H17l3 4H4l3-4H4.500l4.500-6H7z"/><circle class="k" cx="10" cy="9.500" r="1.200"/><circle class="k" cx="14" cy="12.500" r="1.200"/><circle class="k" cx="9.500" cy="15.500" r="1.200"/>',
   road: '<path class="s" d="M8 2h8l6 20H2z"/><path class="d" d="M8 2h8l.9 3H7.100zM6.200 8h11.600l.9 3H5.300zM4.400 14h15.200l.9 3H3.500zM2.600 20h18.800l.6 2H2z"/>',
   unpave: '<path class="s" d="M8 2h8l6 20H2z"/><path class="l" d="M4 5l16 14M20 5L4 19"/>',
+  // Story, jobs and burrows
+  book: '<path class="s" d="M12 6c-3-2-6.500-2.500-10.500-2v15c4-.5 7.500 0 10.500 2z"/><path class="d" d="M12 6c3-2 6.500-2.500 10.500-2v15c-4-.5-7.500 0-10.500 2zM4 7.500c2-.1 4 .2 5.800 1v1.700C8 9.500 6 9.200 4 9.300zM4 11.500c2-.1 4 .2 5.800 1v1.700c-1.800-.7-3.800-1-5.800-.9z"/>',
+  sunrise: '<path class="d" d="M5 16a7 7 0 0 1 14 0z"/><path class="s" d="M1 17.500h22V20H1z"/><path class="l" d="M12 5V2M4.500 8.500L2.500 6.500M19.500 8.500l2-2"/>',
+  burrow: '<path class="s" d="M1 19c1-6 5-10 11-10s10 4 11 10z"/><path class="d" d="M5.500 19c0-4 2.500-7 6.500-7s6.500 3 6.500 7z"/><path class="k" d="M9 15.500l2 1-2 1zM15 15.500l-2 1 2 1z"/><path class="d" d="M6 8L4 3l4 3.500zM18 8l2-5-4 3.500z"/>',
+  jobs: '<path class="s" d="M3 3h5v5H3zM10 3h5v5h-5zM17 3h4.500v5H17zM10 10h5v5h-5zM3 17h5v4.500H3zM17 17h4.500v4.500H17z"/><path class="d" d="M3 10h5v5H3zM17 10h4.500v5H17zM10 17h5v4.500h-5z"/>',
+  anything: '<path class="d" d="M12 2l2.600 6.400L21 11l-6.400 2.600L12 20l-2.600-6.400L3 11l6.400-2.600z"/><path class="s" d="M19 15l1 2.500 2.500 1-2.500 1L19 22l-1-2.500-2.500-1 2.500-1zM5 2l.8 2.200L8 5l-2.200.8L5 8l-.8-2.200L2 5l2.200-.8z"/>',
+  waiting: '<circle class="s" cx="12" cy="6" r="3.500"/><path class="d" d="M5 20c0-5 2.500-8.500 7-8.500s7 3.500 7 8.500z"/><path class="d" d="M3 21.500h18V23H3z"/>',
   // Time and plans
   freeze: '<path class="d" d="M6 3.500h4.500v17H6zM13.500 3.500H18v17h-4.500z"/>',
   plan: '<path class="l" stroke-dasharray="3 2.200" d="M3.500 3.500h17v17h-17z"/><path class="d" d="M15.800 6.500l2.700 2.700-7.300 7.300-3.700 1 1-3.700z"/>',

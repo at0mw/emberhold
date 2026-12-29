@@ -2,7 +2,7 @@ import { BUILDINGS, DEMOLISH_REFUND, TIERS, UNITS } from '../shared/config';
 import type { Outfit } from '../shared/types';
 import { buildingCentre, buildingRect, rectDistance, tileAt } from './geometry';
 import { approach, faceToward } from './movement';
-import { finishJob, freeFarmSlots, goIdle, setOrder } from './workers';
+import { finishJob, freeFarmSlots, goIdle, isWork, setOrder } from './workers';
 import { changeKind, credit, DT, missingResource, type SimBuilding, type SimUnit, type World } from './world';
 
 /** Sends people to change. Returns null on success or a player-facing reason. */
@@ -21,9 +21,9 @@ export function orderEquip(w: World, people: SimUnit[], outfit: Outfit, building
       refusal = missing ? `Not enough ${missing}` : (shop as string);
       continue;
     }
-    if (u.kind === 'worker' && ['gather', 'farm', 'build'].includes(u.order.type)) u.formerJob = u.order;
+    if (u.job === null && isWork(u.order)) u.formerJob = u.order;
+    u.waiting = false;
     setOrder(u, { type: 'equip', outfit, buildingId: shop.id });
-    u.activity = 'moving';
     sent++;
   }
   return sent > 0 ? null : refusal;

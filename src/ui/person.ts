@@ -1,5 +1,5 @@
 import { FAMILY, NODES } from '../shared/config';
-import type { Unit } from '../shared/types';
+import type { ResourceKind, Unit } from '../shared/types';
 import { findEntity, nameOf } from '../input/entities';
 import { fullHealth, fullName } from '../input/people';
 import { warmthLeft } from '../input/wilds';
@@ -8,10 +8,13 @@ import { createBar } from './bar';
 import type { HudContext } from './context';
 import { button, h, setClass, setContent, setText } from './dom';
 import { icon } from './icons';
-import { ACTIVITY, childrenOf, createPersonLink, createSkills, exposureOf, isSearching, LOW_WARMTH, traitChips } from './people';
+import { isWaiting } from '../input/jobs';
+import { createJobRow, REASON_TEXT } from './jobs';
+import { activityOf, childrenOf, createPersonLink, createSkills, exposureOf, isSearching, LOW_WARMTH, traitChips } from './people';
 import { createFace } from './portrait';
 
 const LOW_MORALE = 35;
+const GATHERING: Record<ResourceKind, string> = { wood: 'Felling trees', coal: 'Digging coal', steel: 'Salvaging steel', food: 'Gathering food' };
 
 /** Everything about one person: who they are, how they feel, whom they love and what they can do. */
 export function drawPerson(context: HudContext, unit: Unit) {
@@ -34,6 +37,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
   const family = h('div', { class: 'family' });
   const setFamily = setContent(family);
   const actions = createActions(context);
+  const jobs = child ? null : createJobRow(context, () => { const now = state.units.get(id); return now ? [now] : []; });
   let relations: { unit: () => Unit | undefined; set(unit: Unit): void }[] = [];
 
   tooltips.attach(morale.node, () => ({
@@ -63,6 +67,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
   }
 
   function statusText(now: Unit): string {
+    if (isWaiting(now)) return REASON_TEXT.waiting;
     const doing = activityText(now);
     return exposureOf(now, state) && now.activity !== 'downed' ? `In the wilds · ${doing}` : doing;
   }
@@ -71,20 +76,20 @@ export function drawPerson(context: HudContext, unit: Unit) {
     if (now.activity === 'downed') return `Down. ${Math.ceil(now.downed ?? 0)}s left to save ${person.sex === 'female' ? 'her' : 'him'}`;
     if (now.warmth <= 0) return 'Freezing to death';
     const target = findEntity(state, now.targetId);
-    if (target?.type === 'site') return `${isSearching(now, state) ? 'Searching' : 'On the way to'} the ${nameOf(target)}`;
+    if (target?.type === 'site' && isSearching(now, state)) return `Searching the ${nameOf(target)}`;
     const load = now.carrying && now.carrying.amount >= 1 ? now.carrying : null;
     if (now.activity === 'hauling' && load) return `Hauling ${Math.floor(load.amount)} ${load.kind}`;
-    if (now.activity === 'gathering' && target?.type === 'node') return `Gathering ${NODES[target.value.kind].yields}${load ? ` · ${Math.floor(load.amount)}` : ''}`;
+    if (now.activity === 'gathering' && target?.type === 'node') return `${GATHERING[NODES[target.value.kind].yields]}${load ? ` · ${Math.floor(load.amount)}` : ''}`;
     if (now.activity === 'building' && target?.type === 'building') return `${target.value.progress < 1 ? 'Building' : 'Repairing'} the ${nameOf(target)}`;
     if (now.activity === 'tending' && target?.type === 'unit') return `Tending to ${target.value.person.first}`;
-    return ACTIVITY[now.activity];
+    return activityOf(now, controller);
   }
 
   const element = h('div', { class: 'person' },
     button({ class: 'person-portrait', label: `Look at ${person.first}`, onclick: () => { const now = state.units.get(id); if (now) stage.focus(now); } }, frame.node),
     h('div', { class: 'person-self' }, h('h2', {}, person.first, ' ', h('span', {}, person.last)), status, hp.node, warmth.node, morale.node, growing?.node),
     h('div', { class: 'person-gifts' }, h('p', { class: 'story' }, person.story), child ? null : skills.node, traitChips(person.traits, tooltips)),
-    thoughts, family, actions.node);
+    thoughts, family, jobs?.node, actions.node);
 
   return {
     nodes: [element],
@@ -95,6 +100,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
       cold(now.warmth < LOW_WARMTH);
       down(now.activity === 'downed');
       setStatus(statusText(now));
+      status.title = status.textContent ?? '';
       const full = fullHealth(now);
       hp.set(now.hp / full, `${Math.ceil(now.hp)} / ${full}`, now.hp / full < 0.35);
       const left = exposureOf(now, state) ? warmthLeft(state, now) : null;
@@ -107,6 +113,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
       if (!child) skills.update(person);
       setFamily([person.homeId, person.partnerId, ...childrenOf(state, id).map((kid) => kid.id), ...person.parentIds.filter((parent) => state.units.has(parent))].join(), drawFamily);
       for (const { unit: find, set } of relations) { const relative = find(); if (relative) set(relative); }
+      jobs?.update();
       actions.update();
     },
   };

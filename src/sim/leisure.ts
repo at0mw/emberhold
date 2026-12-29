@@ -31,7 +31,7 @@ export function parkSpot(w: World, from: Vec2): Vec2 | null {
 
 /** People with nothing left to do drift to the park. Those the player told to wait somewhere stay put. */
 export function idleAway(w: World, u: SimUnit) {
-  if (u.goal || u.orderedAt !== -Infinity || w.state.weather.isNight || w.state.time < u.playAt) return;
+  if (u.goal || u.waiting || u.orderedAt !== -Infinity || w.state.weather.isNight || w.state.time < u.playAt) return;
   u.playAt = w.state.time + w.peopleRng.range(6, 16);
   const spot = isWarmAt(w, u.x, u.z) ? parkSpot(w, u) : null;
   if (spot) setGoal(w, u, { point: spot });

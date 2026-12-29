@@ -1,4 +1,4 @@
-import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES } from '../shared/config';
+import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { isExplored } from './exploration';
@@ -6,25 +6,43 @@ import { reachDoor } from './homes';
 import { idleAway } from './leisure';
 import { approach, clearGoal, faceToward, setGoal } from './movement';
 import { practise, workFactor } from './people/skills';
-import { DEPOT_GATHER_RADIUS, NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED } from './tuning';
+import { layRoad } from './roads';
+import { NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED } from './tuning';
+import { nextSource } from './work';
 import { DT, leaveShelter, removeNode, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
 type OrderOf<T extends Order['type']> = Extract<Order, { type: T }>;
 
+/** Drops whatever they were at. Those who find the order for themselves go through `takeUp`. */
+/** What people can see of an order is right from the moment it is given, even with time frozen. */
 export function setOrder(u: SimUnit, order: Order) {
   u.order = order;
-  u.targetId = null;
+  u.job = null;
   u.tending = null;
   u.resting = false;
   leaveShelter(u);
   u.planted = false;
   clearGoal(u);
+  u.targetId = subjectOf(order);
+  u.activity = order.type === 'idle' ? 'idle' : order.type === 'gather' && order.hauling ? 'hauling' : 'moving';
 }
 
-export const goIdle = (u: SimUnit) => {
-  setOrder(u, { type: 'idle', post: { x: u.x, z: u.z } });
-  u.activity = 'idle';
-};
+function subjectOf(order: Order): number | null {
+  switch (order.type) {
+    case 'gather': return order.hauling ? null : order.nodeId;
+    case 'build':
+    case 'farm':
+    case 'equip': return order.buildingId;
+    case 'search': return order.siteId;
+    case 'attack': return order.enemyId;
+    default: return null;
+  }
+}
+
+/** The kinds of order that villagers find for themselves. */
+export const isWork = ({ type }: Order) => type === 'gather' || type === 'build' || type === 'farm' || type === 'pave';
+
+export const goIdle = (u: SimUnit) => setOrder(u, { type: 'idle', post: { x: u.x, z: u.z } });
 
 /** Work is done; anyone who was kept up for it may go home. */
 export const finishJob = (u: SimUnit) => {
@@ -53,6 +71,7 @@ export function updateWorker(w: World, u: SimUnit) {
     case 'gather': return gather(w, u, order);
     case 'build': return build(w, u, order);
     case 'farm': return farm(w, u, order);
+    case 'pave': return layRoad(w, u, order);
     case 'move': return walkTo(w, u, order);
     default:
       u.activity = 'idle';
@@ -63,10 +82,11 @@ export function updateWorker(w: World, u: SimUnit) {
 
 /** Shared by workers and troops; becomes idle on arrival. */
 export function walkTo(w: World, u: SimUnit, order: OrderOf<'move'>) {
-  if (u.activity === 'moving' && (u.goal === null || u.unreachable)) {
+  if (order.walking && u.activity === 'moving' && (u.goal === null || u.unreachable)) {
     goIdle(u);
     return;
   }
+  order.walking = true;
   u.activity = 'moving';
   u.targetId = null;
   setGoal(w, u, { point: order.to });
@@ -74,7 +94,9 @@ export function walkTo(w: World, u: SimUnit, order: OrderOf<'move'>) {
 
 function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   const mismatched = u.carrying && u.carrying.kind !== NODES[order.kind].yields;
-  const full = u.carrying && u.carrying.amount >= GATHER.carry;
+  // With the fires out, whatever coal they have goes home before they freeze with it.
+  const isUrgent = !w.fuelled && u.carrying?.kind === 'coal' && u.warmth < WARMTH.retreatAt * 1.6;
+  const full = isUrgent || (u.carrying && u.carrying.amount >= GATHER.carry);
   if (order.hauling || mismatched || full) {
     order.hauling = true;
     haul(w, u, order);
@@ -82,7 +104,7 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   }
   const node = order.nodeId === null ? undefined : w.state.nodes.get(order.nodeId);
   if (!node || u.unreachable) {
-    const next = findNode(w, u, order.kind, order.near, NODE_SEARCH_RADIUS, node?.id);
+    const next = u.job === null ? findNode(w, u, order.kind, order.near, NODE_SEARCH_RADIUS, node?.id) : nextSource(w, u, order.kind, node?.id);
     clearGoal(u);
     order.nodeId = next?.id ?? null;
     if (next) order.near = { x: next.x, z: next.z };
@@ -123,7 +145,7 @@ function haul(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   if (order.nodeId === null) finishJob(u);
 }
 
-function nearestDropOff(w: World, u: SimUnit) {
+export function nearestDropOff(w: World, u: SimUnit) {
   return nearestBuilding(w, u, (b) => !!BUILDINGS[b.kind].dropOff && b.progress >= 1);
 }
 
@@ -166,7 +188,7 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   }
   const def = BUILDINGS[b.kind];
   if (b.progress >= 1 && b.hp >= def.hp) {
-    afterBuilding(w, u, b);
+    afterBuilding(w, u);
     return;
   }
   u.targetId = b.id;
@@ -193,26 +215,12 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   w.events.push({ type: 'buildingComplete', kind: b.kind, at: buildingCentre(b) });
 }
 
-/** Sites nobody is seeing to come first. Then builders of a dome tend it, builders of a depot supply it, others look for more to build. */
-function afterBuilding(w: World, u: SimUnit, b: SimBuilding) {
+/** Whoever was told to build goes on to anything else nobody is seeing to; then it is back to finding work. */
+function afterBuilding(w: World, u: SimUnit) {
   const attended = new Set([...w.state.units.values()].map(({ order }) => (order.type === 'build' ? order.buildingId : null)));
   const waiting = nearestSite(w, u, (site) => !attended.has(site.id));
-  if (waiting) {
-    setOrder(u, { type: 'build', buildingId: waiting.id });
-    return;
-  }
-  if (b.kind === 'greenhouse' && freeFarmSlots(w, b) > 0) {
-    setOrder(u, { type: 'farm', buildingId: b.id });
-    return;
-  }
-  if (b.kind === 'depot') {
-    const node = findNode(w, u, null, buildingCentre(b), DEPOT_GATHER_RADIUS);
-    if (node) {
-      setOrder(u, gatherOrder(node));
-      return;
-    }
-  }
-  nextSite(w, u);
+  if (waiting && u.job === null) setOrder(u, { type: 'build', buildingId: waiting.id });
+  else finishJob(u);
 }
 
 function nearestSite(w: World, u: SimUnit, accept: (b: SimBuilding) => boolean) {
@@ -221,7 +229,7 @@ function nearestSite(w: World, u: SimUnit, accept: (b: SimBuilding) => boolean) 
 }
 
 function nextSite(w: World, u: SimUnit, exclude?: number) {
-  const site = nearestSite(w, u, (b) => b.id !== exclude);
+  const site = u.job === null ? nearestSite(w, u, (b) => b.id !== exclude) : null;
   if (site) setOrder(u, { type: 'build', buildingId: site.id });
   else finishJob(u);
 }

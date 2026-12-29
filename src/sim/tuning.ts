@@ -6,7 +6,6 @@ export const WORK_REACH = 0.6;
 /** Workers jostled by a crowd may keep working from this far. */
 export const WORK_REACH_CROWDED = 1.4;
 export const NODE_SEARCH_RADIUS = 18;
-export const DEPOT_GATHER_RADIUS = 12;
 /** How far builders go looking for the next thing to build. */
 export const SITE_SEARCH_RADIUS = 40;
 

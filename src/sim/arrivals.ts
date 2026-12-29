@@ -3,6 +3,7 @@ import type { Vec2 } from '../shared/types';
 import { CENTRE, tileCentre } from './geometry';
 import { remember } from './morale';
 import { createFounders, createPassengers, forget } from './people/generate';
+import { tellFounding } from './story';
 import { addPerson, credit, DT, fullName, missingResource, type World } from './world';
 
 const LANDING_RADIUS = { min: 5, max: 7 };
@@ -20,13 +21,15 @@ export function settle(w: World, ids: number[], guardId: number | null): string 
   if (chosen.length !== FOUNDERS || ids.length !== FOUNDERS) return `Choose exactly ${FOUNDERS} founders`;
   if (guardId !== null && !ids.includes(guardId)) return 'The guard must be one of the founders';
   w.state.founding = null;
-  chosen.forEach(({ id, person }, i) => {
+  const founders = chosen.map(({ id, person }, i) => {
     const angle = ((i - (FOUNDERS - 1) / 2) / FOUNDERS) * 1.6;
     const isGuard = id === guardId;
     const u = addPerson(w, person, isGuard ? 'rifleman' : 'worker', { x: CENTRE.x + Math.sin(angle) * 4.2, z: CENTRE.z + Math.cos(angle) * 4.2 }, id);
     u.freeKit = isGuard;
     remember(w, u, 'We made it down in one piece. Mostly.', 12, 1.5);
+    return u;
   });
+  tellFounding(w, founders);
   return null;
 }
 

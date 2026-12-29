@@ -6,6 +6,7 @@ import { isPleasant, parkSpot } from './leisure';
 import { remember } from './morale';
 import { setGoal } from './movement';
 import { createChild } from './people/generate';
+import { naturalPriorities } from './people/skills';
 import { goIdle } from './workers';
 import { addPerson, changeKind, DT, isWarmAt, type SimUnit, type World } from './world';
 
@@ -74,6 +75,7 @@ export function updateChild(w: World, u: SimUnit, tick: number) {
 function growUp(w: World, u: SimUnit) {
   changeKind(u, 'worker');
   goIdle(u);
+  u.priorities = naturalPriorities(u.person);
   remember(w, u, 'They gave me a yellow coat. It nearly fits.', 15, 2);
   for (const id of u.person.parentIds) {
     const parent = w.state.units.get(id);

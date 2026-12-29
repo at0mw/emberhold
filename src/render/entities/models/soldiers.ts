@@ -1,7 +1,9 @@
-import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
+import type { ResourceKind } from '../../../shared/types';
+import { emitCount, LIGHT, Ring, Shape, type Fx } from '../core/fx';
 import { C } from '../core/palette';
 import type { Pen } from '../core/parts';
 import type { Sculpt } from '../core/sculpt';
+import { labour, pour, type Labour } from './labour';
 import { part } from './model';
 import { blinking, drawHead, drawScarf, type Who } from './people';
 import { biped, HIP, type UnitModel, type UnitPose } from './pose';
@@ -36,11 +38,46 @@ function freeArms(pen: Pen, pose: UnitPose, part: string, shoulder: number): voi
   for (const side of [-1, 1]) pen.save().move(side * shoulder, 0.37, 0).rotX(swing).rotZ(side * spread).draw(part).restore();
 }
 
-function soldierHead(pen: Pen, who: Who, helmet: string, pose: UnitPose): void {
-  const turn = pose.action === 'attack' || pose.action === 'downed' ? 0 : Math.sin(pose.t * 0.4 + pose.seed * 6) * 0.35 * (1 - pose.pace);
+interface Duty extends Labour { /** Goods held against the chest. */ load?: ResourceKind }
+
+/** What a soldier with its weapon slung is doing with its body: a job, a load, or just walking to the next. */
+function duty({ action, t, seed, stride, pace, carrying }: UnitPose): Duty {
+  const work = pace > 0.35 ? null : labour(action, t, seed), swing = Math.sin(stride) * 0.6 * pace;
+  // Whatever has been gathered so far stays out of the way until it is time to go.
+  if (!work && carrying) return { right: -1.08, left: -1.08, spread: -0.08, lean: -0.05 + 0.08 * pace, load: carrying };
+  return work ?? { right: -swing, left: swing, lean: 0.06 + 0.08 * pace };
+}
+
+/** Armoured arms at work, with the tool or the goods in hand. */
+function workingArms(pen: Pen, pose: UnitPose, work: Duty, part: string, shoulder: number, fx: Fx | null): void {
+  const { right, left, lean, spread = 0.12, tool, holding, basket, load } = work;
+  pen.save().move(-shoulder, 0.37, 0).rotX(right).rotZ(-spread).draw(part);
+  if (tool) pen.draw(`tool.${tool}`);
+  if (holding) {
+    pen.move(0, -0.36, 0.05).rotX(-right + 0.42).draw(holding);
+    if (fx && !pen.ghost) pour(pen, fx, pose.dt);
+  }
+  pen.restore().save().move(shoulder, 0.37, 0).rotX(left).rotZ(spread).draw(part);
+  if (basket) pen.move(-0.06, -0.33, 0.07).rotX(-left - lean).draw('basket');
+  pen.restore();
+  if (load) pen.save().move(0, 0.24, shoulder + 0.12).draw(`carry.${load}`).restore();
+}
+
+function soldierHead(pen: Pen, who: Who, helmet: string, pose: UnitPose, nod = pose.action === 'kneel' ? -0.1 : 0): void {
+  const turn = pose.slung && pose.action !== 'none' ? 0 : pose.action === 'attack' || pose.action === 'downed' ? 0 : Math.sin(pose.t * 0.4 + pose.seed * 6) * 0.35 * (1 - pose.pace);
   drawScarf(pen, who);
-  drawHead(pen, who, 'helmet', pose.action === 'kneel' ? -0.1 : 0, turn, 1, pose.action === 'downed' || blinking(pose.t, pose.seed));
-  pen.save().move(0, 0.475, 0).rotY(turn).move(0, 0.13, 0.012).draw(helmet).restore();
+  drawHead(pen, who, 'helmet', nod, turn, 1, pose.action === 'downed' || blinking(pose.t, pose.seed));
+  pen.save().move(0, 0.475, 0).rotY(turn).rotX(nod).move(0, 0.13, 0.012).draw(helmet).restore();
+}
+
+/** The weapons by themselves, muzzle towards +z. */
+function railgun(s: Sculpt): void {
+  s.block(0.11, 0.16, 0.48, C.iron, { y: -0.06, z: 0.3 }, 0.03).block(0.07, 0.07, 0.72, C.steelLight, { y: -0.01, z: 0.78 }, 0.02).block(0.07, 0.05, 0.62, C.armour, { y: -0.1, z: 0.72 }, 0.015);
+  for (let i = 0; i < 4; i++) s.box(0.1, 0.12, 0.05, C.ember, { y: -0.05, z: 0.6 + i * 0.14, glow: 2 });
+  s.block(0.06, 0.09, 0.2, C.crimson, { y: 0.08, z: 0.24 }, 0.02).block(0.09, 0.15, 0.14, C.iron, { y: -0.08, z: 0.02 }, 0.03);
+}
+function flamer(s: Sculpt): void {
+  s.cyl(0.075, 0.075, 0.5, 8, C.iron, { z: 0.42, rx: Math.PI / 2 }).cyl(0.13, 0.07, 0.2, 8, C.brass, { z: 0.76, rx: Math.PI / 2 }).cyl(0.1, 0.1, 0.02, 8, C.ember, { z: 0.865, rx: Math.PI / 2, glow: 2.8 });
 }
 
 export const rifleman: UnitModel = {
@@ -64,17 +101,23 @@ export const rifleman: UnitModel = {
       s.mirror((side) => s.block(0.045, 0.19, 0.13, C.armour, { x: side * 0.182, y: -0.02, z: 0.0 }, 0.018).cyl(0.045, 0.045, 0.05, 8, C.crimson, { x: side * 0.205, y: 0.04, z: -0.02, rz: Math.PI / 2 }));
     }),
     'rifleman.arm': part((s) => s.block(0.14, 0.3, 0.16, C.armour, { y: -0.12 }, 0.045).block(0.145, 0.13, 0.16, C.iron, { y: -0.3 }, 0.045)),
+    'rifleman.slung': part(railgun),
     // Both arms and the railgun as one piece, pivoting at the shoulders.
     'rifleman.gun': part((s) => {
       s.block(0.13, 0.14, 0.34, C.armour, { x: -0.24, y: -0.08, z: 0.12, rx: 0.25 }, 0.04).block(0.13, 0.14, 0.44, C.armour, { x: 0.12, y: -0.1, z: 0.22, ry: -0.55, rx: 0.2 }, 0.04);
-      s.block(0.11, 0.16, 0.48, C.iron, { x: -0.12, y: -0.06, z: 0.3 }, 0.03).block(0.07, 0.07, 0.72, C.steelLight, { x: -0.12, y: -0.01, z: 0.78 }, 0.02).block(0.07, 0.05, 0.62, C.armour, { x: -0.12, y: -0.1, z: 0.72 }, 0.015);
-      for (let i = 0; i < 4; i++) s.box(0.1, 0.12, 0.05, C.ember, { x: -0.12, y: -0.05, z: 0.6 + i * 0.14, glow: 2 });
-      s.block(0.06, 0.09, 0.2, C.crimson, { x: -0.12, y: 0.08, z: 0.24 }, 0.02).block(0.09, 0.15, 0.14, C.iron, { x: -0.12, y: -0.08, z: 0.02 }, 0.03);
+      s.group({ x: -0.12 }, () => railgun(s));
     }),
   },
-  draw(pen, pose) {
+  draw(pen, pose, fx) {
     const { t, stride, pace, action, recoil, seed } = pose;
     const free = stance(pen, pose, 'rifleman.leg', 0.12);
+    if (pose.slung && !free) {
+      const work = duty(pose), { lean, sway = 0, nod = 0 } = work;
+      pen.rotX(lean).rotY(Math.sin(stride) * 0.1 * pace + sway).draw('rifleman.body');
+      pen.save().move(-0.3, -0.12, -0.46).rotZ(-0.62).rotX(-Math.PI / 2).draw('rifleman.slung').restore();
+      soldierHead(pen, pose.who!, 'rifleman.helmet', pose, nod - lean * 0.5);
+      return workingArms(pen, pose, work, 'rifleman.arm', 0.31, fx);
+    }
     const aiming = action === 'attack';
     pen.rotX(0.06 + 0.08 * pace - recoil * 0.12).rotY(aiming ? 0.12 : Math.sin(stride) * 0.1 * pace).draw('rifleman.body');
     soldierHead(pen, pose.who!, 'rifleman.helmet', pose);
@@ -107,15 +150,26 @@ export const pyro: UnitModel = {
       s.block(0.24, 0.045, 0.03, C.ember, { y: 0.215, z: 0.085, glow: 2.2 }, 0.01).cyl(0.13, 0.13, 0.03, 10, C.brass, { x: -0.25, y: 0.02, z: 0.13, rx: Math.PI / 2, ry: 1.1 });
     }),
     'pyro.arm': part((s) => s.block(0.18, 0.3, 0.2, C.armour, { y: -0.12 }, 0.06).block(0.18, 0.14, 0.19, C.iron, { y: -0.3 }, 0.055)),
+    'pyro.slung': part(flamer),
     'pyro.gun': part((s) => {
       s.block(0.17, 0.17, 0.34, C.armour, { x: -0.3, y: -0.1, z: 0.12, rx: 0.3 }, 0.05).block(0.17, 0.17, 0.42, C.armour, { x: 0.16, y: -0.12, z: 0.2, ry: -0.6, rx: 0.25 }, 0.05);
-      s.cyl(0.075, 0.075, 0.5, 8, C.iron, { x: -0.14, y: -0.12, z: 0.42, rx: Math.PI / 2 }).cyl(0.13, 0.07, 0.2, 8, C.brass, { x: -0.14, y: -0.12, z: 0.76, rx: Math.PI / 2 }).cyl(0.1, 0.1, 0.02, 8, C.ember, { x: -0.14, y: -0.12, z: 0.865, rx: Math.PI / 2, glow: 2.8 });
+      s.group({ x: -0.14, y: -0.12 }, () => flamer(s));
       s.rod([-0.14, -0.18, 0.2], [0.1, -0.2, -0.3], 0.035, C.iron);
     }),
   },
   draw(pen, pose, fx) {
     const { t, dt, stride, pace, action, recoil, seed } = pose;
     const free = stance(pen, pose, 'pyro.leg', 0.15, 0.65);
+    if (pose.slung && !free) {
+      const work = duty(pose), { lean, sway = 0, nod = 0 } = work;
+      pen.rotX(lean * 0.9).rotY(sway).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body');
+      // Its pilot light is out.
+      pen.save().move(-0.42, 0.02, -0.53).rotZ(-1.05).rotX(-Math.PI / 2).draw('pyro.slung').restore();
+      pen.save().move(0, 0.05, 0);
+      soldierHead(pen, pose.who!, 'pyro.helmet', pose, nod - lean * 0.5);
+      pen.restore();
+      return workingArms(pen, pose, work, 'pyro.arm', 0.38, fx);
+    }
     const aiming = action === 'attack';
     pen.rotX(0.05 + pace * 0.06).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body').move(0, 0.05, 0);
     soldierHead(pen, pose.who!, 'pyro.helmet', pose);

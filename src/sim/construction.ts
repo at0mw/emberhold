@@ -1,7 +1,8 @@
 import { BUILDINGS, TIERS } from '../shared/config';
-import type { BuildingKind, Vec2 } from '../shared/types';
-import { buildingCentre, distance, eachTile, footprint, inBounds, type TileRect } from './geometry';
-import { addBuilding, credit, type SimBuilding, type SimUnit, type World } from './world';
+import type { BuildingKind } from '../shared/types';
+import { burrowRefusal } from './burrows';
+import { buildingCentre, eachTile, footprint, inBounds, type TileRect } from './geometry';
+import { addBuilding, credit, type SimBuilding, type World } from './world';
 
 /** Why nothing can stand on some ground, or null when it is clear. */
 export function groundRefusal(w: World, rect: TileRect): string | null {
@@ -13,7 +14,7 @@ export function groundRefusal(w: World, rect: TileRect): string | null {
     blocker ||= w.nav.occupantAt(t);
   });
   if (!explored) return 'Nobody has explored that ground yet';
-  if (!blocker) return null;
+  if (!blocker) return burrowRefusal(w, rect);
   if (w.state.nodes.has(blocker)) return 'Resources are in the way';
   return w.state.sites.has(blocker) ? 'Something old already stands there' : 'Another building is in the way';
 }
@@ -32,17 +33,4 @@ export function breakGround(w: World, kind: BuildingKind, tx: number, ty: number
   const site = addBuilding(w, kind, tx, ty);
   w.events.push({ type: 'buildingPlaced', kind, at: buildingCentre(site) });
   return site;
-}
-
-/** The closest worker with nothing to do, if there is one. */
-export function nearestIdleWorker(w: World, at: Vec2, within = Infinity, accept: (u: SimUnit) => boolean = () => true): SimUnit | null {
-  let best: SimUnit | null = null, bestDistance = within;
-  for (const u of w.state.units.values()) {
-    if (u.kind !== 'worker' || u.downed !== null || u.order.type !== 'idle') continue;
-    const d = distance(u, at);
-    if (d >= bestDistance || !accept(u)) continue;
-    best = u;
-    bestDistance = d;
-  }
-  return best;
 }

@@ -3,13 +3,19 @@ import { BUILDINGS, COMFORT, DAY_LENGTH, FARM_SLOTS, NIGHT_START, PAVING } from 
 import type { Building, BuildingKind, Command, Unit } from '../src/shared/types';
 import { MAX_PLANS } from '../src/sim/plans';
 import type { SimUnit } from '../src/sim/world';
-import { CENTRE, findSpot, harness, ids, nearestNode, raiders, type Harness } from './helpers';
+import { CENTRE, findSpot, harness, ids, nearestNode, onlyDo, raiders, type Harness } from './helpers';
 
 const reason = (h: Harness, c: Command) => { const r = h.sim.dispatch(c); return r.ok ? 'ok' : r.reason; };
 const inPeace = (h: Harness, seconds: number, done?: () => boolean) =>
   h.run(seconds, () => { h.state.enemies.clear(); h.state.stock.coal = 500; return done?.() ?? false; });
 const slotAt = (dome: Building, u: Unit) => FARM_SLOTS.findIndex((s) => Math.hypot(dome.tx + 2 + s.x - u.x, dome.ty + 2 + s.z - u.z) < 0.01);
 const row = (x: number, z: number, length: number) => Array.from({ length }, (_, i) => ({ tx: x + i, ty: z }));
+/** Has everybody lay it now. */
+function layRoad(h: Harness, tiles: { tx: number; ty: number }[]) {
+  expect(reason(h, { type: 'pave', tiles, lift: false, unitIds: ids(h.units('worker')) })).toBe('ok');
+  inPeace(h, 40, () => h.state.plans.size === 0);
+  expect(h.state.plans.size).toBe(0);
+}
 /** A game with a stretch of open ground 4 tiles deep, and its top left corner. */
 function openStretch(length: number) {
   for (let seed = 1; seed < 40; seed++) {
@@ -54,15 +60,18 @@ describe('domes', () => {
 });
 
 describe('paving', () => {
-  it('is laid as far as the wood goes, in order, and never at a profit', () => {
+  it('is laid as far as the wood goes, waits for more, and is never at a profit', () => {
     const { h, tx, ty } = openStretch(8);
     const tiles = row(tx, ty, 8);
+    onlyDo(h, { building: 1 });
     h.state.stock.wood = 7;
     expect(reason(h, { type: 'pave', tiles, lift: false })).toBe('ok');
-    expect(h.state.stock.wood).toBe(1);
+    expect([h.state.stock.wood, h.state.plans.size]).toEqual([7, 8]);
+    inPeace(h, 30);
+    expect([h.state.stock.wood, h.state.plans.size]).toEqual([1, 5]);
     const isPaved = (t: { tx: number; ty: number }) => h.state.paved[t.ty * 192 + t.tx] === 1;
     expect(tiles.map(isPaved)).toEqual(tiles.map((_, i) => i < 3));
-    expect(reason(h, { type: 'pave', tiles, lift: false })).toBe('Not enough wood');
+    expect(reason(h, { type: 'pave', tiles, lift: false })).toBe('That is already marked for paving');
     expect(reason(h, { type: 'pave', tiles: tiles.slice(0, 2), lift: false })).toContain('already paved');
     expect(h.sim.canPave(CENTRE, CENTRE).ok).toBe(false);
     expect(reason(h, { type: 'pave', tiles: [{ tx: CENTRE + 60, ty: CENTRE }], lift: false })).toContain('explored');
@@ -72,6 +81,8 @@ describe('paving', () => {
     for (const tile of tiles.slice(0, 3)) expect(reason(h, { type: 'pave', tiles: [tile, tile], lift: true })).toBe('ok');
     expect(h.state.stock.wood).toBe(4);
     expect(h.state.pavedVersion).toBeGreaterThan(version);
+    expect(reason(h, { type: 'pave', tiles, lift: true })).toBe('ok');
+    expect(h.state.plans.size).toBe(0);
     expect(reason(h, { type: 'pave', tiles, lift: true })).toBe('There is no paving there');
   });
 
@@ -81,11 +92,13 @@ describe('paving', () => {
       const { h, tx, ty } = openStretch(LENGTH);
       const [u] = h.units('worker');
       u.person.traits = [];
-      Object.assign(u, { x: tx + 0.5, z: ty + 0.5, prevX: tx + 0.5, prevZ: ty + 0.5 });
-      h.state.tier = tier;
       h.state.stock.wood = 100;
       // A road two tiles aside from the straight line.
-      if (paved) h.sim.dispatch({ type: 'pave', tiles: row(tx, ty + 2, LENGTH), lift: false });
+      if (paved) layRoad(h, row(tx, ty + 2, LENGTH));
+      h.state.tier = tier;
+      // Has the routes follow the age.
+      if (paved) h.sim.dispatch({ type: 'pave', tiles: row(tx + LENGTH - 1, ty + 2, 1), lift: true });
+      Object.assign(u, { x: tx + 0.5, z: ty + 0.5, prevX: tx + 0.5, prevZ: ty + 0.5 });
       const start = h.state.time, to = tx + LENGTH - 0.5;
       h.sim.dispatch({ type: 'move', unitIds: [u.id], x: to, z: ty + 0.5 });
       let furthest = 0;
@@ -119,7 +132,7 @@ describe('comfort', () => {
     h.state.tier = 3;
     h.state.stock.wood = 500;
     const near = findSpot(h.sim, 'tree', 0, { x: first.tx + 1.5, z: first.ty + 4 })!;
-    h.sim.dispatch({ type: 'pave', tiles: [near], lift: false });
+    layRoad(h, [near]);
     expect(comfortBeside(first)).toBe(COMFORT.most);
     expect(h.sim.comfortAt(CENTRE + 60, CENTRE)).toBe(0);
   });
@@ -127,6 +140,7 @@ describe('comfort', () => {
   it('lifts spirits with a particular thought, and draws people who are off duty', () => {
     const spirits = (nice: boolean) => {
       const h = harness(2);
+      onlyDo(h);
       h.finish('habitat', 5);
       h.finish('habitat', 5);
       const park = nice ? h.finish('park', 6) : null;
