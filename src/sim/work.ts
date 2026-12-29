@@ -170,7 +170,7 @@ function offersFor(w: World, u: SimUnit): Offer[] {
     const dome = u.priorities[job] === 0 ? null : findDome(w, u, job);
     if (!dome) continue;
     offer(job, { type: 'farm', buildingId: dome.id }, buildingCentre(dome), needFor(w, job));
-    // Felling is quicker, so nobody sits under the glass while the hold is out of wood.
+    // Short of wood, both are on offer and the nearer wins, so that some go on working under the glass.
     if (job === 'food' || !w.short.wood) tended.add(job);
   }
   const wanted = (node: ResourceNode) => {

@@ -17,6 +17,11 @@ export function createErrands(state: Readonly<GameState>) {
     switch (command.type) {
       case 'move': return { point: { x: command.x, z: command.z }, text: isSoldier(unit) ? 'Heading to their post' : 'On the move' };
       case 'pave': return command.lift || !command.tiles.length ? null : { point: { x: command.tiles[0].tx + 0.5, z: command.tiles[0].ty + 0.5 }, text: 'Off to lay the road' };
+      case 'replant': return command.tiles.length ? { point: { x: command.tiles[0].tx + 0.5, z: command.tiles[0].ty + 0.5 }, text: 'Off to plant saplings' } : null;
+      case 'fell': {
+        const tree = state.nodes.get(unit.targetId ?? -1);
+        return tree ? { point: { x: tree.x, z: tree.z }, text: 'Off to clear trees' } : null;
+      }
       case 'equip': {
         const shop = findEntity(state, unit.targetId);
         return shop && { point: positionOf(shop), outfit: command.outfit, text: command.outfit === 'worker' ? 'Off to hand back their gear' : `Off to become a ${UNITS[command.outfit].name.toLowerCase()}` };

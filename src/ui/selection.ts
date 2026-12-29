@@ -232,7 +232,7 @@ export function createSelection(context: HudContext): Component {
     const slots = Array.from({ length: BUILDINGS[dome.kind].farmSlots ?? 0 }, (_, i) => {
       const farmer = farmers[i];
       if (!farmer) {
-        const empty = button({ class: 'bed bed--empty', label: 'Empty place. Assign a farmer', onclick: () => controller.pick({ buildingId: dome.id }) }, h('span', { class: 'bed-face' }, icon('plus')), h('b', {}, 'Empty'), h('small', {}, 'Assign'));
+        const empty = button({ class: 'bed bed--empty', label: 'Empty place. Assign someone', onclick: () => controller.pick({ buildingId: dome.id }) }, h('span', { class: 'bed-face' }, icon('plus')), h('b', {}, 'Empty'), h('small', {}, 'Assign'));
         const picking = setClass(empty, 'is-active');
         updates.push(() => picking(controller.picking?.buildingId === dome.id));
         return empty;
@@ -256,14 +256,14 @@ export function createSelection(context: HudContext): Component {
         if (!unit) return;
         link.set(unit);
         const skill = Math.floor(person.skills.farming);
-        link.node.setAttribute('aria-label', `${person.first}, farming ${skill}`);
+        link.node.setAttribute('aria-label', `${person.first}, ${SKILLS.farming.name.toLowerCase()} ${skill}`);
         setLevel(skill);
         gifted(skill >= 6);
         setDoing(unit.activity === 'farming' ? (BUILDINGS[dome.kind].grows === 'wood' ? 'At work' : 'Farming') : unit.activity === 'warming' ? 'Warming up' : 'On the way');
         cold(unit.warmth < LOW_WARMTH);
       });
       const leave = button({ class: 'bed-leave', label: `Send ${person.first} away`, onclick: () => { controller.send({ type: 'stop', unitIds: [id] }); } }, icon('close'));
-      tooltips.attach(leave, () => ({ title: 'Stop farming', body: `${person.first} will wait for something else to do.` }));
+      tooltips.attach(leave, () => ({ title: BUILDINGS[dome.kind].grows === 'wood' ? 'Send away' : 'Stop farming', body: `${person.first} will wait for something else to do.` }));
       return h('div', { class: 'bed-slot' }, link.node, leave);
     });
     return { nodes: [h('div', { class: 'beds beds--plots', label: 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };

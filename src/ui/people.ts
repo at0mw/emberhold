@@ -36,11 +36,26 @@ export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
 export function activityOf(unit: Unit, controller: Controller): string {
   const { state } = controller.game;
   // A road has no entity to aim at, which tells laying one from any other building.
-  if (unit.activity === 'building' && unit.targetId === null) return 'Laying the road';
+  if (unit.activity === 'building' && unit.targetId === null) return isPlanting(state, unit) ? 'Planting saplings' : 'Laying the road';
+  if (unit.activity === 'gathering' && state.nodes.get(unit.targetId ?? -1)?.marked) return 'Clearing trees';
+  if (unit.activity === 'farming' && isUnderTrees(state, unit)) return state.tier > 2 ? 'Working the Synthesiser' : 'Tending the Arboretum';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
   return controller.headingOf(unit)?.text ?? (isSoldier(unit) && unit.job === null ? 'Heading to their post' : ACTIVITY.moving);
 }
+
+/** Whether the nearest tile marked out within reach is for a tree rather than for a road. */
+function isPlanting({ plans }: Readonly<GameState>, { x, z }: Unit): boolean {
+  let nearest = 1.7, planting = false;
+  for (const { kind, approved, tx, ty } of plans.values()) {
+    if (!approved || (kind !== 'paving' && kind !== 'sapling')) continue;
+    const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - z);
+    if (d < nearest) { nearest = d; planting = kind === 'sapling'; }
+  }
+  return planting;
+}
+
+const isUnderTrees = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'arboretum';
 
 /** Nobody takes a step while time stands still, whatever they were told. */
 export const isHeldUp = (unit: Unit, { session }: Controller) => session.frozen && unit.activity === 'moving';

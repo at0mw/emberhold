@@ -29,6 +29,13 @@ export function nearby(state: State, kind: ResourceKind): Nearby {
   return { left, places, lasting };
 }
 
+/** Saplings near home that anyone has seen, still growing. */
+export function growing(state: State): number {
+  let young = 0;
+  for (const node of state.nodes.values()) if (node.young && distance(node, HEARTH) <= WORK_RADIUS && isExplored(state, node)) young++;
+  return young;
+}
+
 const gapTo = ({ kind, tx, ty }: Building, { x, z, kind: node }: ResourceNode) => {
   const { size } = BUILDINGS[kind];
   return Math.hypot(Math.max(tx - x, 0, x - tx - size), Math.max(ty - z, 0, z - ty - size)) - NODES[node].radius;

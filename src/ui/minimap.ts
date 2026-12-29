@@ -5,7 +5,7 @@ import { distance, forecast, HEARTH, siteNotes } from '../input/wilds';
 import { planSize } from '../input/plans';
 import { BUILDINGS, CLIMATE, MAP_SIZE, NODES, SITES, WAVE_RADIUS } from '../shared/config';
 import { BURROW_NAME, burrowNotes } from '../input/burrows';
-import type { Burrow, ResourceKind, Site, SiteKind, Vec2 } from '../shared/types';
+import type { BuildingKind, Burrow, ResourceKind, ResourceNode, Site, SiteKind, Vec2 } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { button, compass, h, reducedMotion, setClass } from './dom';
 import { icon, SITE_PATHS } from './icons';
@@ -26,6 +26,9 @@ const SETTLE = 9;
 /** Radius in map units within which the pointer is on a site. */
 const SITE_REACH = 9;
 const NODE_COLOUR: Record<ResourceKind, string> = { wood: '#5f8f86', coal: '#11161d', steel: '#c3d3e2', food: '#a8d66a' };
+/** Trees still growing, and those marked to be cleared. */
+const YOUNG = '#8fd0a4', MARKED = '#ff9d52';
+const GREENERY: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'arboretum']);
 const UNSEEN = [6, 12, 20];
 const PAVED = [176, 156, 128];
 const GREEN = [104, 158, 84];
@@ -216,12 +219,13 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     ctx.drawImage(land, -shown.x, -shown.z);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    for (const node of state.nodes.values()) if (inView(node) && isExplored(state, node)) dot(node.x, node.z, (node.kind === 'pine' ? 0.8 : 1.7) * unit * (0.4 + 0.6 * detail), NODE_COLOUR[NODES[node.kind].yields]);
+    const colourOf = (node: ResourceNode) => (node.marked ? MARKED : node.young ? YOUNG : NODE_COLOUR[NODES[node.kind].yields]);
+    for (const node of state.nodes.values()) if (inView(node) && isExplored(state, node)) dot(node.x, node.z, (node.kind === 'pine' ? 0.8 : 1.7) * unit * (0.4 + 0.6 * detail), colourOf(node));
 
     inTiles();
     for (const building of state.buildings.values()) {
       const { size: tiles } = BUILDINGS[building.kind];
-      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : building.kind === 'park' || building.kind === 'tree' ? '#8fcf8a' : building.operational ? '#ffe2ad' : '#8ba3b8';
+      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : GREENERY.has(building.kind) && (building.kind !== 'arboretum' || building.operational) ? '#8fcf8a' : building.operational ? '#ffe2ad' : '#8ba3b8';
       if (session.selection.has(building.id)) ctx.fillStyle = '#ffffff';
       ctx.fillRect(building.tx - shown.x, building.ty - shown.z, tiles, tiles);
     }

@@ -1,7 +1,7 @@
 import { fuelLeft, isDying } from '../input/fuel';
 import { EMBERS } from '../shared/config';
 import { isWaiting } from '../input/jobs';
-import { nearby, RUNS_DEEP } from '../input/supplies';
+import { growing, nearby, RUNS_DEEP } from '../input/supplies';
 import type { ResourceKind } from '../shared/types';
 import { idleWorkers } from '../input/entities';
 import type { Component, HudContext } from './context';
@@ -14,7 +14,7 @@ import { createTargetSheet } from './target';
 
 const RESOURCES: { kind: ResourceKind; name: string; source: string }[] = [
   { kind: 'food', name: 'Food', source: 'Supply caches run out; greenhouse domes never do.' },
-  { kind: 'wood', name: 'Wood', source: 'Cut from frozen pines.' },
+  { kind: 'wood', name: 'Wood', source: 'Cut from frozen pines, which come up again while the woods around them live. An Arboretum gives a slow, steady supply.' },
   { kind: 'coal', name: 'Coal', source: 'Mined from seams. The Core and every pylon burn it constantly.' },
   { kind: 'steel', name: 'Steel', source: 'Salvaged from crashed haulers.' },
 ];
@@ -31,6 +31,7 @@ export function createResources(context: HudContext): Component {
     const days = supplies.daysLeft(kind);
     return [`${places ? `About ${Math.round(left / 10) * 10} left in ${count(places, PLACE[kind])} known near home` : `No ${PLACE[kind]}s known near home`}`,
       ...(days !== null ? [`At this pace, ${days < 1 ? 'less than a day' : days > 20 ? 'more than 20 days' : `about ${count(Math.round(days), 'day')}`} of ${VERB[kind]} there`] : []),
+      ...(kind === 'wood' && growing(state) > 0 ? [`${count(growing(state), 'young tree')} growing near home`] : []),
       ...(lasting > 0 ? [`${lasting === 1 ? 'One has' : `${lasting} have`} a Depot close by, and will never run out`] : RUNS_DEEP[kind] && places > 0 ? [`${state.tier > 1 ? 'A' : 'From the Furnace Age, a'} Depot beside one keeps it going for good`] : [])];
   }
   const cells = RESOURCES.map(({ kind, name, source }) => {
