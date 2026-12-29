@@ -1,7 +1,8 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, UnsignedByteType, Vector2 } from 'three';
-import { BUILDINGS, MAP_SIZE } from '../../shared/config';
+import { BUILDINGS, MAP_SIZE, WILDS } from '../../shared/config';
 import type { GameState } from '../../shared/types';
 import type { Mood } from './mood';
+import { Exploration } from './exploration';
 import { createNoiseTexture } from './noise';
 
 /** The prevailing wind never turns: drifts, blowing snow and flakes all agree on it. */
@@ -11,6 +12,7 @@ export const WIND = new Vector2(0.93, -0.37).normalize();
 export const FIELDS_GLSL = /* glsl */ `
   uniform sampler2D uHeat;
   uniform sampler2D uTrail;
+  uniform sampler2D uKnown;
   uniform sampler2D uNoise;
   uniform float uAmbient;
   uniform float uTime;
@@ -24,12 +26,19 @@ export const FIELDS_GLSL = /* glsl */ `
   vec2 toWind(vec2 p) { return vec2(dot(p, WIND), dot(p, vec2(-WIND.y, WIND.x))); }
   float outsideMap(vec2 p) { return length(max(abs(p - MAP * 0.5) - MAP * 0.5, 0.0)); }
   float heatAt(vec2 p) { return texture2D(uHeat, p / MAP).r * (1.0 - smoothstep(0.0, 6.0, outsideMap(p))); }
+  /** 0 around the hold .. 1 in the deepest, coldest wilds. */
+  float wildAt(vec2 p) { return clamp(texture2D(uHeat, p / MAP).r / -${WILDS.coldest.toFixed(1)}, 0.0, 1.0); }
+  /** Tiles inside the explored land; negative in the dark beyond it. */
+  float knownAt(vec2 p) { return texture2D(uKnown, p / MAP).r; }
 `;
 
 const TRAIL_RES = 4;
 const TRAIL_SIZE = MAP_SIZE * TRAIL_RES;
 /** Seconds for untouched tracks to be buried in calm weather. */
 const TRAIL_LIFE = 70;
+/** Tracks fade a block at a time, so that untouched snow costs nothing. */
+const BLOCK = 32;
+const BLOCKS = TRAIL_SIZE / BLOCK;
 
 /** Data the shaders sample: smoothed heat, trampled snow, noise, and the global weather scalars. */
 export class Fields {
@@ -39,6 +48,8 @@ export class Fields {
   private readonly heatTexture: DataTexture;
   private readonly trail = new Uint8Array(TRAIL_SIZE * TRAIL_SIZE);
   private readonly trailTexture: DataTexture;
+  private readonly trodden = new Uint8Array(BLOCKS * BLOCKS);
+  private readonly exploration = new Exploration();
   private heatVersion = -1;
   private settling = 0;
   private trailTimer = 0;
@@ -57,6 +68,7 @@ export class Fields {
     this.uniforms = {
       uHeat: { value: this.heatTexture },
       uTrail: { value: this.trailTexture },
+      uKnown: { value: this.exploration.texture },
       uNoise: { value: createNoiseTexture() },
       uAmbient: { value: -18 },
       uTime: { value: 0 },
@@ -73,6 +85,9 @@ export class Fields {
     return tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE ? 0 : this.heat[ty * MAP_SIZE + tx];
   }
 
+  /** 0 around the hold .. 1 in the deepest wilds. */
+  wildAt(x: number, z: number): number { return Math.min(1, Math.max(0, -this.heatAt(x, z) / WILDS.coldest)); }
+
   update(state: Readonly<GameState>, mood: Mood, dt: number, elapsed: number, simulating: boolean): void {
     const u = this.uniforms;
     u.uTime.value = elapsed % 3600;
@@ -82,6 +97,7 @@ export class Fields {
     u.uSurge.value = mood.surge;
     u.uWindTravel.value = mood.windTravel;
     this.updateHeat(state, dt);
+    this.exploration.update(state, dt);
     if (simulating || !this.primed) this.updateTrail(state, mood.storm, dt);
     this.primed = true;
   }
@@ -95,6 +111,7 @@ export class Fields {
     this.settling -= dt;
     const blend = this.primed && this.settling > 0 ? 1 - Math.exp(-dt * 1.6) : 1;
     for (let i = 0; i < this.heat.length; i++) {
+      if (this.primed && this.heat[i] === state.heat[i]) continue;
       this.heat[i] += (state.heat[i] - this.heat[i]) * blend;
       this.heatTexels[i] = DataUtils.toHalfFloat(this.heat[i]);
     }
@@ -110,10 +127,10 @@ export class Fields {
     const bury = Math.floor(this.buryDebt);
     if (bury > 0) {
       this.buryDebt -= bury;
-      for (let i = 0; i < this.trail.length; i++) if (this.trail[i]) this.trail[i] = Math.max(0, this.trail[i] - bury);
+      this.trodden.forEach((active, block) => { if (active) this.trodden[block] = this.bury(block, bury) ? 1 : 0; });
     }
     for (const unit of state.units.values()) this.press(unit.x, unit.z, unit.kind === 'walker' ? 0.8 : 0.36, 46);
-    for (const enemy of state.enemies.values()) this.press(enemy.x, enemy.z, enemy.kind === 'breaker' ? 0.9 : 0.36, 46);
+    for (const enemy of state.enemies.values()) if (!enemy.dormant) this.press(enemy.x, enemy.z, enemy.kind === 'breaker' ? 0.9 : 0.36, 46);
     if (this.buildingTimer <= 0) {
       this.buildingTimer = 1;
       for (const building of state.buildings.values()) {
@@ -124,11 +141,28 @@ export class Fields {
     this.trailTexture.needsUpdate = true;
   }
 
+  /** Returns whether any tracks are left in the block. */
+  private bury(block: number, amount: number): boolean {
+    const { trail } = this, left = (block % BLOCKS) * BLOCK, top = Math.floor(block / BLOCKS) * BLOCK;
+    let any = false;
+    for (let y = top; y < top + BLOCK; y++) {
+      for (let i = y * TRAIL_SIZE + left, end = i + BLOCK; i < end; i++) {
+        if (!trail[i]) continue;
+        trail[i] = Math.max(0, trail[i] - amount);
+        any ||= trail[i] > 0;
+      }
+    }
+    return any;
+  }
+
   /** Tread the snow down in a soft disc. `raise` lifts texels to `amount` instead of accumulating. */
   private press(x: number, z: number, radius: number, amount: number, raise = false): void {
     const cx = x * TRAIL_RES, cy = z * TRAIL_RES, r = radius * TRAIL_RES;
     const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(TRAIL_SIZE - 1, Math.ceil(cx + r));
     const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(TRAIL_SIZE - 1, Math.ceil(cy + r));
+    for (let y = Math.floor(y0 / BLOCK); y <= Math.floor(y1 / BLOCK); y++) {
+      for (let x = Math.floor(x0 / BLOCK); x <= Math.floor(x1 / BLOCK); x++) this.trodden[y * BLOCKS + x] = 1;
+    }
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const falloff = 1 - Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) / r;

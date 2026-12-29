@@ -56,7 +56,8 @@ float solid = vMelt > 0.0 ? solidity(vWPos, vMelt) : 1.0;
 if (solid < 0.0) discard;
 vec3 wn = normalize(vWNormal);
 float frost = vState.x;
-float lit = step(0.01, vGlow);
+// Only true lamps go dark when put out; things with a faint inner light just lose it.
+float lit = step(0.3, vGlow);
 if (vGlow < -0.5) diffuseColor.rgb *= vTint.rgb;
 vec3 lamp = diffuseColor.rgb;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.08, 0.13), lit * (1.0 - min(vState.y, 1.0)));
@@ -116,6 +117,14 @@ function ghost(): Material {
     diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb, 0.65) * 0.7;
     totalEmissiveRadiance = vTint.rgb * (0.18 + edge * 0.7) * scan;
     diffuseColor.a = 0.6;
+    // Drawn on paper: contour lines over a pale wash, its strength in the glow.
+    if (frost > 0.5) {
+      float line = abs(fract(vWPos.y * 4.0) - 0.5) * 2.0, wide = min(fwidth(vWPos.y) * 8.0, 1.0);
+      float contour = smoothstep(0.86 - wide, 1.0, line) * (1.0 - wide * 0.7) * (1.0 - abs(wn.y));
+      diffuseColor.rgb = vTint.rgb * 0.06;
+      totalEmissiveRadiance = vTint.rgb * (0.1 + edge * 0.85 + contour * 0.3 + max(wn.y, 0.0) * 0.1) * vState.y;
+      diffuseColor.a = clamp((0.16 + edge * 0.5 + contour * 0.22) * vState.y, 0.0, 0.8);
+    }
   `);
   mat.customProgramCacheKey = () => 'ember-ghost';
   return mat;

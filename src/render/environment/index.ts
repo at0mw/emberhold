@@ -1,8 +1,8 @@
-import { PCFShadowMap, Scene, WebGLRenderer } from 'three';
-import { MAP_SIZE } from '../../shared/config';
+import { MathUtils, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import type { Session } from '../../shared/session';
 import type { GameEvent, GamePort, Vec2 } from '../../shared/types';
 import type { Stage } from '../../shared/view';
+import { holdCentre } from '../upgrade';
 import { CameraRig } from './camera-rig';
 import { Fields } from './fields';
 import { createSkyReflections, Lighting } from './lighting';
@@ -14,13 +14,6 @@ import { Terrain } from './terrain';
 
 /** Radians per second the camera drifts behind the title screen. */
 const TITLE_DRIFT = 0.02;
-
-function holdCentre(game: GamePort): Vec2 {
-  for (const building of game.state.buildings.values()) {
-    if (building.kind === 'core') return { x: building.tx + 2, z: building.ty + 2 };
-  }
-  return { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
-}
 
 const impactOf = (event: GameEvent): { at: Vec2; force: number } | null => {
   if (event.type === 'power' && event.power === 'flare') return { at: event.at, force: 1 };
@@ -37,7 +30,7 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
 
   const scene = new Scene();
   const weatherScene = new Scene();
-  const rig = new CameraRig(holdCentre(game));
+  const rig = new CameraRig(holdCentre(game.state));
   const mood = new Mood();
   const fields = new Fields();
   const terrain = new Terrain(fields);
@@ -49,6 +42,8 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
   scene.add(terrain.object, lighting.object);
   weatherScene.add(snowfall.object);
 
+  /** 0 while time runs .. 1 once it stands still, and the weather's own clock, which all but stops with it. */
+  let stillness = 0, clock = 0;
   let width = 1, height = 1;
   const applySize = () => {
     renderer.setPixelRatio(governor.ratioFor(width, height));
@@ -84,13 +79,18 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
       }
       rig.update(dt, elapsed);
       const { target, distance } = rig;
-      mood.update(game.state, dt, elapsed);
-      fields.update(game.state, mood, dt, elapsed, session.started && !session.paused);
-      terrain.update(target, rig.forward, session.heatOverlay, dt);
-      lighting.update(game.state, mood, target, distance, events, dt, elapsed);
-      snowfall.update(mood, rig.camera, target, dt);
+      const halted = session.frozen || session.planning;
+      stillness = MathUtils.damp(stillness, halted ? 1 : 0, halted ? 5 : 8, dt);
+      const worldDt = dt * (1 - stillness * 0.96);
+      clock += worldDt;
+      mood.update(game.state, worldDt, clock);
+      fields.update(game.state, mood, dt, clock, session.started && !session.paused && !halted);
+      terrain.update(game.state, session, target, distance, rig.forward, dt, session.paused || halted ? 0 : dt);
+      lighting.update(game.state, mood, target, distance, events, dt, clock);
+      const wild = fields.wildAt(target.x, target.z);
+      snowfall.update(mood, wild, rig.camera, target, worldDt);
       scene.environmentIntensity = 0.75 * (1 - mood.night * 0.72);
-      post.render(scene, weatherScene, rig.camera, mood, target, distance, session.heatOverlay, dt);
+      post.render(scene, weatherScene, rig.camera, mood, { target, distance, wild, stillness, overlay: session.heatOverlay }, dt);
     },
   };
 }

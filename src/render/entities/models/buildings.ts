@@ -1,12 +1,13 @@
-import { IcosahedronGeometry, Vector3 } from 'three';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
 import { armouryModel } from './armoury';
 import { coreModel } from './core';
 import { barrierModel, pylonModel, turretModel } from './defences';
+import { greenhouseModel } from './greenhouse';
 import { habitatModel } from './habitat';
 import { chimneySmoke, foundation, lampPost, lantern, part, snowdrift, window, type BuildingModel, type BuildingModels } from './model';
+import { parkModel, treeModel } from './park';
 
 const depot: BuildingModel = {
   height: 1.7,
@@ -46,97 +47,6 @@ const depot: BuildingModel = {
     const p = pen.at(-0.26, 0.9, 0.35);
     fx.glow(p.x, p.y, p.z, 1.1, LIGHT.amber, 0.154 * on);
     fx.decal(Ring.Pool, p.x, p.z + 0.3, 2.1, LIGHT.amber, 0.112 * on);
-  },
-};
-
-const DOME_R = 1.28;
-const DOME_Y = 0.36;
-
-/** Upper half of a geodesic sphere, and its distinct edges. */
-function geodesic(): { faces: Vector3[][]; edges: [Vector3, Vector3][] } {
-  const pos = new IcosahedronGeometry(DOME_R, 2).getAttribute('position');
-  const faces: Vector3[][] = [];
-  const edges = new Map<string, [Vector3, Vector3]>();
-  const id = (v: Vector3) => v.toArray().map((n) => Math.round(n * 50)).join();
-  for (let i = 0; i < pos.count; i += 3) {
-    const f = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, i + k));
-    if (f[0].y + f[1].y + f[2].y < 0) continue;
-    for (const v of f) v.y = Math.max(v.y, -0.04);
-    faces.push(f);
-    for (let k = 0; k < 3; k++) {
-      const a = f[k], b = f[(k + 1) % 3];
-      edges.set([id(a), id(b)].sort().join('|'), [a, b]);
-    }
-  }
-  return { faces, edges: [...edges.values()] };
-}
-
-const greenhouse: BuildingModel = {
-  height: 1.8,
-  parts: (() => {
-    const { edges } = geodesic();
-    return {
-      greenhouse: part((s) => {
-        foundation(s, 3);
-        s.cyl(1.36, 1.42, 0.26, 20, C.cream, { y: 0.26 }).cyl(1.39, 1.39, 0.06, 20, C.orange, { y: 0.37 }).cyl(1.2, 1.2, 0.04, 20, C.soil, { y: 0.4 });
-        s.ring(10, () => s.box(0.22, 0.09, 0.03, C.amber, { y: 0.24, z: 1.39, glow: 2.2 }), 0.31);
-        for (const [a, b] of edges) {
-          s.rod([a.x, a.y + DOME_Y, a.z], [b.x, b.y + DOME_Y, b.z], 0.02, C.cream, {}, 4);
-        }
-        s.cyl(0.2, 0.28, 0.12, 8, C.orange, { y: DOME_Y + DOME_R + 0.02 }).cyl(0.12, 0.12, 0.1, 8, C.snow, { y: DOME_Y + DOME_R + 0.1 });
-        // Airlock.
-        s.block(0.66, 0.66, 0.5, C.cream, { y: 0.45, z: 1.22 }, 0.1).block(0.42, 0.52, 0.06, C.orange, { y: 0.4, z: 1.47 }, 0.03);
-        s.box(0.24, 0.2, 0.04, C.amber, { y: 0.48, z: 1.5, glow: 2.3 }).block(0.7, 0.12, 0.52, C.snow, { y: 0.82, z: 1.22 }, 0.05);
-        lantern(s, { x: 0.42, y: 0.62, z: 1.44 }, 1.2);
-        s.block(0.5, 0.08, 0.2, C.concrete, { y: 0.15, z: 1.42 });
-        // Water tank and pipes behind.
-        s.cyl(0.2, 0.2, 0.6, 9, C.steelLight, { x: -1.12, y: 0.42, z: -1.12 }).cyl(0.22, 0.22, 0.08, 9, C.snow, { x: -1.12, y: 0.75, z: -1.12 }).rod([-1.12, 0.3, -1.0], [-0.85, 0.3, -0.85], 0.045, C.copper);
-        s.block(0.36, 0.3, 0.3, C.timber, { x: 1.16, y: 0.3, z: 1.14, ry: 0.4 });
-        for (let i = 0; i < 5; i++) s.ball(0.075, i % 2 ? C.tomato : C.leafLight, { x: 1.08 + hash(i) * 0.16, y: 0.47, z: 1.08 + hash(i + 7) * 0.14 }, 0);
-        snowdrift(s, 0.34, { x: 1.14, y: 0.1, z: -1.14 });
-      }),
-      // Raised beds of fat, exaggerated vegetables, readable through the glass from above.
-      'greenhouse.crops': part((s) => {
-        for (let row = -2; row <= 2; row++) {
-          const x = row * 0.42, half = Math.sqrt(1.12 ** 2 - x * x) - 0.1;
-          s.block(0.28, 0.12, half * 2, C.timberDark, { x, y: 0.44 }, 0.03);
-          const n = Math.floor(half * 2 / 0.27);
-          for (let i = 0; i < n; i++) {
-            const z = (i - (n - 1) / 2) * 0.27, k = row * 31 + i * 7;
-            const tall = 0.8 + hash(k) * 0.5;
-            if (row % 2 === 0) {
-              // Leafy bush with fruit.
-              s.ball(0.15 * tall, C.leaf, { x, y: 0.6, z, rough: 0.05, glow: 0.16, sy: 1.15 }, 1);
-              s.ball(0.1 * tall, C.leafLight, { x: x + 0.05, y: 0.71 * tall, z: z + 0.03, rough: 0.03, glow: 0.22 }, 0);
-              s.ball(0.045, C.tomato, { x: x + 0.12, y: 0.62, z: z + 0.05, glow: 0.5 }, 0).ball(0.045, C.tomato, { x: x - 0.1, y: 0.68, z, glow: 0.5 }, 0);
-            } else {
-              // Corn-like stalks.
-              s.cone(0.1, 0.52 * tall, 5, C.leafDark, { x, y: 0.5 + 0.26 * tall, z, glow: 0.12, ry: k });
-              s.cone(0.13, 0.3 * tall, 5, C.leafLight, { x, y: 0.56 + 0.12 * tall, z, glow: 0.2, ry: k + 1 });
-              s.ball(0.045, C.mustard, { x, y: 0.5 + 0.5 * tall, z, glow: 0.7 }, 0);
-            }
-          }
-        }
-        // Grow lights slung from the frame.
-        for (const x of [-0.42, 0.42]) {
-          s.box(0.035, 0.05, 1.3, C.iron, { x, y: 1.26 }).box(0.1, 0.03, 1.24, C.lamp, { x, y: 1.225, glow: 2.6 });
-          s.rod([x, 1.28, 0], [x * 0.7, 1.56, 0], 0.01, C.iron);
-        }
-      }),
-      'greenhouse.glass': part((s) => {
-        s.add(new IcosahedronGeometry(DOME_R, 2), 0xfff1dc, { y: DOME_Y, smooth: false }, 1);
-      }, 'glass'),
-    };
-  })(),
-  draw(pen, { t, dt, on }, fx) {
-    pen.draw('greenhouse').draw('greenhouse.crops').draw('greenhouse.glass');
-    if (!fx || on < 0.05) return;
-    const p = pen.at(0, 0.9, 0);
-    fx.glow(p.x, p.y, p.z, 2.1, LIGHT.amber, (0.11 + Math.sin(t * 1.3) * 0.015) * on);
-    fx.decal(Ring.Pool, p.x, p.z, 3.4, LIGHT.amber, 0.136 * on);
-    for (let i = emitCount(1.2 * on, dt); i > 0; i--) {
-      fx.spawn({ x: p.x, y: 1.75, z: p.z, vy: 0.45, life: 2.2, size: 0.18, grow: 3, color: [0.85, 0.8, 0.75], alpha: 0.25, matter: 1, shape: Shape.Smoke, wind: 0.6 });
-    }
   },
 };
 
@@ -209,6 +119,6 @@ const workshop: BuildingModel = {
 };
 
 export const buildingModels: BuildingModels = {
-  core: coreModel, habitat: habitatModel, depot, greenhouse, barracks: armouryModel, workshop,
-  pylon: pylonModel, turret: turretModel, barrier: barrierModel,
+  core: coreModel, habitat: habitatModel, depot, greenhouse: greenhouseModel, barracks: armouryModel, workshop,
+  pylon: pylonModel, turret: turretModel, barrier: barrierModel, park: parkModel, tree: treeModel,
 };

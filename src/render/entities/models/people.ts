@@ -213,6 +213,15 @@ export const peopleParts: Record<string, Part> = {
     s.cyl(0.055, 0.065, 0.12, 6, C.lamp, { x: 0.35, y: 0.77, z: -0.07, glow: 3 }).cone(0.09, 0.06, 6, C.iron, { x: 0.35, y: 0.86, z: -0.07 });
   }),
   mug: part((s) => s.cyl(0.04, 0.036, 0.075, 8, C.rust).torus(0.026, 0.009, C.rust, { x: 0.045, sx: 0.8 }, 8).cyl(0.034, 0.034, 0.01, 8, 0x5a3018, { y: 0.036 })),
+  // Origins at the handle, spout forward.
+  can: part((s) => {
+    s.cyl(0.06, 0.075, 0.14, 9, 0x4f8fa8, { y: -0.1, z: 0.02 }).torus(0.05, 0.01, 0x3d7488, { y: -0.03, z: 0.01, ry: Math.PI / 2 }, 8, Math.PI);
+    s.rod([0, -0.13, 0.08], [0, 0.0, 0.24], 0.013, 0x4f8fa8).cone(0.032, 0.035, 8, C.brass, { y: 0.012, z: 0.255, rx: -0.9 });
+  }),
+  basket: part((s) => {
+    s.cyl(0.13, 0.1, 0.11, 10, C.timberLight, { y: -0.02 }).torus(0.13, 0.014, C.timber, { y: 0.035, rx: Math.PI / 2 }, 12);
+    for (let i = 0; i < 7; i++) s.ball(0.042, [C.tomato, C.leafLight, 0xf0c050][i % 3], { x: Math.cos(i * 2.4) * 0.07 * Math.min(1, i), y: 0.045, z: Math.sin(i * 2.4) * 0.07 * Math.min(1, i), glow: 0.08 }, 1);
+  }),
   snowball: part((s) => s.ball(0.07, C.snow, { rough: 0.015 }, 1)),
 };
 

@@ -4,7 +4,7 @@ import type { Part, Pen } from '../core/parts';
 import type { Who } from './people';
 
 export type Action =
-  | 'none' | 'chop' | 'hammer' | 'tend' | 'attack' | 'warm' | 'arm' | 'kneel' | 'play' | 'downed'
+  | 'none' | 'chop' | 'hammer' | 'tend' | 'water' | 'pick' | 'attack' | 'warm' | 'arm' | 'kneel' | 'play' | 'downed'
   // at home
   | 'sleep' | 'sit' | 'stove' | 'chat';
 
@@ -29,6 +29,8 @@ export interface UnitPose {
   indoors: boolean;
   /** Hood up against the weather. */
   hood: boolean;
+  /** 1 for the frozen asleep in the snow, falling to 0 as they wake. */
+  curl: number;
   /** 0..1 through childhood. */
   growth: number;
 }
@@ -46,9 +48,9 @@ export const HIP = 0.4;
 export const MATTRESS = 0.24;
 
 /** Two-legged walk shared by every human-sized figure. Leaves the pen at the hips. */
-export function biped(pen: Pen, legs: string, stride: number, pace: number, hip: number, spread: number, swing = 0.75): void {
+export function biped(pen: Pen, legs: string, stride: number, pace: number, hip: number, spread: number, swing = 0.75, fold = 0): void {
   const a = Math.sin(stride) * swing * pace;
   pen.move(0, hip + Math.abs(Math.cos(stride)) * 0.06 * pace, 0);
-  pen.save().move(spread, 0, 0).rotX(a).draw(legs).restore();
-  pen.save().move(-spread, 0, 0).rotX(-a).draw(legs).restore();
+  pen.save().move(spread, 0, 0).rotX(a - fold).draw(legs).restore();
+  pen.save().move(-spread, 0, 0).rotX(-a - fold * 0.9).draw(legs).restore();
 }

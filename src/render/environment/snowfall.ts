@@ -147,13 +147,15 @@ export class Snowfall {
     this.resolution.set(width, height);
   }
 
-  update(mood: Mood, camera: PerspectiveCamera, target: Vec2, dt: number): void {
-    this.velocity.set(WIND.x * mood.windSpeed, -1.5 - mood.storm * 3, WIND.y * mood.windSpeed);
+  /** `wild` is how far out the view is: the deep wilds never have still air. */
+  update(mood: Mood, wild: number, camera: PerspectiveCamera, target: Vec2, dt: number): void {
+    const thickness = Math.max(mood.storm, wild * 0.45), speed = mood.windSpeed + wild * 6 * (1 - mood.storm);
+    this.velocity.set(WIND.x * speed, -1.5 - mood.storm * 3, WIND.y * speed);
     const light = 0.34 + 0.3 * (1 - mood.night);
     this.colour.set(0.72 * light, 0.86 * light, light * 1.05);
     this.range.set(camera.near, camera.far);
-    this.field.update(this.velocity, mood.storm, dt).set(target.x, FIELD.size.y / 2, target.z);
-    const ahead = this.lens.update(this.velocity, mood.storm, dt);
+    this.field.update(this.velocity, thickness, dt).set(target.x, FIELD.size.y / 2, target.z);
+    const ahead = this.lens.update(this.velocity, thickness, dt);
     camera.getWorldDirection(ahead).multiplyScalar(11).add(camera.position);
   }
 }

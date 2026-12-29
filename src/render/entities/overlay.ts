@@ -1,20 +1,21 @@
-import { BUILDINGS, DOWNED, FLARE, NODES, TIERS, UNITS } from '../../shared/config';
+import { BUILDINGS, COMFORT, DOWNED, FLARE, NODES, TIERS, UNITS } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GamePort, GameState, Tier, Vec2 } from '../../shared/types';
 import { actorRadius, isEnemy, type Actors, type ActorView } from './actors';
 import { centreOf, type Buildings } from './buildings';
 import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
 import type { Labels } from './core/labels';
-import { defaultLook, UNCUT, type Pen } from './core/parts';
+import { isExplored } from './climate';
 import { FLOOR } from './models/habitat';
 import { buildingModels } from './models/buildings';
-import { idlePose } from './models/model';
 import { coatColour } from './models/people';
+import { APPROVED, IDEA, REFUSED, type Plans } from './plans';
 import type { View } from './view';
 
 const OWN: RGB = [1.3, 0.62, 0.1], SOLDIER: RGB = [0.2, 1.15, 0.55], FOE: RGB = [1.3, 0.08, 0.05], NEUTRAL: RGB = [0.35, 0.85, 1.2];
 const HP_GOOD: RGB = [0.12, 0.62, 0.14], HP_MID: RGB = [0.85, 0.42, 0.03], HP_LOW: RGB = [0.9, 0.06, 0.03];
 const COLD: RGB = [0.08, 0.38, 0.95], WORK: RGB = [0.9, 0.4, 0.06];
+const COMFORT_GLOW: RGB = [1.5, 0.85, 0.4], NOTHING: RGB = [0.2, 0.22, 0.26];
 const RECENT = 4;
 const NAME: RGB = [0.82, 0.76, 0.64], NAME_SOLDIER: RGB = [0.95, 0.6, 0.55], NAME_URGENT: RGB = [1.3, 0.35, 0.22], DROWSE: RGB = [0.5, 0.62, 0.8];
 /** Lines home are for a few chosen people, not a whole boxed crowd. */
@@ -31,7 +32,7 @@ export function heatRadius(kind: BuildingKind, tier: Tier): number {
 
 /** In-world interface: rings, bars, ghosts, flags and the targeting reticle. */
 export class Overlay {
-  constructor(private pen: Pen, private fx: Fx, private labels: Labels, private actors: Actors, private buildings: Buildings) {}
+  constructor(private fx: Fx, private labels: Labels, private actors: Actors, private buildings: Buildings, private plans: Plans) {}
 
   update(game: GamePort, session: Session, view: View, t: number, dt: number): void {
     const { state } = game;
@@ -43,6 +44,7 @@ export class Overlay {
     for (const b of state.buildings.values()) this.building(b, state, session, t);
     this.node(state, session);
     this.ghosts(state, session, t);
+    this.pavingTiles(session, t);
     if (session.targeting) {
       const { x, z } = session.targeting;
       this.fx.decal(Ring.Reticle, x, z, FLARE.radius, LIGHT.gold, 0.95, 0.1, 0.35, 0.1);
@@ -52,7 +54,7 @@ export class Overlay {
 
   private actor(v: ActorView, session: Session, view: View, family: boolean, t: number): void {
     const selected = session.selection.has(v.id), hover = session.hoverId === v.id || session.boxed.has(v.id), foe = isEnemy(v.kind);
-    const r = (v.kind === 'child' ? 0.2 : actorRadius(v.kind)) + 0.16, ground = v.insideId === null ? 0.04 : FLOOR + 0.03;
+    const r = (v.kind === 'child' ? 0.2 : actorRadius(v.kind)) + 0.16, ground = v.insideId === null ? v.lift + 0.04 : FLOOR + 0.03;
     const colour = foe ? FOE : v.kind === 'worker' || v.kind === 'child' ? OWN : SOLDIER;
     const lying = v.pose.action === 'sleep';
     if (selected && !lying) this.fx.decal(Ring.Solid, v.x, v.z, r + Math.sin(t * 4) * 0.015, colour, 1, 0.075, 0.9, ground);
@@ -152,7 +154,7 @@ export class Overlay {
   private node(state: Readonly<GameState>, session: Session): void {
     for (const id of session.hoverId === null ? session.selection : [...session.selection, session.hoverId]) {
       const n = state.nodes.get(id);
-      if (!n) continue;
+      if (!n || !isExplored(state, n.x, n.z)) continue;
       this.fx.decal(Ring.Solid, n.x, n.z, NODES[n.kind].radius + 0.28, NEUTRAL, 0.9, 0.07, 0.85);
       if (n.maxAmount > 0) this.fx.bar(n.x, n.kind === 'pine' ? 2.9 : 1.55, n.z, 0.9, 0.12, NEUTRAL, n.amount / n.maxAmount);
     }
@@ -161,24 +163,34 @@ export class Overlay {
   private ghosts(state: Readonly<GameState>, session: Session, t: number): void {
     const placing = session.placing;
     if (!placing) return;
-    const def = BUILDINGS[placing.kind], half = def.size / 2, model = buildingModels[placing.kind];
+    const def = BUILDINGS[placing.kind], half = def.size / 2;
     for (const [i, tile] of placing.tiles.entries()) {
-      const x = tile.tx + half, z = tile.ty + half, c = tile.valid ? LIGHT.green : LIGHT.red;
+      const x = tile.tx + half, z = tile.ty + half, idea = session.planning, c = tile.valid ? (idea ? IDEA : LIGHT.green) : LIGHT.red;
       this.fx.decal(Ring.Brackets, x, z, half, c, 1, 0.08, 0.8, 0.08);
-      const look = this.pen.look = defaultLook();
-      [look.r, look.g, look.b] = tile.valid ? [0.45, 1.25, 0.6] : [1.5, 0.2, 0.12];
-      look.cut = UNCUT;
-      this.pen.ghost = true;
-      this.pen.start(x, z);
-      model.draw(this.pen, { ...idlePose(state.tier), t }, null);
-      this.pen.ghost = false;
+      if (idea) this.plans.outline(placing.kind, x, z, tile.valid ? IDEA : REFUSED, 1.25, state.tier, t);
+      else this.plans.ghost(placing.kind, x, z, tile.valid, state.tier, t);
       if (i > 0) continue;
       const heat = heatRadius(placing.kind, state.tier);
       if (heat) {
         this.fx.decal(Ring.Dashed, x, z, heat, LIGHT.amber, 0.9, 0.15, 0.4);
         this.fx.decal(Ring.Pool, x, z, heat * 1.2, LIGHT.ember, 0.22);
       }
+      if (placing.kind === 'park' || placing.kind === 'tree') {
+        // How far its comfort reaches: a soft breathing ring, not a hard border.
+        const { radius } = COMFORT[placing.kind], breath = 0.5 + 0.5 * Math.sin(t * 1.8);
+        this.fx.decal(Ring.Dashed, x, z, radius, COMFORT_GLOW, 0.38 + breath * 0.12, 0.09, 0.35);
+        this.fx.decal(Ring.Pool, x, z, radius * 1.15, COMFORT_GLOW, 0.13 + breath * 0.04, 0, 0.35);
+      }
       if (def.weapon) this.fx.decal(Ring.Dashed, x, z, def.weapon.range, tile.valid ? LIGHT.gold : LIGHT.red, 0.85, 0.12, 0.4);
+    }
+  }
+
+  /** Paving under the cursor: warm where it will be laid, red where it will be lifted. */
+  private pavingTiles({ paving, planning }: Session, t: number): void {
+    if (!paving) return;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 4), c = paving.lift ? LIGHT.red : planning ? IDEA : APPROVED;
+    for (const { tx, ty, valid } of paving.tiles) {
+      this.fx.decal(Ring.Tile, tx + 0.5, ty + 0.5, 0.47, valid ? c : NOTHING, valid ? 1.1 * pulse : 0.6, 0.06, 0.9, 0.05);
     }
   }
 }

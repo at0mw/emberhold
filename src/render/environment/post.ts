@@ -25,6 +25,7 @@ const AIR_FRAGMENT = /* glsl */ `
   uniform vec4 uGlowPosition[${GLOW_COUNT}];
   uniform vec3 uGlowColour[${GLOW_COUNT}];
   uniform float uOverlayOn;
+  uniform vec3 uSun;
   varying vec2 vUv;
 
   /** Light scattered towards the eye along a ray of given length by a point source (closed form). */
@@ -43,6 +44,71 @@ const AIR_FRAGMENT = /* glsl */ `
     float veil = texture2D(uNoise, w / vec2(46.0, 13.0) * scale).r;
     float threads = texture2D(uNoise, w / vec2(34.0, 5.0) * scale).g;
     return smoothstep(0.52, 0.8, veil * 0.6 + threads * 0.5);
+  }
+
+  const float BANK = 7.5;
+
+  /** Height of the storm that sits on unexplored land: x = its top, y = how it billows there. */
+  vec2 bankAt(vec2 p) {
+    float known = knownAt(p);
+    if (known > 6.5) return vec2(0.0);
+    vec2 w = toWind(p);
+    float broad = texture2D(uNoise, (w - vec2(uTime * 0.55, 0.0)) / 41.0).r;
+    float fine = texture2D(uNoise, (w - vec2(uTime * 0.95, uTime * 0.12)) / 17.0).g;
+    float billow = clamp((broad * 0.62 + fine * 0.38 - 0.27) * 2.1, 0.0, 1.0);
+    float rise = smoothstep(2.6, -3.6, known - billow * 3.8);
+    return vec2(rise * (1.6 + 5.6 * billow), billow);
+  }
+
+  /** The dark over everything nobody has seen: a wall of blizzard, marched through its own depth. */
+  vec4 stormBank(vec3 origin, vec3 dir, float len, vec3 ground) {
+    float down = min(dir.y, -0.02);
+    float start = clamp((BANK - origin.y) / down, 0.0, len);
+    vec3 from = origin + dir * start;
+    float here = knownAt(ground.xz), there = knownAt(from.xz);
+    // Distances cannot change faster than one tile per tile: most rays over the hold stop right here.
+    if (here + there - length(ground.xz - from.xz) * 1.09 > 13.5) return vec4(0.0);
+
+    const int STEPS = 9;
+    float stride = (len - start) / float(STEPS);
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float cover = 0.0;
+    // Shade where the ray meets the cloud on average: a single hit would show the steps.
+    vec3 surface = ground * 0.001;
+    float weight = 0.001;
+    for (int i = 0; i < STEPS; i++) {
+      vec3 at = from + dir * stride * (float(i) + 0.35 + jitter * 0.6);
+      float depth = bankAt(at.xz).x - at.y;
+      if (depth <= 0.0) continue;
+      float gain = (1.0 - cover) * (1.0 - exp(-smoothstep(0.0, 1.5, depth) * stride * 0.62));
+      float w = gain * (1.0 - cover);
+      surface += at * w;
+      weight += w;
+      cover += gain;
+      if (cover > 0.985) break;
+    }
+    // Wisps in front of land already seen never hide what is happening there.
+    surface /= weight;
+    cover *= mix(1.0, 0.25, smoothstep(1.5, 6.0, here));
+    // Whatever the billows do, nothing unexplored may show.
+    float fringe = here < 9.0 ? smoothstep(0.3, 0.72, texture2D(uNoise, ground.xz / 27.0).g * 0.7 + texture2D(uNoise, ground.xz / 8.0 + uTime * 0.004).r * 0.3) : 0.0;
+    cover = max(cover, 1.0 - smoothstep(0.1, 2.4, here - fringe * 3.0));
+    if (cover < 0.003) return vec4(0.0);
+
+    vec2 top = bankAt(surface.xz);
+    const float E = 1.1;
+    vec2 lean = vec2(top.x - bankAt(surface.xz + vec2(E, 0.0)).x, top.x - bankAt(surface.xz + vec2(0.0, E)).x) / E;
+    vec3 normal = normalize(vec3(lean.x, 1.25, lean.y));
+    float lit = max(dot(normal, uSun), 0.0);
+    float deep = smoothstep(0.0, -15.0, knownAt(surface.xz));
+    float crest = smoothstep(0.15, 0.95, top.y);
+    vec3 dark = uFog * mix(0.26, 0.13, deep) * vec3(0.8, 0.95, 1.15);
+    vec3 pale = uFog * mix(1.0, 0.6, deep) + mix(vec3(0.004, 0.012, 0.026), vec3(0.022, 0.05, 0.085), uNight);
+    vec3 cloud = mix(dark, pale, clamp(lit * lit * mix(0.8, 1.15, uNight) + crest * 0.42 - 0.12, 0.0, 1.0));
+    // Something cold stirs far inside.
+    float stir = texture2D(uNoise, surface.xz / 83.0 + uTime * 0.004).b * (0.5 + 0.5 * sin(uTime * 0.5 + surface.x * 0.05));
+    cloud += vec3(0.005, 0.022, 0.034) * smoothstep(0.45, 1.0, stir) * deep;
+    return vec4(cloud, cover);
   }
 
   void main() {
@@ -68,11 +134,17 @@ const AIR_FRAGMENT = /* glsl */ `
     float aurora = smoothstep(0.55, 1.0, curtain) * uNight * (1.0 - uStorm) * (1.0 - shelter) * (1.0 - uOverlayOn);
     colour += mix(vec3(0.0, 0.085, 0.07), vec3(0.03, 0.03, 0.12), texture2D(uNoise, world.xz / 190.0).r) * aurora * (0.25 + dot(colour, vec3(1.6)));
 
+    float wild = wildAt(world.xz) * (1.0 - uOverlayOn);
+    colour = mix(colour, dot(colour, vec3(0.3, 0.55, 0.15)) * vec3(0.55, 0.82, 1.22), wild * 0.42) * (1.0 - wild * 0.16);
+
+    vec4 bank = stormBank(uEye, dir, len, world);
+    colour = mix(colour, bank.rgb, bank.a);
+
     // Distance is measured from the subject, not the lens, so zooming out never hides the hold.
     float away = distance(world.xz, uTarget);
     float clear = mix(50.0, 25.0, uStorm) + max(uDistance - 30.0, 0.0) * mix(0.75, 0.55, uStorm);
     float fog = 1.0 - exp(-pow(away / clear, 2.4));
-    fog = max(fog, mix(0.06, 0.34, uStorm) * (1.0 - shelter * 0.75));
+    fog = max(fog, mix(0.06, 0.34, uStorm) * (1.0 - shelter * 0.75) + wild * 0.1);
     fog = max(fog, smoothstep(10.0, 70.0, outsideMap(world.xz)) * 0.8);
     float mist = exp(-max(world.y, 0.0) / 5.0) * smoothstep(0.0, 18.0, outsideMap(world.xz)) * 0.45;
     fog = clamp(fog + mist * (1.0 - fog), 0.0, 1.0);
@@ -81,7 +153,7 @@ const AIR_FRAGMENT = /* glsl */ `
     vec2 lowVeil = world.xz - dir.xz / min(dir.y, -0.05) * -max(1.2 - world.y, 0.0);
     vec2 highVeil = world.xz - dir.xz / min(dir.y, -0.05) * -max(5.0 - world.y, 0.0);
     float drift = spindrift(lowVeil, 1.0, 0.9) * mix(0.34, 0.75, uStorm) + spindrift(highVeil, 0.62, 1.25) * mix(0.1, 0.6, uStorm);
-    drift *= (1.0 - shelter * 0.8) * (1.0 - uOverlayOn * 0.7);
+    drift *= (1.0 + wild * 1.1) * (1.0 - bank.a * 0.45) * (1.0 - shelter * 0.8) * (1.0 - uOverlayOn * 0.7);
 
     vec3 air = uFog * (0.92 + 0.16 * texture2D(uNoise, world.xz / 130.0 - WIND * uWindTravel * 0.004).r);
     colour = mix(colour, air, fog);
@@ -104,6 +176,7 @@ const FINISH_FRAGMENT = /* glsl */ `
   uniform sampler2D uNoise;
   uniform float uAspect;
   uniform float uFrost;
+  uniform float uStill;
   uniform float uNight;
   uniform float uTime;
   varying vec2 vUv;
@@ -134,15 +207,31 @@ const FINISH_FRAGMENT = /* glsl */ `
     colour *= mix(cold, vec3(1.05, 1.0, 0.94), warmth);
     colour = mix(vec3(dot(colour, vec3(0.2126, 0.7152, 0.0722))), colour, 1.1);
 
+    // Time stands still: colour drains to cold steel, except from whatever burns or glows.
+    float vivid = max(colour.r, max(colour.g, colour.b)) - min(colour.r, min(colour.g, colour.b));
+    float drained = uStill * mix(0.5, 0.12, smoothstep(0.18, 0.5, vivid));
+    colour = mix(colour, dot(colour, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.8, 0.95, 1.13), drained);
+
     vec2 centred = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.35), 1.0);
     float vignette = smoothstep(0.35, 0.95, length(centred) * 1.15);
-    colour *= mix(vec3(1.0), vec3(0.36, 0.45, 0.6), vignette * 0.8);
+    colour *= mix(vec3(1.0), vec3(0.36, 0.45, 0.6), vignette * (0.8 + uStill * 0.2));
 
     gl_FragColor = vec4(colour, 1.0);
     #include <colorspace_fragment>
     gl_FragColor.rgb += (rand(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
   }
 `;
+
+/** What the camera is looking at, and how. */
+interface Shot {
+  target: Vec2;
+  distance: number;
+  /** 0 around the hold .. 1 in the deepest wilds. */
+  wild: number;
+  /** 0 while time runs .. 1 when it stands still. */
+  stillness: number;
+  overlay: boolean;
+}
 
 /** Scene (multisampled HDR) -> air -> snowfall -> bloom -> finish. */
 export class PostPipeline {
@@ -160,11 +249,11 @@ export class PostPipeline {
     this.airUniforms = {
       uScene: { value: this.scene.texture }, uDepth: { value: this.scene.depthTexture },
       uUnproject: { value: new Matrix4() }, uEye: { value: new Vector3() }, uTarget: { value: new Vector2() },
-      uDistance: { value: 1 }, uFog: { value: new Color() }, uOverlayOn: { value: 0 },
+      uDistance: { value: 1 }, uFog: { value: new Color() }, uOverlayOn: { value: 0 }, uSun: { value: new Vector3() },
       uGlowPosition: { value: lighting.glowPositions as Vector4[] }, uGlowColour: { value: lighting.glowColours },
     };
     this.finishUniforms = {
-      uImage: { value: this.air.texture }, uAspect: { value: 1 }, uFrost: { value: 0 }, toneMappingExposure: { value: 1 },
+      uImage: { value: this.air.texture }, uAspect: { value: 1 }, uFrost: { value: 0 }, uStill: { value: 0 }, toneMappingExposure: { value: 1 },
       uNoise: fields.uniforms.uNoise, uNight: fields.uniforms.uNight, uTime: fields.uniforms.uTime,
     };
     const pass = (uniforms: Record<string, { value: unknown }>, fragmentShader: string) =>
@@ -182,16 +271,18 @@ export class PostPipeline {
     this.snowfall.setDepth(this.scene.depthTexture, width, height);
   }
 
-  render(scene: Scene, weather: Scene, camera: PerspectiveCamera, mood: Mood, target: Vec2, distance: number, overlay: boolean, dt: number): void {
+  render(scene: Scene, weather: Scene, camera: PerspectiveCamera, mood: Mood, { target, distance, wild, stillness, overlay }: Shot, dt: number): void {
     const { renderer, airUniforms: air } = this;
     air.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     air.uEye.value.copy(camera.position);
     air.uTarget.value.set(target.x, target.z);
     air.uDistance.value = distance;
     air.uFog.value.copy(mood.fogColor);
+    air.uSun.value.copy(mood.sunDirection);
     air.uOverlayOn.value += ((overlay ? 1 : 0) - air.uOverlayOn.value) * (1 - Math.exp(-dt * 10));
     // The lens clears a little for a close look.
-    this.finishUniforms.uFrost.value = mood.storm * MathUtils.lerp(0.5, 1, MathUtils.smoothstep(distance, 5, 15));
+    this.finishUniforms.uFrost.value = Math.max(mood.storm, wild * 0.45) * MathUtils.lerp(0.5, 1, MathUtils.smoothstep(distance, 5, 15));
+    this.finishUniforms.uStill.value = stillness;
     this.finishUniforms.toneMappingExposure.value = mood.exposure;
     this.bloom.strength = 0.42 + mood.night * 0.12 + mood.surge * 0.2;
 

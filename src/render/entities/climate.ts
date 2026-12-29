@@ -9,6 +9,12 @@ export function warmthAt(state: Readonly<GameState>, x: number, z: number): numb
   return Math.min(1, Math.max(0, (temperature + 6) / 34));
 }
 
+/** Whether anyone has seen this spot. Nothing beyond may ever show. */
+export function isExplored(state: Readonly<GameState>, x: number, z: number): boolean {
+  const tx = Math.floor(x), ty = Math.floor(z);
+  return tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE && state.explored[ty * MAP_SIZE + tx] === 1;
+}
+
 /** Frame-rate independent approach of `a` towards `b`. */
 export const damp = (a: number, b: number, rate: number, dt: number): number => b + (a - b) * Math.exp(-rate * dt);
 

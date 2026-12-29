@@ -38,7 +38,7 @@ export interface ParticleOptions {
 
 interface Particle extends Required<ParticleOptions> { age: number }
 
-export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc, Arc }
+export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc, Arc, Tile }
 
 const MAX_PARTICLES = 3500;
 
@@ -57,7 +57,7 @@ export class Fx {
   private bars: QuadBatch;
 
   constructor(scene: Scene) {
-    this.decals = new QuadBatch(scene, 900, { aPos: 3, aSize: 2, aColor: 4, aStyle: 3 }, DECAL, { renderOrder: 1, offset: -1 });
+    this.decals = new QuadBatch(scene, 4000, { aPos: 3, aSize: 2, aColor: 4, aStyle: 3 }, DECAL, { renderOrder: 1, offset: -1 });
     this.beams = new QuadBatch(scene, 400, { aFrom: 3, aTo: 3, aWidth: 1, aColor: 4 }, BEAM, { renderOrder: 5 });
     this.sprites = new QuadBatch(scene, 6000, { aPos: 3, aSize: 1, aColor: 4, aStyle: 3 }, SPRITE, { renderOrder: 6 });
     this.bars = new QuadBatch(scene, 500, { aPos: 3, aSize: 2, aColor: 3, aFill: 1 }, BAR, { renderOrder: 20, depthTest: false });
@@ -242,6 +242,12 @@ const DECAL = {
         a += smoothstep(0.1, 0.05, spoke) * step(r * 0.55, d) * step(d, r * 1.08);
         a += band(d, r * fract(1.0 - uTime * 0.7), 0.08) * 0.6 + step(d, r) * 0.12;
         a += band(d, 0.35, 0.08);
+      }
+      else if (vS.x > 7.5) {
+        // A tile marked out on the ground: a clear border and faint hatching.
+        vec2 q = abs(vP); float edge = max(q.x, q.y), aa = fwidth(edge) + 0.001;
+        float hatch = abs(fract((vP.x + vP.y) * 2.0) - 0.5) * 2.0;
+        a = step(edge, r) * (0.2 + 0.16 * smoothstep(0.62, 0.9, hatch)) + smoothstep(r - w - aa, r - w, edge) * smoothstep(r + aa, r, edge) * 0.8;
       }
       else if (vS.x > 6.5) { float turn = fract(0.25 - ang / 6.2831853); a = band(d, r, w) * mix(0.22, 1.0, step(turn, vS.z)); }
       else a = smoothstep(r, r * 0.85, d);

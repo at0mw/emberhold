@@ -1,15 +1,20 @@
 import {
-  BufferAttribute, ConeGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector2,
+  BufferAttribute, BufferGeometry, ConeGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector2, Vector3, Vector4,
 } from 'three';
-import { MAP_SIZE } from '../../shared/config';
-import type { Vec2 } from '../../shared/types';
+import { BUILDINGS, MAP_SIZE } from '../../shared/config';
+import type { Session } from '../../shared/session';
+import type { GameState, Vec2 } from '../../shared/types';
 import { FIELDS_GLSL, type Fields } from './fields';
 import { fbm, smoothstep, valueNoise } from './noise';
+import { Paving, PAVING_GLSL } from './paving';
 
-const MARGIN = 84;
+const MARGIN = 96;
 const EXTENT = MAP_SIZE + MARGIN * 2;
 const CELL = 1.2;
-const SPIRES = 150;
+const CELLS = Math.round(EXTENT / CELL);
+/** The rim is cut into square chunks this many cells wide, so that only cliffs in view are drawn. */
+const CHUNK = 40;
+const SPIRES = 300;
 
 const outside = (x: number, z: number) => {
   const half = MAP_SIZE / 2;
@@ -33,16 +38,40 @@ function groundHeight(x: number, z: number): number {
   return -0.02 + drift + foot * (tiers + jagged + shatter);
 }
 
-function buildGround(): PlaneGeometry {
-  const segments = Math.round(EXTENT / CELL);
-  const geometry = new PlaneGeometry(EXTENT, EXTENT, segments, segments);
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(MAP_SIZE / 2, 0, MAP_SIZE / 2);
-  const position = geometry.getAttribute('position') as BufferAttribute;
-  for (let i = 0; i < position.count; i++) position.setY(i, groundHeight(position.getX(i), position.getZ(i)));
-  geometry.deleteAttribute('uv');
-  geometry.computeVertexNormals();
-  return geometry;
+/** The rim in chunks. The map itself is flat and needs no more than one quad. */
+function buildGround(): BufferGeometry[] {
+  const N = CELLS + 3, heights = new Float32Array(N * N);
+  // One extra cell all round, so that normals agree across every seam.
+  const world = (i: number) => -MARGIN + (i - 1) * CELL;
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) heights[z * N + x] = groundHeight(world(x), world(z));
+
+  const floor = new PlaneGeometry(MAP_SIZE + CELL, MAP_SIZE + CELL).rotateX(-Math.PI / 2);
+  // A hair lower than the rim, which overlaps it.
+  floor.translate(MAP_SIZE / 2, -0.022, MAP_SIZE / 2).deleteAttribute('uv');
+  const chunks: BufferGeometry[] = [floor];
+  const first = Math.round(MARGIN / CELL / CHUNK), beyond = first + Math.round(MAP_SIZE / CELL / CHUNK);
+  const across = CELLS / CHUNK, side = CHUNK + 1;
+  const index: number[] = [];
+  for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
+    const i = z * side + x;
+    index.push(i, i + side, i + 1, i + side, i + side + 1, i + 1);
+  }
+  const normal = new Vector3();
+  for (let cz = 0; cz < across; cz++) for (let cx = 0; cx < across; cx++) {
+    if (cx >= first && cx < beyond && cz >= first && cz < beyond) continue;
+    const position = new Float32Array(side * side * 3), normals = new Float32Array(side * side * 3);
+    for (let z = 0, i = 0; z < side; z++) for (let x = 0; x < side; x++, i += 3) {
+      const gx = cx * CHUNK + x + 1, gz = cz * CHUNK + z + 1, at = gz * N + gx;
+      position.set([world(gx), heights[at], world(gz)], i);
+      normal.set(heights[at - 1] - heights[at + 1], 2 * CELL, heights[at - N] - heights[at + N]).normalize().toArray(normals, i);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+    geometry.setIndex(index);
+    chunks.push(geometry);
+  }
+  return chunks;
 }
 
 /**
@@ -57,6 +86,8 @@ const SINK_GLSL = /* glsl */ `
 
 const SURFACE_GLSL = /* glsl */ `
   uniform float uOverlay;
+  uniform vec4 uGrid;
+  uniform vec2 uGridAt;
   varying vec3 vWorld;
   varying vec3 vGroundNormal;
 
@@ -71,6 +102,20 @@ const SURFACE_GLSL = /* glsl */ `
     return smoothstep(0.12, 0.75, raw + (texture2D(uNoise, p / 9.0).r - 0.5) * 0.5 * smoothstep(0.02, 0.2, raw));
   }
 
+  /** How deep in the wilds the pixel is, set once before relief is called. */
+  float wild;
+
+  /** Tile lines for planning, as wide as a pixel at least; where tiles shrink to a few pixels they even out and vanish. */
+  float gridAt(vec2 p) {
+    vec2 size = max(fwidth(p), vec2(1e-4)), width = max(vec2(0.03), size * 1.1);
+    vec2 from = abs(fract(p - 0.5) - 0.5);
+    vec2 line = (1.0 - smoothstep(width * 0.5 - size * 0.5, width * 0.5 + size * 0.7, from)) * min(vec2(1.0), 0.03 / width + 0.35);
+    line *= smoothstep(0.35, 0.1, max(size.x, size.y));
+    float near = exp(-pow(distance(p, uGridAt) / 5.5, 2.0));
+    float reach = smoothstep(uGrid.y, uGrid.y * 0.35, distance(p, uGrid.zw));
+    return max(line.x, line.y) * reach * (0.5 + near * 0.9) * uGrid.x * smoothstep(1.0, 3.5, knownAt(p));
+  }
+
   /** Relief that exists only as shading: dunes, wind-carved ridges and grain, buried or melted by context. */
   float relief(vec2 p) {
     vec2 w = toWind(p);
@@ -80,7 +125,7 @@ const SURFACE_GLSL = /* glsl */ `
     float snow = snowCover(p);
     float pressed = tread(p);
     float mud = texture2D(uNoise, p / 8.0).r * 0.7 + texture2D(uNoise, p / 2.6).a * 0.16;
-    return mix(mud, dunes + (ridges + ripples) * (1.0 - pressed * 0.8) + 0.55, snow) - pressed * 0.22 * snow;
+    return mix(mud, dunes + (ridges * (1.0 + wild * 0.9) + ripples) * (1.0 - pressed * 0.8) + 0.55, snow) - pressed * 0.22 * snow;
   }
 
   float hash21(vec2 p) {
@@ -119,6 +164,7 @@ const SHADE_GLSL = /* glsl */ `
   float away = outsideMap(p);
   float cover = snowCover(p);
   float pressed = tread(p);
+  wild = wildAt(p);
   const float E = 0.11;
   float h0 = relief(p);
   vec2 slope = vec2(relief(p + vec2(E, 0.0)) - h0, relief(p + vec2(0.0, E)) - h0) / E;
@@ -135,6 +181,10 @@ const SHADE_GLSL = /* glsl */ `
 
   float puddle = smoothstep(0.47, 0.36, texture2D(uNoise, p / 13.0).g + grain * 0.05) * smoothstep(0.35, 0.0, cover);
   slope *= 1.0 - puddle;
+  // Out in the wilds the wind scours the snow down to old blue ice, split by pale cracks.
+  float bare = texture2D(uNoise, toWind(p) * vec2(1.0 / 47.0, 1.0 / 21.0)).b * 0.6 + texture2D(uNoise, p / 19.0).g * 0.55;
+  float scour = smoothstep(0.74 - wild * 0.22, 0.86 - wild * 0.2, bare) * smoothstep(0.08, 0.6, wild) * (1.0 - cliff);
+  slope *= 1.0 - scour * 0.86;
   vec3 groundNormal = normalize(coarse + vec3(-slope.x, 0.0, -slope.y) * mix(0.85, 0.0, cliff));
 
   vec3 snow = mix(vec3(0.5, 0.6, 0.74), vec3(0.8, 0.86, 0.92), smoothstep(0.9, 2.6, h0));
@@ -149,49 +199,76 @@ const SHADE_GLSL = /* glsl */ `
   ground = mix(ground, earth * 0.55, puddle);
   vec3 ice = mix(vec3(0.035, 0.055, 0.085), vec3(0.2, 0.28, 0.36), strata * strata);
   ground = mix(ground, ice, cliff);
+  ground *= mix(vec3(1.0), vec3(0.66, 0.82, 1.03), wild * 0.85 * cover);
+  float crack = smoothstep(0.8, 0.97, texture2D(uNoise, p / 23.0).b) + smoothstep(0.86, 1.0, texture2D(uNoise, p / 9.0 + 0.4).b) * 0.6;
+  vec3 glaze = mix(vec3(0.045, 0.12, 0.2), vec3(0.13, 0.29, 0.4), texture2D(uNoise, p / 31.0).r) + vec3(0.32, 0.42, 0.48) * min(crack, 1.0) * 0.6;
+  ground = mix(ground, glaze, scour * 0.92);
+
+  float px = max(length(dFdx(p)), length(dFdy(p)));
+  Paved paving = pave(p, px, uAmbient + heatAt(p), pressed);
+  ground = mix(ground * (1.0 - paving.shade), paving.colour, paving.solid);
+  groundNormal = normalize(mix(groundNormal, vec3(paving.lean.x, 1.0, paving.lean.y), paving.solid));
   diffuseColor.rgb = ground;
 
   float surfaceRoughness = mix(0.62, 0.92, smoothstep(0.2, 0.9, cover));
   surfaceRoughness = mix(surfaceRoughness, 0.42, max(rim * 0.8, pressed * 0.5 * cover));
   surfaceRoughness = mix(surfaceRoughness, 0.1, puddle);
   surfaceRoughness = mix(surfaceRoughness, 0.45, cliff);
+  surfaceRoughness = mix(surfaceRoughness, 0.16, scour * 0.85);
+  surfaceRoughness = mix(surfaceRoughness, paving.roughness, paving.solid);
 `;
 
 /** The snowfield, the basin walls and the ice spires around the rim. */
 export class Terrain {
   readonly object = new Group();
   private readonly view = { uViewTarget: { value: new Vector2() }, uViewForward: { value: new Vector2(0, -1) } };
-  private readonly overlay = { uOverlay: { value: 0 } };
+  /** `uGrid` is strength, reach, and the point it is centred on. */
+  private readonly overlay = { uOverlay: { value: 0 }, uGrid: { value: new Vector4() }, uGridAt: { value: new Vector2() } };
+  private readonly paving = new Paving();
 
   constructor(fields: Fields) {
-    const ground = new Mesh(buildGround(), this.groundMaterial(fields));
-    ground.receiveShadow = true;
-    ground.frustumCulled = false;
-    ground.name = 'terrain';
-    this.object.add(ground, this.buildSpires());
+    const material = this.groundMaterial(fields);
+    for (const geometry of buildGround()) {
+      const ground = new Mesh(geometry, material);
+      ground.receiveShadow = true;
+      ground.name = 'terrain';
+      this.object.add(ground);
+    }
+    this.object.add(this.buildSpires());
   }
 
-  update(target: Vec2, forward: Vec2, showOverlay: boolean, dt: number): void {
+  /** `dt` is real time; `worldDt` stands still with the simulation. */
+  update(state: Readonly<GameState>, session: Session, target: Vec2, distance: number, forward: Vec2, dt: number, worldDt: number): void {
+    this.paving.update(state, worldDt);
     this.view.uViewTarget.value.set(target.x, target.z);
     this.view.uViewForward.value.set(forward.x, forward.z);
-    const { uOverlay } = this.overlay;
-    uOverlay.value += ((showOverlay ? 1 : 0) - uOverlay.value) * (1 - Math.exp(-dt * 10));
+    const { uOverlay, uGrid, uGridAt } = this.overlay, blend = 1 - Math.exp(-dt * 10);
+    uOverlay.value += ((session.heatOverlay ? 1 : 0) - uOverlay.value) * blend;
+
+    const { placing, paving, planning } = session;
+    const strength = (planning ? 0.62 : placing || paving ? 0.2 : 0) * (1.15 - 0.5 * smoothstep(30, 88, distance));
+    const grid = uGrid.value;
+    grid.set(grid.x + (strength - grid.x) * blend, 12 + distance * 0.95, target.x, target.z);
+    const under = (placing ?? paving)?.tiles.at(-1);
+    const half = placing ? BUILDINGS[placing.kind].size / 2 : 0.5;
+    if (under) uGridAt.value.set(under.tx + half, under.ty + half);
+    else uGridAt.value.set(-1000, -1000);
   }
 
   private groundMaterial(fields: Fields): MeshStandardMaterial {
     const material = new MeshStandardMaterial({ metalness: 0 });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, fields.uniforms, this.view, this.overlay);
+      Object.assign(shader.uniforms, fields.uniforms, this.view, this.overlay, this.paving.uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${SINK_GLSL}\nvarying vec3 vWorld;\nvarying vec3 vGroundNormal;`)
         .replace('#include <begin_vertex>', /* glsl */ `
           vec3 transformed = position;
           float upright = standing(position.xz);
-          transformed.y *= mix(0.03, 1.0, upright);
+          transformed.y = min(transformed.y, 0.0) + max(transformed.y, 0.0) * mix(0.03, 1.0, upright);
           vWorld = transformed;
           vGroundNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, upright));`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${FIELDS_GLSL}\n${SURFACE_GLSL}`)
+        .replace('#include <common>', `#include <common>\n${FIELDS_GLSL}\n${PAVING_GLSL}\n${SURFACE_GLSL}`)
         .replace('#include <map_fragment>', SHADE_GLSL)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRoughness;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * groundNormal);')
@@ -201,8 +278,10 @@ export class Terrain {
           outgoingLight *= peak > 0.55 ? (0.55 + 0.35 * (1.0 - exp(-(peak - 0.55) / 0.35))) / peak : 1.0;
           vec3 toCamera = normalize(cameraPosition - vWorld);
           float litness = dot(outgoingLight, vec3(0.33));
-          outgoingLight += vec3(0.8, 0.92, 1.0) * glitter(p, toCamera) * smoothstep(0.7, 1.0, cover) * (1.0 - pressed) * (0.15 + litness * 2.2);
+          outgoingLight += vec3(0.8, 0.92, 1.0) * glitter(p, toCamera) * smoothstep(0.7, 1.0, cover) * (1.0 - pressed) * (1.0 - paving.solid) * (0.15 + litness * 2.2);
+          outgoingLight += paving.glow;
           outgoingLight = mix(outgoingLight, overlayColour(p, outgoingLight), uOverlay * (1.0 - smoothstep(0.0, 2.0, away)) * 0.92);
+          if (uGrid.x > 0.004) outgoingLight = mix(outgoingLight, vec3(0.5, 0.78, 1.0) * (0.55 + 0.25 * litness), min(gridAt(p), 1.0));
           #include <opaque_fragment>`);
     };
     return material;

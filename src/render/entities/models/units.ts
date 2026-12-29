@@ -49,7 +49,7 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
 
   let action = pose.action, right = -Math.sin(stride) * 0.6 * pace, left = -right, tool = indoors ? 'jumper.arm' : 'arm';
   let lean = 0.1 * pace + cold * 0.22, sway = wave(t, 1.7, phase) * 0.03, nod = 0, turn = wave(t, 0.45, phase) * 0.35 * (1 - pace), spread = 0.12;
-  let holding: 'mug' | 'snowball' | null = null;
+  let holding: 'mug' | 'snowball' | 'can' | null = null, basket = false;
   if (pace > 0.35 && action !== 'downed') action = child ? 'play' : 'none';
 
   if (action === 'downed') {
@@ -99,7 +99,15 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
     if (action === 'chop') { right = -2.6 + strike * 2.0; left = -1.1 + strike * 0.5; lean = 0.05 + strike * 0.35; tool = 'arm.pick'; turn = 0; }
     else if (action === 'hammer') { right = -2.2 + strike * 1.5; left = -0.9; lean = 0.2 + strike * 0.12; tool = 'arm.hammer'; turn = 0; nod = 0.15; }
     else if (action === 'tend') { right = -1.1 + wave(t, 3, seed) * 0.35; left = -1.1 + wave(t, 3, seed + 1.5) * 0.35; lean = 0.5; nod = 0.1; }
-    else if (action === 'warm' || action === 'stove') { right = left = -1.3 + wave(t, 9, 0) * 0.05; spread = -0.06 + wave(t, 6, 0) * 0.06; nod = 0.12; lean = 0.1; }
+    else if (action === 'water') {
+      // Slowly back and forth along the bed.
+      const along = wave(t, 1.1, phase);
+      right = -1.25 + wave(t, 2.2, phase) * 0.06; left = -0.35; lean = 0.22; nod = 0.22; sway = along * 0.4; turn = 0; holding = 'can';
+    } else if (action === 'pick') {
+      // Reach, twist, and into the basket on the hip.
+      const k = (t * 0.55 + seed) % 1, out = k < 0.45 ? Math.sin((k / 0.45) * Math.PI * 0.5) : k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.25);
+      right = -0.55 - out * 1.15; left = -0.95; spread = 0.1; lean = 0.12 + out * 0.3; nod = 0.12 - out * 0.05; sway = (1 - out) * 0.35 + wave(Math.floor(t * 0.55 + seed), 2.4, 0) * 0.2 * out; turn = 0; basket = true;
+    } else if (action === 'warm' || action === 'stove') { right = left = -1.3 + wave(t, 9, 0) * 0.05; spread = -0.06 + wave(t, 6, 0) * 0.06; nod = 0.12; lean = 0.1; }
     else if (action === 'chat') { const say = gesture(t, 3.4, seed, 0.6); right = -0.25 - say * (1.1 + wave(t, 8, 0) * 0.25); left = -0.2 - gesture(t, 5.2, seed + 0.5, 0.4) * 0.9; spread = 0.12 + say * 0.35; nod = say * wave(t, 7, 0) * 0.09; turn = wave(t, 0.8, phase) * 0.25; }
     else if (action === 'arm') { right = left = -0.75 + wave(t, 2.4, 0) * 0.12; spread = 0.95; nod = 0.25; turn = wave(t, 1.2, 0) * 0.4; }
     else if (cold > 0.5) { right = left = -1.0 + shiver * 3; }
@@ -110,10 +118,15 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
   if (!indoors) { if (!pose.hood && !child) pen.draw('hoodDown'); if (!child && action !== 'downed') pen.draw('pack'); }
   pen.save().move(-shoulder, 0.35, 0).rotX(right).rotZ(-spread).draw(tool);
   if (indoors) pen.tint(who.skin).draw('hand');
-  if (holding) pen.move(holding === 'mug' ? 0.02 : 0, -0.36, 0.05).rotX(-right).draw(holding);
+  if (holding) pen.move(holding === 'mug' ? 0.02 : 0, -0.36, 0.05).rotX(-right + (holding === 'can' ? 0.42 : 0)).draw(holding);
+  if (holding === 'can' && fx && !pen.ghost && Math.random() < pose.dt * 26) {
+    const p = { ...pen.at(0, 0, 0.27) };
+    fx.spawn({ x: p.x + (Math.random() - 0.5) * 0.06, y: p.y - 0.02, z: p.z + (Math.random() - 0.5) * 0.06, vy: -0.2, life: 0.36, size: 0.02, color: [0.5, 0.8, 1.05], matter: 0.7, gravity: 6 });
+  }
   pen.restore();
   pen.save().move(shoulder, 0.35, 0).rotX(left).rotZ(spread).tint(coat).draw(indoors ? 'jumper.arm' : 'arm');
   if (indoors) pen.tint(who.skin).draw('hand');
+  if (basket) pen.tint([1, 1, 1]).move(-0.06, -0.33, 0.07).rotX(-left - lean).draw('basket');
   pen.restore();
   if (!indoors) drawScarf(pen, who);
   drawHead(pen, who, wear, nod - lean * 0.5, turn, head, action === 'downed' ? gesture(t, 3.2, seed, 0.45) < 0.3 : blinking(t, seed));

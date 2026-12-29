@@ -104,3 +104,11 @@ export function chimneySmoke(fx: Fx, p: { x: number; y: number; z: number }, n: 
     });
   }
 }
+
+/** Run `draw` with the pen melted at least this far. */
+export function melted(pen: Pen, melt: number, draw: () => void): void {
+  const { look } = pen, before = look.melt;
+  look.melt = Math.max(before, melt);
+  draw();
+  look.melt = before;
+}

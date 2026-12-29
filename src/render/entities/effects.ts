@@ -1,5 +1,5 @@
 import { BUILDINGS, FLARE, UNITS } from '../../shared/config';
-import type { BuildingKind, EnemyKind, GameEvent, UnitKind, Vec2 } from '../../shared/types';
+import type { BuildingKind, EnemyKind, GameEvent, SiteKind, UnitKind, Vec2 } from '../../shared/types';
 import type { Debris } from './debris';
 import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
 import { MUZZLE } from './models/defences';
@@ -34,6 +34,7 @@ export class Effects {
         if (at) this.skillUp(at);
         return;
       }
+      case 'packWoken': return this.alarm(event.at);
       case 'power': return event.power === 'flare' ? this.flare(event.at) : this.overdrive(event.at);
       default: return;
     }
@@ -187,7 +188,54 @@ export class Effects {
     this.scorch(at.x, at.z, r * 1.1, 6);
   }
 
+  // --- the wilds ---
+
+  /** A pack stirs: the cold itself seems to draw breath. */
+  private alarm({ x, z }: Vec2): void {
+    this.shockwave(x, z, 9, 0.9, LIGHT.ice);
+    this.shockwave(x, z, 5.5, 0.7, LIGHT.red, 0.12);
+    this.fx.animate(0.5, (k) => this.fx.glow(x, 0.8, z, 3 * (0.5 + k * 0.6), LIGHT.ice, 0.16 * (1 - k)));
+  }
+
+  /** One sleeper breaking out of its rime. */
+  wake(kind: EnemyKind, x: number, z: number): void {
+    const k = kind === 'breaker' ? 2 : 1, p = { x, y: 0.35 * k, z };
+    this.debris.throw('iceChunk', 6 * k, p, 0.35 * k, 2.8, 0.12 * k, ICE_TINTS);
+    this.fx.burst(12 * k, 2.4, 3.4, { ...p, life: 0.7, size: 0.08, color: [0.7, 0.92, 1.1], matter: 1, shape: Shape.Shard, gravity: 9, spin: 12, bounce: true });
+    this.fx.burst(7 * k, 1.5, 0.8, { ...p, life: 1.1, size: 0.34 * k, grow: 2.4, color: SNOW, alpha: 0.6, matter: 1, shape: Shape.Smoke, drag: 2.2 });
+    const y = kind === 'breaker' ? 1.6 : 0.9;
+    this.fx.animate(0.45, (t) => {
+      this.fx.glow(x, y, z, 0.9 * k * (1 - t * 0.5), LIGHT.ice, (1 - t) * 0.6, Shape.Star, 0, 0.4);
+      this.fx.glow(x, y, z, 1.1 * k, LIGHT.ice, 0.28 * (1 - t));
+    }, Math.random() * 0.12);
+  }
+
+  siteFound({ x, z }: Vec2): void {
+    this.shockwave(x, z, 4.5, 1.1, LIGHT.gold);
+    this.fx.animate(1.6, (k) => {
+      this.fx.beam(x, 0, z, x, 11, z, 0.16 * (1 - k), LIGHT.gold, (1 - k) ** 2 * 0.8);
+      this.fx.glow(x, 1.6 + k, z, 1.3 * (1 - k * 0.6), LIGHT.gold, 1 - k, Shape.Star, 0, 0);
+    });
+    this.sparkle({ x, z }, LIGHT.gold, 12);
+  }
+
+  siteDone(at: Vec2, kind: SiteKind): void {
+    const { x, z } = at;
+    this.shockwave(x, z, kind === 'mast' ? 16 : 5, kind === 'mast' ? 1.7 : 0.8, LIGHT.gold);
+    this.puffRing(at, 1.1, 14);
+    this.sparkle(at, LIGHT.gold, 16);
+    this.fx.animate(0.7, (k) => this.fx.glow(x, 1, z, 2.6 * (0.7 + k * 0.4), LIGHT.amber, 0.9 * (1 - k)));
+    if (kind === 'supplies' || kind === 'den') this.debris.throw('rubble', 7, { x, y: 0.7, z }, 0.4, 2.6, 0.16, RUBBLE_TINTS);
+    if (kind === 'mast') this.fx.animate(1.5, (k) => this.fx.beam(x, 6, z, x, 40, z, 0.6 * (1 - k), LIGHT.ember, (1 - k) ** 1.5));
+  }
+
   // --- celebrations ---
+
+  /** The new age reaches something that grows with it. */
+  renewed(at: Vec2, size: number): void {
+    this.shockwave(at.x, at.z, size * 0.9 + 0.4, 0.6, LIGHT.gold);
+    this.fx.burst(6 + size * 6, size * 0.5, 2.8, { x: at.x, y: 0.4, z: at.z, life: 1.2, size: 0.07, color: LIGHT.gold, fade: LIGHT.ember, gravity: 2, drag: 0.5 });
+  }
 
   private complete(kind: BuildingKind, at: Vec2): void {
     const { size } = BUILDINGS[kind], small = kind === 'barrier';

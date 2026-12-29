@@ -1,7 +1,8 @@
-import { Frustum, Matrix4, Sphere, type Camera, type Scene, type Vector2 } from 'three';
+import type { Camera, Scene, Vector2 } from 'three';
 import type { Session } from '../../shared/session';
 import type { GameEvent, GamePort } from '../../shared/types';
 import type { EntityLayer, Frame } from '../../shared/view';
+import { Upgrade } from '../upgrade';
 import { Actors } from './actors';
 import { Buildings } from './buildings';
 import { Fx } from './core/fx';
@@ -14,11 +15,15 @@ import { buildingModels } from './models/buildings';
 import { enemyModels } from './models/enemies';
 import { nodeModels } from './models/nodes';
 import { props } from './models/props';
+import { siteModels } from './models/sites';
 import { unitModels } from './models/units';
 import { Nodes } from './nodes';
 import { Overlay } from './overlay';
+import { Paving, pavingParts } from './paving';
 import { pick } from './pick';
+import { Plans } from './plans';
 import { Pod, podParts } from './pod';
+import { Sites } from './sites';
 import { View } from './view';
 
 /**
@@ -27,11 +32,12 @@ import { View } from './view';
  */
 export function createEntityLayer(scene: Scene, game: GamePort, session: Session): EntityLayer {
   const batch = new PartBatch(scene);
-  for (const models of [buildingModels, unitModels, enemyModels, nodeModels]) {
+  for (const models of [buildingModels, unitModels, enemyModels, nodeModels, siteModels]) {
     for (const model of Object.values(models)) batch.register(model.parts);
   }
   batch.register(props);
   batch.register(podParts);
+  batch.register(pavingParts);
 
   const pen = new Pen(batch);
   const fx = new Fx(scene);
@@ -39,13 +45,15 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const effects = new Effects(fx, debris);
   const labels = new Labels(scene);
   const view = new View();
-  const buildings = new Buildings(pen, fx, effects);
+  const upgrade = new Upgrade();
+  const buildings = new Buildings(pen, fx, effects, upgrade);
   const actors = new Actors(pen, fx, effects, buildings);
   const pod = new Pod(pen, fx, effects);
   const nodes = new Nodes(pen, fx);
-  const overlay = new Overlay(pen, fx, labels, actors, buildings);
-
-  const frustum = new Frustum(), viewProjection = new Matrix4(), sphere = new Sphere();
+  const paving = new Paving(pen, fx, upgrade);
+  const sites = new Sites(pen, fx, labels, effects);
+  const plans = new Plans(pen, fx);
+  const overlay = new Overlay(fx, labels, actors, buildings, plans);
 
   /** Kick the shooter's weapon, and report which barrel fired and where it points. */
   function recoil(event: GameEvent): { barrel: number; heading: number } {
@@ -59,27 +67,33 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
     return { barrel: shooter.pose.barrel, heading: shooter.pose.heading };
   }
 
-  /** Seconds of unpaused play, so that pausing freezes the world but not the interface. */
+  /** Seconds of play, so that pausing or planning freezes the world but neither the interface nor the camera. */
   let clock = 0;
 
   return {
     update(realFrame: Frame, camera: Camera) {
       const { state } = game;
-      const dt = session.paused ? 0 : realFrame.dt;
+      const dt = session.paused || session.frozen || session.planning ? 0 : realFrame.dt;
       clock += dt;
       const frame: Frame = { ...realFrame, dt, elapsed: clock };
       uniforms.uTime.value = clock;
       fx.bloom = 1 - 0.55 * view.intimacy;
       fx.wind = 0.45 + state.weather.storm * 2.6;
       camera.updateMatrixWorld();
-      view.update(camera);
-      frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      view.update(camera, session.paused ? 0 : realFrame.dt);
+      upgrade.update(state, dt);
 
       batch.begin();
       fx.begin();
       labels.begin();
-      for (const event of frame.events) effects.handle(event, recoil(event), (id) => actors.locate(id));
-      nodes.update(state, frame, frustum, sphere, view);
+      for (const event of frame.events) {
+        effects.handle(event, recoil(event), (id) => actors.locate(id));
+        sites.handle(event, state);
+      }
+      nodes.update(state, frame, view);
+      paving.update(state, frame, view);
+      sites.update(state, frame, session, view, realFrame.elapsed);
+      plans.update(state, session, view, realFrame.elapsed);
       buildings.update(state, frame, session, view);
       actors.update(state, frame, view);
       pod.update(state, frame);

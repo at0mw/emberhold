@@ -1,9 +1,12 @@
 import { Ray, Vector3, type Camera, type Vector2 } from 'three';
 import { BUILDINGS, NODES } from '../../shared/config';
 import type { GameState } from '../../shared/types';
+import { isExplored } from './climate';
 import { actorRadius, type Actors } from './actors';
 import { buildingModels } from './models/buildings';
 import { nodeModels } from './models/nodes';
+import { planCentre, planSize } from './plans';
+import { Sites } from './sites';
 
 /** Extra reach around small figures, as a fraction of half the screen height (about 8 px at 1080p). */
 const SLACK = 0.016;
@@ -48,7 +51,14 @@ export function pick(ndc: Vector2, camera: Camera, state: Readonly<GameState>, a
     // Slightly inset at height: roofs taper, and a full box would swallow clicks on things behind.
     box(b.id, b.tx + half, b.ty + half, half * 0.92, buildingModels[b.kind].height * (b.progress < 1 ? Math.max(0.3, b.progress) : 0.85));
   }
-  for (const n of state.nodes.values()) box(n.id, n.x, n.z, NODES[n.kind].radius, nodeModels[n.kind].height * 0.85);
+  for (const s of Sites.known(state)) box(s.id, s.x, s.z, s.radius * 0.8, s.height * 0.85);
+  for (const n of state.nodes.values()) if (isExplored(state, n.x, n.z)) box(n.id, n.x, n.z, NODES[n.kind].radius, nodeModels[n.kind].height * 0.85);
+  if (best !== null) return best;
+  // Outlines come last: whatever is really there wins.
+  for (const plan of state.plans.values()) {
+    const { x, z } = planCentre(plan);
+    box(plan.id, x, z, planSize(plan) / 2, plan.kind === 'paving' ? 0.02 : buildingModels[plan.kind].height * 0.6);
+  }
   return best;
 }
 

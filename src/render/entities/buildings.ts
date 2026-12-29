@@ -8,11 +8,13 @@ import { defaultLook, UNCUT, type Pen } from './core/parts';
 import { hash } from './core/sculpt';
 import type { Effects } from './effects';
 import { slotOf } from './homes';
+import { DOME_REACH } from './models/greenhouse';
 import { buildingModels } from './models/buildings';
 import { FIELD_HEIGHT } from './models/defences';
 import { WALL_ANGLES } from './models/habitat';
 import { idlePose, type BuildingPose, type HomePose } from './models/model';
 import { coatColour } from './models/people';
+import type { Upgrade } from '../upgrade';
 import type { View } from './view';
 
 interface BuildingView {
@@ -44,9 +46,11 @@ export const centreOf = (b: { kind: BuildingKind; tx: number; ty: number }): Vec
 const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
+/** What visibly changes with the age, and so deserves a flourish. */
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
-const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks']);
+const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse']);
 
 const approach = (value: number, goal: boolean, step: number): number => (goal ? Math.min(1, value + step) : Math.max(0, value - step));
 const ease = (k: number): number => k * k * (3 - 2 * k);
@@ -59,7 +63,7 @@ export class Buildings {
   private guests = new Map<number, Unit[]>();
   private tier: Tier | null = null;
 
-  constructor(private pen: Pen, private fx: Fx, private effects: Effects) {}
+  constructor(private pen: Pen, private fx: Fx, private effects: Effects, private upgrade: Upgrade) {}
 
   update(state: Readonly<GameState>, frame: Frame, session: Session, view: View): void {
     this.stamp++;
@@ -72,7 +76,7 @@ export class Buildings {
     const overdrive = state.powers.overdrive.active > 0 ? 1 : 0;
     for (const b of state.buildings.values()) {
       const v = this.track(b, state, frame, overdrive);
-      this.look(b, v, state, frame, session, view);
+      this.look(b, v, state, session, view);
       if (b.kind === 'core' && this.tier !== null && state.tier > this.tier) this.effects.tierUp(v);
       this.draw(b, v);
     }
@@ -92,19 +96,27 @@ export class Buildings {
     return null;
   }
 
+  /** The dome a spot is under, if any. */
+  domeAt(x: number, z: number): BuildingView | null {
+    for (const v of this.views.values()) if (v.kind === 'greenhouse' && v.built && Math.hypot(v.x - x, v.z - z) < DOME_REACH) return v;
+    return null;
+  }
+
   /** How far a building's roof is off, 0..1. */
   openness(id: number): number { return this.views.get(id)?.pose.open ?? 0; }
 
   /** Decide what the player may see into, and what is in the way of it. */
-  private look(b: Building, v: BuildingView, state: Readonly<GameState>, { dt }: Frame, session: Session, view: View): void {
-    const p = v.pose, { size } = BUILDINGS[b.kind], step = Math.min(dt, 0.05) / OPEN_TIME;
-    v.hovered = session.hoverId === b.id ? v.hovered + dt : 0;
-    const guests = this.guests.get(b.id);
+  private look(b: Building, v: BuildingView, state: Readonly<GameState>, session: Session, view: View): void {
+    const p = v.pose, { size } = BUILDINGS[b.kind], step = Math.min(view.dt, 0.05) / OPEN_TIME;
+    const guests = this.guests.get(b.id), farming = b.kind === 'greenhouse' ? b.workerIds : [];
+    const holds = (id: number) => farming.includes(id) || (guests?.some((u) => u.id === id) ?? false);
+    const pointed = session.hoverId !== null && (session.hoverId === b.id || holds(session.hoverId));
+    v.hovered = pointed ? v.hovered + view.dt : 0;
     const blocking = view.blockedBy(v.x, v.z, size / 2, buildingModels[b.kind].height);
     let open = false;
     if (v.built && OPENS.has(b.kind)) {
       open = (view.peeking(v.x, v.z) && !blocking) || session.selection.has(b.id) || v.hovered > HOVER_DELAY
-        || (guests?.some((u) => session.selection.has(u.id)) ?? false);
+        || farming.some((id) => session.selection.has(id)) || (guests?.some((u) => session.selection.has(u.id)) ?? false);
       v.opening = approach(v.opening, open, step);
       p.open = ease(v.opening);
       WALL_ANGLES.forEach((angle, i) => {
@@ -135,7 +147,7 @@ export class Buildings {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
         id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0,
-        pose: { ...idlePose(state.tier), on, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
+        pose: { ...idlePose(b.kind === 'core' ? state.tier : this.upgrade.tierAt(c.x, c.z)), on, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
       };
       this.views.set(b.id, v);
     }
@@ -145,7 +157,9 @@ export class Buildings {
     p.on = damp(p.on, b.operational ? 1 : 0, b.operational ? 4 : 1.5, dt);
     v.frost = damp(v.frost, built && !b.operational ? 1 : 0, b.operational ? 1.5 : 0.6, dt);
     p.overdrive = damp(p.overdrive, BUILDINGS[b.kind].heat && b.operational ? overdrive : 0, 3, dt);
-    p.tier = state.tier;
+    const tier = b.kind === 'core' ? state.tier : this.upgrade.tierAt(v.x, v.z);
+    if (tier !== p.tier && built && RENEWS.has(b.kind)) this.effects.renewed(v, BUILDINGS[b.kind].size);
+    p.tier = tier;
     p.heading = dampAngle(p.heading, b.heading, 14, dt);
     p.recoil = Math.max(0, p.recoil - dt * 6);
     p.fitting = b.outfitting.length > 0 && b.operational;

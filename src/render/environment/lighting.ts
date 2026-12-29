@@ -3,28 +3,36 @@ import {
   ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
 import { BUILDINGS } from '../../shared/config';
-import type { Building, BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
+import type { BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
 import type { Mood } from './mood';
 
 export const GLOW_COUNT = 8;
 const SHADOW_MAP = 2048;
 
+interface GlowSpec { colour: Color; power: number; height: number; reach: number; rank: number }
+
 /** How each lit building throws light. Emitters outrank windows when lamps run short. */
-const GLOWS: Partial<Record<BuildingKind, { colour: Color; power: number; height: number; reach: number; rank: number }>> = {
+const GLOWS: Partial<Record<BuildingKind, GlowSpec>> = {
   core: { colour: new Color(1, 0.55, 0.26), power: 40, height: 5, reach: 24, rank: 1000 },
   pylon: { colour: new Color(1, 0.55, 0.26), power: 13, height: 3.2, reach: 13, rank: 60 },
-  greenhouse: { colour: new Color(1, 0.62, 0.26), power: 7, height: 0.8, reach: 8, rank: 20 },
+  greenhouse: { colour: new Color(1, 0.62, 0.26), power: 8, height: 1.5, reach: 9, rank: 20 },
   workshop: { colour: new Color(1, 0.48, 0.16), power: 9, height: 0.8, reach: 9, rank: 14 },
   barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
   habitat: { colour: new Color(1, 0.55, 0.22), power: 5, height: 0.7, reach: 6.5, rank: 10 },
+  park: { colour: new Color(1, 0.62, 0.3), power: 5, height: 1.3, reach: 6.5, rank: 9 },
 };
+/** A relit shelter: the only warm light for miles. */
+const SHELTER: GlowSpec = { colour: new Color(1, 0.5, 0.2), power: 9, height: 1.1, reach: 9, rank: 60 };
+
+/** Somewhere a lamp could stand. */
+interface Source { id: number; kind: BuildingKind | 'shelter'; x: number; z: number; spec: GlowSpec }
 const LAMPLIGHT = new Color(1, 0.72, 0.47);
 const FLARE_COLOUR = new Color(1, 0.86, 0.6);
 
-/** One warm lamp. It fades out before it is handed to another building, so nothing pops. */
+/** One warm lamp. It fades out before it is handed on, so nothing pops. */
 class Glow {
   readonly light = new PointLight(0xffffff, 0, 10, 1.8);
-  buildingId: number | null = null;
+  source: Source | null = null;
   level = 0;
   private readonly phase = Math.random() * 100;
 
@@ -103,50 +111,55 @@ export class Lighting {
   private updateGlows(state: Readonly<GameState>, mood: Mood, target: Vec2, distance: number, dt: number, elapsed: number): void {
     /** 0..1 as the player leans in to look inside. */
     const close = 1 - MathUtils.smoothstep(distance, 9, 15);
-    const wanted = this.chooseBuildings(state, target, close);
-    const held = new Set(this.glows.map((glow) => glow.buildingId));
-    const waiting = wanted.filter((building) => !held.has(building.id));
+    const wanted = this.chooseSources(state, target, close);
+    const held = new Set(this.glows.map((glow) => glow.source?.id));
+    const waiting = wanted.filter((source) => !held.has(source.id));
     const strength = MathUtils.lerp(0.4, 1, Math.max(mood.night, mood.storm * 0.7)) * (1 + mood.surge * 0.9);
 
     this.glows.forEach((glow, i) => {
-      const keep = glow.buildingId !== null && wanted.some((building) => building.id === glow.buildingId);
-      if (!keep && glow.level < 0.02) glow.buildingId = waiting.shift()?.id ?? null;
-      const building = glow.buildingId === null ? undefined : state.buildings.get(glow.buildingId);
-      const lit = building !== undefined && wanted.includes(building);
+      const lit = glow.source !== null && wanted.some((source) => source.id === glow.source!.id);
+      if (!lit && glow.level < 0.02) glow.source = waiting.shift() ?? null;
       glow.level = MathUtils.damp(glow.level, lit ? 1 : 0, lit ? 3 : 7, dt);
-      const spec = building && GLOWS[building.kind];
-      if (building && spec) {
-        const centre = BUILDINGS[building.kind].size / 2;
-        const tierBoost = building.kind === 'core' ? 1 + (state.tier - 1) * 0.3 : 1;
-        glow.light.position.set(building.tx + centre, building.kind === 'habitat' ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, building.ty + centre);
-        glow.light.color.copy(spec.colour);
+      const { source, light } = glow;
+      if (source) {
+        const { spec, kind } = source, home = kind === 'habitat';
+        const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.3 : kind === 'park' ? 0.6 + state.tier * 0.4 : 1;
+        light.position.set(source.x, home ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, source.z);
+        light.color.copy(spec.colour);
         // Up close, lamplight rather than furnace light, so that faces and fabrics keep their own colours.
-        const indoors = building.kind === 'habitat' ? close : 0;
-        glow.light.color.lerp(LAMPLIGHT, indoors);
-        glow.light.distance = spec.reach * (1 + mood.surge * 0.25);
-        glow.light.intensity = spec.power * tierBoost * strength * (1 - indoors * 0.4) * glow.level * glow.flicker(elapsed);
+        const indoors = home ? close : kind === 'greenhouse' ? close * 0.8 : 0;
+        light.color.lerp(LAMPLIGHT, indoors);
+        light.distance = spec.reach * (1 + mood.surge * 0.25);
+        light.intensity = spec.power * boost * strength * (1 - indoors * 0.4) * glow.level * glow.flicker(elapsed);
       } else {
-        glow.light.intensity = 0;
+        light.intensity = 0;
       }
-      this.glowPositions[i].set(glow.light.position.x, glow.light.position.y, glow.light.position.z, glow.light.distance);
-      this.glowColours[i].copy(glow.light.color).multiplyScalar(glow.light.intensity);
+      this.glowPositions[i].set(light.position.x, light.position.y, light.position.z, light.distance);
+      this.glowColours[i].copy(light.color).multiplyScalar(light.intensity);
     });
   }
 
-  /** The lit buildings that matter most to what is on screen. */
-  private chooseBuildings(state: Readonly<GameState>, target: Vec2, close: number): Building[] {
-    const score = (building: Building) => {
-      const away = Math.hypot(building.tx - target.x, building.ty - target.z);
+  /** The lit places that matter most to what is on screen. */
+  private chooseSources(state: Readonly<GameState>, target: Vec2, close: number): Source[] {
+    const sources: Source[] = [];
+    for (const { id, kind, tx, ty, operational } of state.buildings.values()) {
+      const spec = GLOWS[kind], half = BUILDINGS[kind].size / 2;
+      if (operational && spec) sources.push({ id, kind, x: tx + half, z: ty + half, spec });
+    }
+    for (const { id, kind, x, z, found, progress } of state.sites.values()) {
+      if (kind === 'shelter' && found && progress >= 1) sources.push({ id, kind, x, z, spec: SHELTER });
+    }
+    const score = ({ x, z, spec }: Source) => {
+      const away = Math.hypot(x - target.x, z - target.z);
       // The room being looked into must have its lamp lit, however busy the hold.
       const watched = close > 0 && away < 6 ? 2000 * close / (1 + away) : 0;
-      return (GLOWS[building.kind]?.rank ?? 0) / (1 + (away / 14) ** 2) + watched;
+      return spec.rank / (1 + (away / 14) ** 2) + watched;
     };
-    return [...state.buildings.values()]
-      .filter((building) => building.operational && GLOWS[building.kind])
-      .map((building) => ({ building, score: score(building) }))
+    return sources
+      .map((source) => ({ source, score: score(source) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, GLOW_COUNT)
-      .map(({ building }) => building);
+      .map(({ source }) => source);
   }
 }
 

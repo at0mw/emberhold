@@ -1,9 +1,8 @@
 import { HOME_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape, type RGB } from '../core/fx';
 import { C } from '../core/palette';
-import type { Pen } from '../core/parts';
 import { hash, type Sculpt } from '../core/sculpt';
-import { chimneySmoke, foundation, lantern, part, snowdrift, window, type BuildingModel } from './model';
+import { chimneySmoke, foundation, lantern, melted, part, snowdrift, window, type BuildingModel } from './model';
 import { MATTRESS } from './pose';
 
 /** Height of the floorboards. */
@@ -211,6 +210,22 @@ const habitatParts: BuildingModel['parts'] = {
       s.ball(0.032, [C.lamp, C.ember, C.gold][i % 3], { x, y, z: HALF + 0.1, glow: 2.8 }, 0);
     }
   }),
+  // Small signs of better times, hung from the eaves.
+  'habitat.age2': part((s) => {
+    for (let i = 0; i < 9; i++) { const k = (i + 0.5) / 9, x = (k - 0.5) * 2.5; s.cone(0.085, 0.16, 3, [C.crimson, C.mustard, C.cream][i % 3], { x, y: EAVES - 0.17 - Math.sin(k * Math.PI) * 0.06, z: HALF + 0.13, rx: Math.PI, sz: 0.2 }); }
+    s.mirror((side) => {
+      s.block(0.46, 0.1, 0.13, C.timberDark, { x: side * 0.82, y: 0.7, z: HALF + 0.09 }, 0.02);
+      for (let i = 0; i < 6; i++) s.ball(0.05, [C.tomato, C.leafLight, 0xffc9d8][i % 3], { x: side * 0.82 - 0.18 + i * 0.072, y: 0.78 + (i % 2) * 0.03, z: HALF + 0.1, glow: 0.12 }, 0);
+      s.torus(0.13, 0.035, C.leafDark, { x: side * 0.27, y: 1.62, z: HALF + 0.05 }, 12);
+    });
+  }),
+  'habitat.age3': part((s) => {
+    s.mirror((side) => {
+      s.box(0.035, 0.03, 2.8, C.amber, { x: side * 1.5, y: EAVES - 0.1, glow: 2 });
+      const length = Math.hypot(HALF, RIDGE - EAVES);
+      for (const z of [HALF + 0.14, -HALF - 0.14]) s.box(length, 0.035, 0.03, C.amber, { x: side * HALF / 2, y: (EAVES + RIDGE) / 2 - 0.03, z, rz: side * -SLOPE, glow: 1.8 });
+    });
+  }),
 };
 
 /** The outward normals of the walls in the order used by `BuildingPose.walls`: door, right, back, left. */
@@ -218,21 +233,17 @@ export const WALL_ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const;
 const WALL_PARTS = ['habitat.front', 'habitat.side', 'habitat.back', 'habitat.side'] as const;
 const SPARE_BLANKET: RGB = [0.2, 0.25, 0.32];
 
-/** Run `draw` with the pen melted at least this far. */
-function melted(pen: Pen, melt: number, draw: () => void): void {
-  const { look } = pen, before = look.melt;
-  look.melt = Math.max(before, melt);
-  draw();
-  look.melt = before;
-}
-
 export const habitatModel: BuildingModel = {
   height: 2.6,
   parts: habitatParts,
-  draw(pen, { t, dt, on, open, walls, home, seed }, fx) {
+  draw(pen, { t, dt, on, open, walls, home, seed, tier }, fx) {
     const { look } = pen;
     pen.draw('habitat.base');
-    melted(pen, open, () => pen.draw('habitat.roof'));
+    melted(pen, open, () => {
+      pen.draw('habitat.roof');
+      if (tier > 1) pen.draw('habitat.age2');
+      if (tier > 2) pen.draw('habitat.age3');
+    });
     WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => pen.save().rotY(angle).draw(WALL_PARTS[i]).restore()));
     if (open > 0.02) {
       const { warm } = look;

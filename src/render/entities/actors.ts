@@ -2,13 +2,14 @@ import { ENEMIES, UNITS } from '../../shared/config';
 import type { EnemyKind, GameState, Person, Unit, UnitActivity, UnitKind, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import type { Buildings } from './buildings';
-import { damp, dampAngle, warmthAt } from './climate';
+import { damp, dampAngle, isExplored, warmthAt } from './climate';
 import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
 import { defaultLook, type Pen } from './core/parts';
 import { hash } from './core/sculpt';
 import type { Effects } from './effects';
 import { slotOf, type Slot } from './homes';
 import { enemyModels } from './models/enemies';
+import { DOME_FLOOR, DOME_REACH } from './models/greenhouse';
 import { FLOOR } from './models/habitat';
 import { lookOf } from './models/people';
 import type { Action, UnitModel, UnitPose } from './models/pose';
@@ -46,6 +47,9 @@ export interface ActorView {
   slot: Slot | null;
   /** Behind a closed roof: neither drawn nor pickable. */
   hidden: boolean;
+  /** Height of whatever floor they stand on, outside homes. */
+  lift: number;
+  dormant: boolean;
   /** Seconds left to be saved, or null. */
   downed: number | null;
   seen: number;
@@ -58,6 +62,7 @@ const ACTIONS: Record<UnitActivity, Action> = {
   resting: 'none', arming: 'arm', tending: 'kneel', playing: 'play', downed: 'downed',
 };
 
+const FARM_WORK: readonly Action[] = ['tend', 'water', 'pick', 'tend', 'pick', 'water'];
 const CORPSE_TIME = 5;
 
 export class Actors {
@@ -83,6 +88,13 @@ export class Actors {
     for (const e of state.enemies.values()) {
       const v = this.track(e, frame, state);
       v.pose.action = e.attacking ? 'attack' : 'none';
+      // Whatever moves beyond the known land does so unseen, and simply emerges.
+      v.hidden = !isExplored(state, v.x, v.z);
+      if (v.dormant && !e.dormant && !v.hidden) this.effects.wake(e.kind, v.x, v.z);
+      v.dormant = e.dormant;
+      v.pose.curl = e.dormant ? 1 : damp(v.pose.curl, 0, 9, frame.dt);
+      v.frost = damp(v.frost, e.dormant ? 0.9 : 0, 3, frame.dt);
+      v.top = actorModels[e.kind].height * (1 - v.pose.curl * 0.5);
     }
     for (const v of this.views.values()) {
       if (v.seen !== this.stamp) { this.die(v); continue; }
@@ -102,15 +114,15 @@ export class Actors {
     return best;
   }
 
-  private track(e: { id: number; kind: ActorKind; person?: Person; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
+  private track(e: { id: number; kind: ActorKind; dormant?: boolean; person?: Person; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
     const x = e.prevX + (e.x - e.prevX) * frame.alpha, z = e.prevZ + (e.z - e.prevZ) * frame.alpha;
     let v = this.views.get(e.id);
     if (!v) {
       const seed = hash(e.id);
       v = {
-        id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: 0, warm: 0, seen: 0,
+        id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, dormant: e.dormant ?? false,
         person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null), top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null,
-        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1 },
+        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, curl: e.dormant ? 1 : 0 },
       };
       this.views.set(e.id, v);
     }
@@ -145,30 +157,35 @@ export class Actors {
     v.insideId = home ? u.insideId : null;
     v.slot = home ? slotOf(u, home) : null;
     v.hidden = home !== undefined && home.pose.open < 0.3;
+    const dome = home ? null : this.buildings.domeAt(v.x, v.z);
+    // Up the step at the door.
+    v.lift = dome ? DOME_FLOOR * Math.min(1, (DOME_REACH - Math.hypot(v.x - dome.x, v.z - dome.z)) * 5) : 0;
     v.downed = u.activity === 'downed' ? u.downed ?? 0 : null;
     v.person = u.person;
     v.maxHp = maxHp(u.kind, u.person);
-    pose.indoors = home !== undefined;
+    pose.indoors = home !== undefined || (dome !== null && u.kind !== 'walker');
     pose.growth = u.person.growth;
-    pose.hood = !home && (pose.warmth < 0.45 || (state.weather.storm > 0.35 && v.warm < 0.7));
-    pose.action = this.actionOf(u, state);
+    pose.hood = !pose.indoors && (pose.warmth < 0.45 || (state.weather.storm > 0.35 && v.warm < 0.7));
+    pose.action = this.actionOf(u, state, pose.t + pose.seed * 40);
     if (home && u.activity === 'resting' && v.slot) {
       const { kind, index } = v.slot;
       pose.action = kind === 'bed' ? 'sleep' : index < 2 ? 'sit' : u.kind === 'child' ? 'play' : index === 2 ? 'stove' : 'chat';
     }
     const height = u.kind === 'child' ? 1.25 * childScale(pose.growth) * 1.12 : pose.indoors ? 1.25 : actorModels[u.kind].height;
-    v.top = pose.action === 'downed' ? 0.55 : pose.action === 'sleep' ? FLOOR + 0.55 : pose.action === 'kneel' ? height - 0.2 : height + (home ? FLOOR : 0);
+    v.top = pose.action === 'downed' ? 0.55 : pose.action === 'sleep' ? FLOOR + 0.55 : pose.action === 'kneel' ? height - 0.2 : height + (home ? FLOOR : v.lift);
   }
 
-  private actionOf(u: Unit, state: Readonly<GameState>): Action {
+  private actionOf(u: Unit, state: Readonly<GameState>, t: number): Action {
     const action = ACTIONS[u.activity];
+    // Farmers go from job to job, each in their own time.
+    if (u.activity === 'farming') return FARM_WORK[Math.floor(t / 6.5) % FARM_WORK.length];
     if (action === 'chop' && u.targetId !== null && state.nodes.get(u.targetId)?.kind === 'cache') return 'tend';
     return action;
   }
 
   /** Breath mist: a gentle puff in the cold, thick and frequent when freezing. */
   private breathe(v: ActorView, dt: number): void {
-    if (v.kind === 'walker' || v.warm > 0.75 || v.insideId !== null) return;
+    if (v.kind === 'walker' || v.warm > 0.75 || v.pose.indoors) return;
     const rate = 0.7 + (1 - v.pose.warmth) * 1.6;
     if (!emitCount(rate, dt)) return;
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
@@ -176,7 +193,7 @@ export class Actors {
   }
 
   private draw(v: ActorView, view: View): void {
-    if (v.hidden) return;
+    if (v.hidden || !view.sees(v.x, v.z, v.kind === 'walker' || v.kind === 'breaker' ? 4.5 : 2.5)) return;
     this.applyLook(v);
     this.pen.look.melt = view.looming(v.x, v.z);
     this.pen.start(v.x, v.z, v.pose.action === 'sleep' ? 0 : v.heading, v.pose.who?.size);
@@ -184,6 +201,7 @@ export class Actors {
       this.pen.move(0, FLOOR, 0).look.melt = Math.max(this.pen.look.melt,  1 - (this.buildings.openness(v.insideId) - 0.3) * 1.8);
       this.pen.look.warm = 0.3;
     }
+    else if (v.lift > 0) this.pen.move(0, v.lift, 0).look.warm = 0.24;
     // Off duty, everyone is just a person in a jumper.
     const model = v.pose.indoors && v.kind !== 'child' ? unitModels.worker : actorModels[v.kind];
     model.draw(this.pen, v.pose, this.fx);
@@ -193,12 +211,14 @@ export class Actors {
     const look = this.pen.look = defaultLook();
     look.flash = v.flash;
     look.frost = v.frost;
+    look.glow = 1 - v.pose.curl * 0.84;
     // The frozen never catch the firelight; it would make them look alive.
     look.warm = isEnemy(v.kind) ? v.warm * 0.05 : 0.08 + v.warm * 0.1;
   }
 
   private die(v: ActorView): void {
     this.views.delete(v.id);
+    if (v.hidden && isEnemy(v.kind)) return;
     if (isEnemy(v.kind)) this.effects.shatter(v.kind, v.x, v.z);
     else {
       // Whoever was already down does not fall again.

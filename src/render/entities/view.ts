@@ -1,4 +1,4 @@
-import { Vector3, type Camera } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three';
 
 /** Closer than this, homes in view open up. */
 const PEEK = 12.5;
@@ -11,9 +11,16 @@ export class View {
   eyeX = 0; eyeY = 0; eyeZ = 0;
   /** Unit ground direction from the subject back to the lens. */
   backX = 0; backZ = 1;
+  /** Real seconds since the last frame, for what must respond even while time stands still in the hold. */
+  dt = 0;
   private direction = new Vector3();
+  private frustum = new Frustum();
+  private projection = new Matrix4();
+  private sphere = new Sphere();
 
-  update(camera: Camera): void {
+  update(camera: Camera, dt: number): void {
+    this.dt = dt;
+    this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { direction } = this, eye = camera.position;
     camera.getWorldDirection(direction);
     const reach = direction.y < -0.05 ? Math.max(0, eye.y - 0.6) / -direction.y : 60;
@@ -23,6 +30,13 @@ export class View {
     this.eyeX = eye.x; this.eyeY = eye.y; this.eyeZ = eye.z;
     const flat = Math.hypot(direction.x, direction.z) || 1;
     this.backX = -direction.x / flat; this.backZ = -direction.z / flat;
+  }
+
+  /** Whether anything within `radius` of a spot is on screen. */
+  sees(x: number, z: number, radius: number): boolean {
+    this.sphere.center.set(x, 1.2, z);
+    this.sphere.radius = radius;
+    return this.frustum.intersectsSphere(this.sphere);
   }
 
   /** Close enough to look into this place. */
