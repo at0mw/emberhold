@@ -114,3 +114,13 @@ it('has a bed for everyone a habitat houses', () => {
   expect([...h.state.units.values()].every((u) => u.person.homeId !== null)).toBe(true);
   expect(h.state.beds).toBe(8);
 });
+
+it('nobody in a founding pool could be mistaken for another', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const pool = harness(seed, false).state.founding!.map((c) => c.person);
+    const looks = pool.map((p) => `${p.sex}${p.look.hairStyle}/${p.look.hair}/${p.look.coat}`);
+    expect(new Set(looks).size).toBe(looks.length);
+    const scarves = new Set(pool.map((p) => p.look.coat));
+    expect(scarves.size).toBeGreaterThanOrEqual(6);
+  }
+});

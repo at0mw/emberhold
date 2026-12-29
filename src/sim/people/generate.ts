@@ -1,5 +1,5 @@
 import { APPEARANCE, FOUNDER_POOL, HAIR_STYLES, MORALE } from '../../shared/config';
-import type { Candidate, Person, Sex, SkillKind, TraitKind } from '../../shared/types';
+import type { Appearance, Candidate, Person, Sex, SkillKind, TraitKind } from '../../shared/types';
 import type { Rng } from '../rng';
 import type { World } from '../world';
 import { TRADITIONS } from './names';
@@ -49,7 +49,34 @@ function pickTraits(rng: Rng, start: TraitKind[]): TraitKind[] {
 
 const day = (w: World) => w.state.weather.day;
 
-function createAdult(w: World, sex: Sex, skill: SkillKind): Person {
+const LOOKS_TRIED = 12;
+
+/** The one of several random looks least like anyone in `peers`, so that people can be told apart at a glance. */
+function pickLook(rng: Rng, tradition: (typeof TRADITIONS)[number], sex: Sex, peers: Person[]): Appearance {
+  const likeness = (look: Appearance) => peers.reduce((sum, { look: other, sex: theirs }) => {
+    const shared = (look.coat === other.coat ? 2 : 0) + (look.hair === other.hair ? 1 : 0) + (look.skin === other.skin ? 1 : 0)
+      + (sex === theirs && look.hairStyle === other.hairStyle ? 2 : 0);
+    // Squared, as one near-double is worse than several faint resemblances.
+    return sum + shared ** 2;
+  }, 0);
+  const looks = Array.from({ length: LOOKS_TRIED }, (): Appearance => ({
+    skin: pick(rng, tradition.skin), hair: rng.next() < 0.12 ? GREY : pick(rng, tradition.hair),
+    hairStyle: rng.int(HAIR_STYLES), coat: rng.int(APPEARANCE.coat.length),
+  }));
+  return looks.reduce((best, look) => (likeness(look) < likeness(best) ? look : best));
+}
+
+/** One adult per entry of `sexes`, each unlike the others and everyone in the hold. */
+function createAdults(w: World, sexes: Sex[], skills: SkillKind[]): Candidate[] {
+  const peers = [...w.state.units.values()].map((u) => u.person);
+  return sexes.map((sex, i) => {
+    const person = createAdult(w, sex, skills[i % skills.length], peers);
+    peers.push(person);
+    return { id: w.nextId++, person };
+  });
+}
+
+function createAdult(w: World, sex: Sex, skill: SkillKind, peers: Person[]): Person {
   const rng = w.peopleRng;
   const tradition = pick(rng, TRADITIONS);
   const first = pickFresh(w, tradition[sex]);
@@ -63,10 +90,7 @@ function createAdult(w: World, sex: Sex, skill: SkillKind): Person {
   const knack = KNACKS[skill];
   return {
     first, last, sex, story, skills,
-    look: {
-      skin: pick(rng, tradition.skin), hair: rng.next() < 0.12 ? GREY : pick(rng, tradition.hair),
-      hairStyle: rng.int(HAIR_STYLES), coat: rng.int(APPEARANCE.coat.length),
-    },
+    look: pickLook(rng, tradition, sex, peers),
     traits: pickTraits(rng, knack && rng.next() < 0.35 ? [knack] : []),
     morale: MORALE.base, thoughts: [], partnerId: null, parentIds: [], homeId: null,
     growth: 1, kills: 0, since: day(w),
@@ -84,7 +108,7 @@ export function createFounders(w: World): Candidate[] {
   const women = 4 + rng.int(3);
   const sexes = shuffled(rng, Array.from({ length: FOUNDER_POOL }, (_, i): Sex => (i < women ? 'female' : 'male')));
   const skills = shuffled(rng, sexes.map((_, i) => (i < 8 ? SKILL_KINDS[i % 4] : pick(rng, SKILL_KINDS))));
-  return sexes.map((sex, i) => ({ id: w.nextId++, person: createAdult(w, sex, skills[i]) }));
+  return createAdults(w, sexes, skills);
 }
 
 /** Passengers with different strengths, never all of one sex. */
@@ -92,9 +116,7 @@ export function createPassengers(w: World, count: number): Candidate[] {
   const rng = w.peopleRng;
   const skills = shuffled(rng, SKILL_KINDS);
   const first = rng.int(2);
-  return Array.from({ length: count }, (_, i) => ({
-    id: w.nextId++, person: createAdult(w, (i + first) % 2 ? 'male' : 'female', skills[i % skills.length]),
-  }));
+  return createAdults(w, Array.from({ length: count }, (_, i): Sex => ((i + first) % 2 ? 'male' : 'female')), skills);
 }
 
 /** Lets the names and pasts of people who were never met be used again. */
