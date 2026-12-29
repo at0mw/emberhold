@@ -45,6 +45,8 @@ interface Particle extends Required<ParticleOptions> { age: number }
 export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc, Arc, Tile }
 
 const MAX_PARTICLES = 3500;
+/** Particles of light bigger than this are flashes and flames, which finish when time stops; sparks hang in the air. */
+const FLASH = 0.1;
 
 /** Pooled particles, billboard glows, ground decals and beams: four draw calls in total. */
 export class Fx {
@@ -124,10 +126,11 @@ export class Fx {
     this.bars.push(x, y, z, width, height, c[0], c[1], c[2], fill);
   }
 
-  end(dt: number): void {
+  /** `real` is what the player's clock says: light that was struck before time stopped still goes out. */
+  end(dt: number, real = dt): void {
     for (let i = this.transients.length - 1; i >= 0; i--) {
       const t = this.transients[i];
-      t.age += dt;
+      t.age += dt || real;
       if (t.age < 0) continue;
       const done = t.age >= t.life;
       if (done) { this.transients[i] = this.transients[this.transients.length - 1]; this.transients.pop(); }
@@ -136,7 +139,8 @@ export class Fx {
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
-      p.age += dt;
+      const step = dt || (p.matter < 0.5 && p.size > FLASH ? real : 0);
+      p.age += step;
       if (p.age >= p.life) {
         this.particles[i] = this.particles[this.particles.length - 1];
         this.particles.pop();
@@ -180,7 +184,9 @@ const SPRITE = {
   fragment: /* glsl */ `
     varying vec2 vP; varying vec4 vC; varying vec3 vS;
     void main() {
-      float d = length(vP), a = 0.0;
+      float d = length(vP), a = 0.0, cover = vS.y;
+      // Stars and flames hide a little of what is behind them, so that a heap of them is no brighter than one.
+      if (vS.x > 2.5 && (vS.x < 3.5 || abs(vS.x - 5.0) < 0.5)) cover = max(cover, 0.5);
       if (vS.x < 0.5) { a = max(0.0, 1.0 - d); a = a * a * (0.6 + 0.4 * a * 2.0); }
       else if (vS.x < 1.5) {
         float ang = atan(vP.y, vP.x);
@@ -210,7 +216,7 @@ const SPRITE = {
       a *= vC.a;
       vec3 col = vC.rgb;
       if (vS.x > 0.5 && vS.x < 1.5) col *= 0.82 + 0.22 * vP.y;
-      gl_FragColor = vec4(col * a, a * vS.y);
+      gl_FragColor = vec4(col * a, min(a, 1.0) * cover);
       #output
     }`,
 };

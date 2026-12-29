@@ -81,7 +81,7 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
       }
       rig.update(dt, elapsed);
       const { target, distance } = rig;
-      const halted = session.frozen || session.planning;
+      const halted = session.frozen;
       stillness = MathUtils.damp(stillness, halted ? 1 : 0, halted ? 5 : 8, dt);
       const worldDt = dt * (1 - stillness * 0.96);
       clock += worldDt;

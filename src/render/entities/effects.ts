@@ -105,9 +105,9 @@ export class Effects {
   private muzzleFlash(m: P3, size: number, c: RGB): void {
     const angle = Math.random() * 3;
     this.fx.animate(0.07, (k) => {
-      this.fx.glow(m.x, m.y, m.z, size * (1 - k * 0.5), c, 1, Shape.Star, 0, angle);
-      this.fx.glow(m.x, m.y, m.z, size * 1.5, c, 0.7 * (1 - k));
-      this.fx.decal(Ring.Pool, m.x, m.z, size * 3, c, 0.5 * (1 - k));
+      this.fx.glow(m.x, m.y, m.z, size * 0.8 * (1 - k * 0.5), c, 1, Shape.Star, 0, angle);
+      this.fx.glow(m.x, m.y, m.z, size * 0.9, c, 0.4 * (1 - k));
+      this.fx.decal(Ring.Pool, m.x, m.z, size * 2.2, c, 0.22 * (1 - k));
     });
   }
 
@@ -123,7 +123,7 @@ export class Effects {
   /** Struck ice: a hard star, chips thrown on through, a puff of rime. */
   private impact(p: P3, dx: number, dz: number, size: number): void {
     const angle = Math.random() * 3;
-    this.fx.animate(0.09, (k) => this.fx.glow(p.x, p.y, p.z, size * (0.6 + k * 0.6), LIGHT.white, 1 - k, Shape.Star, 0, angle), 0.03);
+    this.fx.animate(0.09, (k) => this.fx.glow(p.x, p.y, p.z, size * (0.45 + k * 0.5), LIGHT.white, 0.8 * (1 - k), Shape.Star, 0, angle), 0.03);
     this.fx.burst(5, 1.6, 2.2, { ...p, vx: dx * 1.8, vz: dz * 1.8, life: 0.5, size: 0.07, color: [0.6, 0.85, 1.05], matter: 1, shape: Shape.Shard, gravity: 9, spin: 12, bounce: true });
     this.fx.burst(3, 1.8, 1.6, { ...p, life: 0.3, size: 0.05, color: LIGHT.gold, fade: LIGHT.ember, gravity: 5 });
     this.fx.spawn({ ...p, vy: 0.4, life: 0.45, size: 0.18, grow: 2.4, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke });
@@ -137,10 +137,10 @@ export class Effects {
       const n = Math.ceil((k - last) * 34); last = k;
       for (let i = 0; i < n; i++) {
         const life = 0.32 + Math.random() * 0.14, v = 1.12 / life, j = 0.5 * d;
-        this.fx.spawn({ ...m, vx: dx * v + (Math.random() - 0.5) * j, vz: dz * v + (Math.random() - 0.5) * j, vy: (Math.random() - 0.35) * 1.1, life, size: 0.13, grow: 4.4, color: LIGHT.gold, fade: [1.5, 0.22, 0.02], alpha: 0.75, shape: Shape.Flame, gravity: -1.2, spin: 5, drag: 0.6 });
+        this.fx.spawn({ ...m, vx: dx * v + (Math.random() - 0.5) * j, vz: dz * v + (Math.random() - 0.5) * j, vy: (Math.random() - 0.35) * 1.1, life, size: 0.13, grow: 4.4, color: LIGHT.amber, fade: [1.1, 0.16, 0.015], alpha: 0.6, shape: Shape.Flame, gravity: -1.2, spin: 5, drag: 0.6 });
       }
-      this.fx.glow(m.x + dx * 0.5, 0.7, m.z + dz * 0.5, 1.7, LIGHT.ember, 0.4);
-      this.fx.decal(Ring.Pool, m.x + dx * 0.7, m.z + dz * 0.7, 2.1, LIGHT.ember, 0.45);
+      this.fx.glow(m.x + dx * 0.5, 0.7, m.z + dz * 0.5, 1.4, LIGHT.ember, 0.18);
+      this.fx.decal(Ring.Pool, m.x + dx * 0.7, m.z + dz * 0.7, 1.9, LIGHT.ember, 0.25);
     });
     if (Math.random() < 0.6) this.fx.spawn({ x: to.x, y: 0.9, z: to.z, vy: 0.9, life: 1.1, size: 0.3, grow: 2.6, color: [0.75, 0.78, 0.82], alpha: 0.35, matter: 1, shape: Shape.Smoke, wind: 0.6 });
   }
@@ -281,7 +281,7 @@ export class Effects {
     const { size } = BUILDINGS[kind], small = kind === 'barrier';
     this.shockwave(at.x, at.z, size * (small ? 0.9 : 1.15), 0.6, LIGHT.gold);
     if (!small) this.puffRing(at, size * 0.55, 10 + size * 3);
-    this.fx.animate(0.55, (k) => this.fx.glow(at.x, 0.6 + size * 0.25, at.z, size * (0.7 + k * 0.4), LIGHT.amber, 0.8 * (1 - k)));
+    this.fx.animate(0.55, (k) => this.fx.glow(at.x, 0.6 + size * 0.25, at.z, size * (0.7 + k * 0.4), LIGHT.amber, (small ? 0.3 : 0.55) * (1 - k)));
     this.fx.burst(small ? 6 : 12 + size * 7, size * 0.8, 3.6, { x: at.x, y: 0.5, z: at.z, life: 1.2, size: 0.075, color: LIGHT.gold, fade: LIGHT.ember, gravity: 3.2, drag: 0.4 });
   }
 
@@ -371,7 +371,7 @@ export class Effects {
 
   private overdrive({ x, z }: Vec2): void {
     for (const [i, r] of [22, 17, 12].entries()) this.shockwave(x, z, r, 1.5, i ? LIGHT.ember : LIGHT.gold, i * 0.16);
-    this.fx.animate(0.8, (k) => this.fx.glow(x, 2.75, z, 8 * (0.5 + k), LIGHT.ember, (1 - k) ** 2));
+    this.fx.animate(0.8, (k) => this.fx.glow(x, 2.75, z, 7 * (0.5 + k), LIGHT.ember, 0.5 * (1 - k) ** 2));
     this.fx.burst(60, 5, 6, { x, y: 3, z, life: 1.7, size: 0.1, color: LIGHT.gold, fade: LIGHT.ember, gravity: 2.5, drag: 0.7 });
   }
 

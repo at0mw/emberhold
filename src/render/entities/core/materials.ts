@@ -164,8 +164,11 @@ function field(): Material {
         float sweep = pow(0.5 + 0.5 * sin(vAlong * 1.3 + vW.y * 2.0 - uTime * 2.2), 6.0);
         float flicker = 0.92 + 0.08 * sin(uTime * 23.0 + vAlong * 3.0);
         float power = (0.16 + hex * 0.42 + border * 0.75 + sweep * 0.22) * flicker * vState.y;
-        vec3 col = mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.66, 0.25), border * 0.5 + vState.w);
-        gl_FragColor = vec4(col * (power * 1.15 + vState.w * 0.9), min(0.85, power * 1.1 + 0.16 * vState.y));
+        // Struck: a ring runs out across the panel, and only the ring is bright.
+        float hit = vState.w, from = length(vec2((vUv.x - 0.5) * 0.9, vUv.y - 0.5)), front = (0.75 - hit) * 1.05;
+        float ripple = smoothstep(0.13, 0.0, abs(from - front)) * smoothstep(0.0, 0.25, hit);
+        vec3 col = mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.66, 0.25), border * 0.5 + ripple);
+        gl_FragColor = vec4(col * (power * 1.15 + ripple * 0.85), min(0.85, power * 1.1 + 0.16 * vState.y));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

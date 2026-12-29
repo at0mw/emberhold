@@ -174,7 +174,7 @@ export class Buildings {
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }
     v.hp = b.hp;
-    v.flash = Math.max(0, v.flash - dt * 6);
+    v.flash = Math.max(0, v.flash - dt * (b.kind === 'barrier' ? 2.2 : 6));
     v.warm = damp(v.warm, b.operational ? Math.max(0.35, warmthAt(state, v.x, v.z)) : 0, 2.5, dt);
     v.built = built;
     v.seen = this.stamp;
@@ -187,7 +187,8 @@ export class Buildings {
     look.glow *= (0.1 + 0.9 * v.pose.fire) * gutter(v.pose.t, v.pose.seed, v.pose.fire);
     look.frost = v.frost;
     look.warm = v.warm * 0.16 * v.pose.on * v.pose.fire;
-    look.flash = v.flash;
+    // On a barrier it is the panel that takes the blow; the posts hardly show it.
+    look.flash = v.kind === 'barrier' ? v.flash * 0.15 : v.flash;
     look.melt = ease(v.veil);
   }
 

@@ -28,6 +28,12 @@ const AIR_FRAGMENT = /* glsl */ `
   uniform vec3 uSun;
   varying vec2 vUv;
 
+  /** Light adds up only so far: untouched while modest, then ever closer to a ceiling, however many lamps and flashes overlap. */
+  vec3 saturate(vec3 light, float knee, float most) {
+    float peak = max(light.r, max(light.g, light.b)), over = max(peak - knee, 0.0), room = most - knee;
+    return light * (min(peak, knee) + over * room / (over + room)) / max(peak, 1e-4);
+  }
+
   /** Light scattered towards the eye along a ray of given length by a point source (closed form). */
   float scatter(vec3 origin, vec3 dir, float len, vec3 source) {
     vec3 q = origin - source;
@@ -112,7 +118,7 @@ const AIR_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 colour = texture2D(uScene, vUv).rgb;
+    vec3 colour = saturate(texture2D(uScene, vUv).rgb, 1.6, 3.4);
     float depth = texture2D(uDepth, vUv).r;
     vec4 unprojected = uUnproject * vec4(vec3(vUv, depth) * 2.0 - 1.0, 1.0);
     vec3 world = unprojected.xyz / unprojected.w;
@@ -162,7 +168,7 @@ const AIR_FRAGMENT = /* glsl */ `
     float haze = mix(0.0022, 0.0055, uStorm) * mix(0.45, 1.0, uNight) * (1.0 + uSurge * 0.5);
     vec3 halo = vec3(0.0);
     for (int i = 0; i < ${GLOW_COUNT}; i++) halo += uGlowColour[i] * scatter(uEye, dir, len, uGlowPosition[i].xyz);
-    colour += halo * haze * (1.0 - uOverlayOn * 0.7);
+    colour += saturate(halo * haze, 0.18, 0.5) * (1.0 - uOverlayOn * 0.7);
 
     gl_FragColor = vec4(max(colour, 0.0), 1.0);
   }
@@ -233,11 +239,21 @@ interface Shot {
   overlay: boolean;
 }
 
+/** Bloom that is the usual sum while small but never more than a veil, so whatever burns there can still be seen through it. */
+function tamed(bloom: UnrealBloomPass): UnrealBloomPass {
+  const { compositeMaterial } = bloom, end = compositeMaterial.fragmentShader.lastIndexOf('}');
+  compositeMaterial.fragmentShader = `${compositeMaterial.fragmentShader.slice(0, end)}
+    float peak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) / 0.55;
+    gl_FragColor.rgb /= sqrt(1.0 + peak * peak);
+  }`;
+  return bloom;
+}
+
 /** Scene (multisampled HDR) -> air -> snowfall -> bloom -> finish. */
 export class PostPipeline {
   private readonly scene: WebGLRenderTarget;
   private readonly air: WebGLRenderTarget;
-  private readonly bloom = new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.55, 0.95);
+  private readonly bloom = tamed(new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.55, 0.95));
   private readonly airQuad: FullScreenQuad;
   private readonly finishQuad: FullScreenQuad;
   private readonly airUniforms;

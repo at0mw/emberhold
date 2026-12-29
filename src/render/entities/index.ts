@@ -77,7 +77,9 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   return {
     update(realFrame: Frame, camera: Camera) {
       const { state } = game;
-      const dt = session.paused || session.frozen || session.planning ? 0 : realFrame.dt;
+      // Exactly when the simulation stands still, and no other time: plan mode can be up while the fight goes on, and
+      // with a clock of its own at zero every flash of that fight would stay and pile onto the last.
+      const dt = session.paused || session.frozen ? 0 : realFrame.dt;
       clock += dt;
       const frame: Frame = { ...realFrame, dt, elapsed: clock };
       uniforms.uTime.value = clock;
@@ -105,7 +107,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       pod.update(state, frame);
       debris.update(frame.dt);
       overlay.update(game, session, view, realFrame.elapsed, frame.dt);
-      fx.end(frame.dt);
+      fx.end(frame.dt, realFrame.dt);
       labels.end();
       batch.end();
     },
