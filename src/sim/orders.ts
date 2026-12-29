@@ -48,9 +48,13 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
   return null;
 }
 
+/** Share of its health below which a dome is mended before it is worked in. */
+const WORN = 0.7;
+
 function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
   const def = BUILDINGS[b.kind];
-  if (isUnfinished(w, b) || b.hp < def.hp) {
+  // A little wear does not turn a gardener into a builder.
+  if (isUnfinished(w, b) || b.hp < def.hp * (def.farmSlots ? WORN : 1)) {
     setOrder(u, { type: 'build', buildingId: b.id });
     return null;
   }
@@ -75,7 +79,7 @@ function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
 
 /** Someone who is only there of their own accord finds something else to do. */
 function makePlace(w: World, dome: SimBuilding) {
-  const volunteer = [...w.state.units.values()].find((o) => o.job === 'food' && o.order.type === 'farm' && o.order.buildingId === dome.id);
+  const volunteer = [...w.state.units.values()].find((o) => o.job !== null && o.order.type === 'farm' && o.order.buildingId === dome.id);
   if (volunteer) release(volunteer);
   if (volunteer) goIdle(volunteer);
   return volunteer !== undefined;

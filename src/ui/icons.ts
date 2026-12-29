@@ -80,6 +80,9 @@ const GLYPHS = {
   park: '<path class="s" d="M2 18.500h20V22H2z"/><path class="d" d="M8.500 2.500a5.500 5.500 0 0 1 1.500 10.700V19H7v-5.800A5.500 5.500 0 0 1 8.500 2.500zM13.500 13.500h8v2h-1V19H19v-3.500h-3V19h-1.500v-3.500h-1z"/>',
   tree: '<path class="s" d="M10.500 18h3v4.500h-3z"/><path class="d" d="M12 1.500l5 7h-2l4.500 6H17l3 4H4l3-4H4.500l4.500-6H7z"/><circle class="k" cx="10" cy="9.500" r="1.200"/><circle class="k" cx="14" cy="12.500" r="1.200"/><circle class="k" cx="9.500" cy="15.500" r="1.200"/>',
   road: '<path class="s" d="M8 2h8l6 20H2z"/><path class="d" d="M8 2h8l.9 3H7.100zM6.200 8h11.600l.9 3H5.300zM4.400 14h15.200l.9 3H3.500zM2.600 20h18.800l.6 2H2z"/>',
+  fell: '<path class="s" d="M4 20L15 7l2.500 2L6.500 22z"/><path class="d" d="M9.500 4.500c3.500-3 8-2.500 12 1l-3.500 8c-1.500-3.500-4.500-6-8.500-6z"/>',
+  sapling: '<path class="l" d="M12 20V9"/><path class="d" d="M12 13c-4 0-6.500-2.200-6.500-6.500 4 0 6.500 2.200 6.500 6.500zM12 10c0-4 2.200-6.500 6.500-6.500 0 4-2.200 6.500-6.500 6.500z"/><path class="s" d="M4 22c0-3 3.500-4 8-4s8 1 8 4z"/>',
+  arboretum: '<path class="s" d="M2 19a10 12 0 0 1 20 0z"/><path class="l" d="M2 19a10 12 0 0 1 20 0"/><path class="d" d="M12 8.500l4 5h-2l3 4h-4v2.500h-2v-2.500H7l3-4H8z"/><path class="d" d="M1.500 18.500h21V21h-21z"/>',
   unpave: '<path class="s" d="M8 2h8l6 20H2z"/><path class="l" d="M4 5l16 14M20 5L4 19"/>',
   // Story, jobs and burrows
   book: '<path class="s" d="M12 6c-3-2-6.500-2.500-10.500-2v15c4-.5 7.500 0 10.500 2z"/><path class="d" d="M12 6c3-2 6.500-2.500 10.500-2v15c-4-.5-7.500 0-10.500 2zM4 7.500c2-.1 4 .2 5.800 1v1.700C8 9.500 6 9.200 4 9.300zM4 11.500c2-.1 4 .2 5.800 1v1.700c-1.800-.7-3.800-1-5.800-.9z"/>',

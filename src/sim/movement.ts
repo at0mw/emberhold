@@ -1,4 +1,4 @@
-import { UNITS, WARMTH } from '../shared/config';
+import { BUILDINGS, NODES, UNITS, WARMTH } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
 import { footing } from './paving';
@@ -6,6 +6,7 @@ import { roadPace } from './roads';
 import { gait } from './people/skills';
 import { greenPace } from './spring';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
+import { woodsPace } from './woods';
 import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
 
 const ARRIVED = 0.06;
@@ -72,8 +73,10 @@ function requestPath(w: World, m: Mover) {
 export function moveAll(w: World) {
   solvePaths(w);
   for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u) * roadPace(u) * gait(u));
-  for (const e of w.state.enemies.values()) if (!isRooted(e)) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1) * greenPace(w, e));
+  for (const e of w.state.enemies.values()) if (!isRooted(e)) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1) * greenPace(w, e) * woodsPace(w, e));
   separate(w);
+  for (const u of w.state.units.values()) skirt(w, u);
+  for (const e of w.state.enemies.values()) skirt(w, e);
 }
 
 /** Works through queued requests until the tick's search budget is spent; the rest wait their turn. */
@@ -188,7 +191,7 @@ function walk(m: Mover, to: Vec2, length: number, free: (x: number, z: number) =
 /** Where someone on a blocked tile leaves it: homes and domes by the door, anything else by the shortest way, in a hurry. */
 function wayOut(w: World, m: Mover): { to: Vec2 | null; speed: number } {
   const building = w.state.buildings.get(w.nav.occupantAt(tileAt(m.x, m.z)));
-  if (m.side === 'unit' && building && (building.kind === 'habitat' || building.kind === 'greenhouse') && building.progress >= 1) {
+  if (m.side === 'unit' && building && (building.kind === 'habitat' || BUILDINGS[building.kind].farmSlots) && building.progress >= 1) {
     const door = doorstep(building);
     if (w.nav.isFreeAt('unit', door.x, door.z)) return { to: door, speed: m.speed };
   }
@@ -242,6 +245,20 @@ function nudge(w: World, m: Mover, dx: number, dz: number) {
   if (w.nav.isFreeAt(m.side, m.x + dx, m.z)) m.x += dx;
   if (w.nav.isFreeAt(m.side, m.x, m.z + dz)) m.z += dz;
 }
+
+/** Nobody stands in a trunk: they are eased round it, to whichever side they are already on. */
+function skirt(w: World, m: Mover) {
+  const tile = tileAt(m.x, m.z);
+  if (!w.nav.hasTrunk(tile) || isExempt(m)) return;
+  const tree = w.state.nodes.get(w.nav.occupantAt(tile))!;
+  const dx = m.x - tree.x, dz = m.z - tree.z, d = Math.hypot(dx, dz), clear = NODES.pine.radius * TRUNK_SHARE + Math.min(m.radius, 0.3) * 0.5;
+  if (d >= clear) return;
+  const push = Math.min(clear - d, MAX_PUSH);
+  const [nx, nz] = d > 0.02 ? [dx / d, dz / d] : [Math.cos(m.heading), -Math.sin(m.heading)];
+  nudge(w, m, nx * push, nz * push);
+}
+/** A trunk is far narrower than its branches. */
+const TRUNK_SHARE = 0.45;
 
 const isIndoors = (m: Mover) => 'sheltered' in m && (m as SimUnit).sheltered;
 const isRooted = (e: SimEnemy) => e.dormant || e.emerging > 0;

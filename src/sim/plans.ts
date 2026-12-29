@@ -1,12 +1,13 @@
-import { BUILDINGS, PAVING, WORK_RADIUS } from '../shared/config';
+import { BUILDINGS, PAVING, WOODS, WORK_RADIUS } from '../shared/config';
 import type { BuildingKind, Cost, Plan, ResourceKind } from '../shared/types';
 import { breakGround, groundRefusal } from './construction';
-import { buildingCentre, CENTRE, distance, eachTile, footprint, planRect, tileIndex } from './geometry';
+import { buildingCentre, CENTRE, distance, eachTile, footprint, isTile, planRect, tileIndex } from './geometry';
 import { hearthRefusal, isUnfinished } from './greatHearth';
 import { orderInteract } from './orders';
 import { paveRefusal, type Tile } from './paving';
 import { findRoad } from './roads';
 import { hasUrgentRepairs, mostWilling, takeUp } from './work';
+import { replantRefusal } from './woods';
 import { setOrder } from './workers';
 import { addPlan, removePlan, type SimPlan, type SimUnit, type World } from './world';
 
@@ -17,12 +18,12 @@ const CALL_RADIUS = 30;
 const CHECK_TICKS = 10;
 
 export function planRefusal(w: World, kind: Plan['kind'], tx: number, ty: number): string | null {
-  if (kind === 'core' || (kind !== 'paving' && !Object.hasOwn(BUILDINGS, kind))) return 'Cannot plan that';
+  if (kind === 'core' || (!isTile(kind) && !Object.hasOwn(BUILDINGS, kind))) return 'Cannot plan that';
   if (kind === 'hearth') {
     const refusal = hearthRefusal(w) ?? ([...w.state.plans.values()].some((p) => p.kind === 'hearth') ? 'The Great Hearth is planned already' : null);
     if (refusal) return refusal;
   }
-  const refusal = kind === 'paving' ? paveRefusal(w, tx, ty) : groundRefusal(w, footprint(kind, tx, ty));
+  const refusal = kind === 'paving' ? paveRefusal(w, tx, ty) : kind === 'sapling' ? replantRefusal(w, tx, ty) : groundRefusal(w, footprint(kind, tx, ty));
   if (refusal) return refusal;
   let taken = false;
   eachTile(planRect({ kind, tx, ty }), (t) => { taken ||= w.planned.has(t); });
@@ -63,17 +64,17 @@ export function approve(w: World, ids: number[], approved: boolean, crew: SimUni
   return null;
 }
 
-/** Marks tiles for paving, approving any that were only an idea. Returns null if there was at least one, or a player-facing reason. */
-export function markPaving(w: World, tiles: Tile[], crew: SimUnit[]): string | null {
+/** Marks tiles for paving or replanting, approving any that were only an idea. Returns null if there was at least one, or a player-facing reason. */
+export function markTiles(w: World, kind: 'paving' | 'sapling', tiles: Tile[], crew: SimUnit[]): string | null {
   const marked: SimPlan[] = [];
-  let reason = 'Nothing to pave there';
+  let reason = kind === 'paving' ? 'Nothing to pave there' : 'Nowhere to plant there';
   for (const { tx, ty } of tiles) {
     const known = w.state.plans.get(w.planned.get(tileIndex(tx, ty)) ?? -1);
-    const refusal = paveRefusal(w, tx, ty)
-      ?? (known && (known.kind !== 'paving' ? 'Something else is planned there' : known.approved ? 'That is already marked for paving' : null))
+    const refusal = (kind === 'paving' ? paveRefusal : replantRefusal)(w, tx, ty)
+      ?? (known && (known.kind !== kind ? 'Something else is planned there' : known.approved ? `That is already marked for ${kind === 'paving' ? 'paving' : 'planting'}` : null))
       ?? (!known && w.state.plans.size >= MAX_PLANS ? TOO_MANY : null);
     if (refusal) { reason = refusal; continue; }
-    const plan = known ?? addPlan(w, 'paving', tx, ty);
+    const plan = known ?? addPlan(w, kind, tx, ty);
     plan.approved = true;
     plan.queued = w.nextId++;
     marked.push(plan);
@@ -84,9 +85,9 @@ export function markPaving(w: World, tiles: Tile[], crew: SimUnit[]): string | n
   return null;
 }
 
-/** Whoever of a crew is not needed on a building starts on the paving there is wood for. */
+/** Whoever of a crew is not needed on a building starts on the paving and planting there is wood for. */
 function sendToPave(w: World, crew: SimUnit[], plans: SimPlan[]) {
-  const tiles = new Set(plans.filter((p) => p.kind === 'paving' && p.funded).map((p) => tileIndex(p.tx, p.ty)));
+  const tiles = new Set(plans.filter((p) => isTile(p.kind) && p.funded).map((p) => tileIndex(p.tx, p.ty)));
   if (tiles.size === 0) return;
   const free = crew.filter((u) => !isBuildingSite(w, u));
   for (const u of free) {
@@ -104,22 +105,22 @@ export function updatePlans(w: World) {
   startPlans(w, (plan) => (isBusy ? [] : volunteers(w, plan)), false);
 }
 
-const costOf = (kind: Plan['kind']) => (kind === 'paving' ? PAVING.cost : BUILDINGS[kind].cost);
+const costOf = (kind: Plan['kind']) => (kind === 'paving' ? PAVING.cost : kind === 'sapling' ? WOODS.cost : BUILDINGS[kind].cost);
 
 /**
  * Goes through the approved plans, oldest first, starting those the stock can pay for that have a crew.
  * One that has to wait keeps its full cost set aside, so later ones may only use what it does not need;
- * one that belongs to a later age sets nothing aside. Paving is paid for tile by tile as it is laid.
+ * one that belongs to a later age sets nothing aside. Paving and saplings are paid for one by one, as they are laid or planted.
  */
 function startPlans(w: World, crewFor: (plan: SimPlan) => SimUnit[], ordered: boolean) {
   const aside: Cost = {};
   for (const plan of [...w.state.plans.values()].filter((p) => p.approved).sort((a, b) => a.queued - b.queued)) {
     const { kind, tx, ty } = plan;
-    if (kind !== 'paving' && w.state.tier < BUILDINGS[kind].tier) continue;
+    if (!isTile(kind) && w.state.tier < BUILDINGS[kind].tier) continue;
     if (kind === 'hearth' && hearthRefusal(w)) continue;
     const cost = costOf(kind);
     const covered = isCovered(w, cost, aside);
-    if (kind === 'paving') plan.funded = covered;
+    if (isTile(kind)) plan.funded = covered;
     else {
       const crew = covered ? crewFor(plan) : [];
       if (crew.length > 0) {
@@ -150,7 +151,7 @@ function isBuildingSite(w: World, u: SimUnit) {
 }
 
 function volunteers(w: World, { kind, tx, ty }: SimPlan): SimUnit[] {
-  if (kind === 'paving') return [];
+  if (isTile(kind)) return [];
   const rect = footprint(kind, tx, ty);
   const at = buildingCentre({ kind, tx, ty });
   const u = distance(at, CENTRE) > WORK_RADIUS ? null : mostWilling(w, at, rect, CALL_RADIUS);

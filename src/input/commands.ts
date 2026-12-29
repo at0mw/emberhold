@@ -1,15 +1,16 @@
-import { BUILDINGS, HEARTH, PAVING, POD, TIERS, UNITS } from '../shared/config';
+import { ARBORETUM, BUILDINGS, COMFORT, HEARTH, PAVING, POD, TIERS, UNITS, WOODS } from '../shared/config';
 import type { BuildingKind, Cost, Outfit, ResourceKind, Tier } from '../shared/types';
 import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
 import type { Controller } from './controller';
 import { findHearth, hearthCost, raidWarning, stageWarmth } from './hearth';
 import { costEntries, missingFor } from './entities';
+import { buildingName } from './plans';
 import { canAct, canWork, freeBeds, freePlots, isSoldier, outfitPlaces } from './people';
 
 /** One button of the command grid. The same list answers hotkeys, so the two can never disagree. */
 export interface CommandSpec {
   id: string;
-  /** Position in the 5 x 3 grid, or null for what is done to people, shown in their own panel. */
+  /** Position in the grid, GRID wide and three high, or null for what is done to people, shown in their own panel. */
   slot: number | null;
   hotkey: string;
   icon: string;
@@ -28,9 +29,11 @@ export interface CommandSpec {
 }
 
 export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop', 'park', 'tree'];
-/** Below the two rows of buildings, which follow the number keys. */
-const ROAD_SLOT = 10;
-const HEARTH_SLOT = 14;
+const GRID = 6;
+/** Two rows of five, which follow the number keys. Beside them what comes with later ages, and below them everything else. */
+const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? (kind === 'hearth' ? GRID * 2 - 1 : GRID - 1) : Math.floor(i / 5) * GRID + (i % 5); };
+const ROAD_SLOT = GRID * 2, WOODS_SLOT = ROAD_SLOT + 1, ORDER_SLOT = ROAD_SLOT + 2;
+const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum'];
 
 export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
 /** 1 to 3 alone set the speed of time, so those build with Shift. The others do either way. */
@@ -45,7 +48,13 @@ function buildingFacts(kind: BuildingKind, tier: Tier): string[] {
   if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${def.heat.radius}`, `${Math.round(def.heat.coalPerSecond * 60)} coal/min`);
   if (def.weapon) facts.push(`${Math.round(def.weapon.damage / def.weapon.cooldown)} dps`, `Range ${def.weapon.range}`);
-  if (def.farmSlots) facts.push(`Room for ${def.farmSlots} farmers`);
+  if (def.farmSlots) facts.push(`Room for ${def.farmSlots} ${def.grows === 'wood' ? 'workers' : 'farmers'}`);
+  if (def.grows === 'wood') {
+    const perMinute = (perSecond: number) => Math.round(perSecond * 60);
+    facts.push(`About ${perMinute(ARBORETUM.woodPerSecond)} wood a minute each`,
+      `Fusion Age: up to ${perMinute(ARBORETUM.pressed)}, for ${costEntries(ARBORETUM.uses).map(([kind, amount]) => `${perMinute(amount)} ${kind}`).join(' and ')}, while there is plenty of both`,
+      `+${Math.round(COMFORT.arboretum.amount * COMFORT.byTier[tier])} comfort nearby`);
+  }
   if (def.needsHeat) facts.push('Needs heat');
   if (kind === 'hearth') facts.push(`Warms ${stageWarmth(1).radius} tiles around without coal`, `Can be raised ${HEARTH.stages - 1} times`);
   if (kind === 'barrier') facts.push('Drag to draw a line');
@@ -72,13 +81,14 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   const commands: CommandSpec[] = [];
 
   if (session.paving) return pavingCommands(controller);
+  if (session.woods) return woodsCommands(controller);
   if (session.planning) return [...planningCommands(controller), ...(workers || military ? peopleCommands(controller) : [])];
   if (controller.selectedPlans().length) return outlineCommands(controller, 0);
   if (workers) {
-    BUILD_ORDER.forEach((kind, slot) => {
+    BUILDABLE.forEach((kind) => {
       const def = BUILDINGS[kind];
       commands.push({
-        id: `build:${kind}`, slot, hotkey: digitKey(def.hotkey), icon: kind, label: def.name, description: def.description,
+        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state.tier), description: def.description,
         facts: buildingFacts(kind, state.tier), cost: def.cost, missing: missingFor(state.stock, def.cost),
         locked: tierLock(def.tier, state.tier), active: session.placing?.kind === kind,
         run: () => controller.beginPlacing(kind),
@@ -87,17 +97,17 @@ export function commandsFor(controller: Controller): CommandSpec[] {
     // The last thing there is to build, offered once it can be.
     if (state.tier >= BUILDINGS.hearth.tier && !findHearth(state)) commands.push(hearthCommand(controller));
   }
-  if (workers || !session.selection.size) commands.push(roadCommand(controller, workers ? ROAD_SLOT : 0));
+  if (workers || !session.selection.size) commands.push(roadCommand(controller, workers ? ROAD_SLOT : 0), woodsCommand(controller, workers ? WOODS_SLOT : 1));
   if (military) {
     commands.push({
-      id: 'attackMove', slot: workers ? ROAD_SLOT + 2 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
+      id: 'attackMove', slot: workers ? ORDER_SLOT + 1 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
       description: 'March to a point, fighting anything met on the way.', facts: [], missing: [], locked: null,
       active: controller.attackMoveArmed, run: () => controller.armAttackMove(),
     });
   }
   if (workers || military) {
     commands.push({
-      id: 'stop', slot: workers ? ROAD_SLOT + 1 : 1, hotkey: 'H', icon: 'stop', label: 'Halt',
+      id: 'stop', slot: workers ? ORDER_SLOT : 1, hotkey: 'H', icon: 'stop', label: 'Halt',
       description: 'Drop current orders and hold here.', facts: [], missing: [], locked: null, active: false,
       run: () => controller.stop(),
     });
@@ -127,7 +137,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   }
   if (def.farmSlots) {
     commands.push({
-      id: 'farmers', slot: 0, hotkey: digitKey('1'), icon: 'greenhouse', label: 'Assign a farmer', description: 'Choose who tends this dome, best growers first.', facts: [], missing: [],
+      id: 'farmers', slot: 0, hotkey: digitKey('1'), icon: building.kind, label: def.grows === 'wood' ? 'Assign a worker' : 'Assign a farmer', description: 'Choose who tends this dome, best growers first.', facts: [], missing: [],
       locked: unfinished ?? (freePlots(state, building) > 0 ? null : 'Every place is taken'), active: controller.picking !== null,
       run: () => controller.pick({ buildingId: building.id }),
     });
@@ -186,7 +196,7 @@ function hearthCommand(controller: Controller): CommandSpec {
   const later = tierLock(tier, state.tier);
   const raid = raidWarning(state);
   return {
-    id: 'build:hearth', slot: HEARTH_SLOT, hotkey: '⇧H', icon: 'hearth', label: name, description, cost, facts: [...buildingFacts('hearth', state.tier), ...(raid ? [raid] : []), ...(later ? [`${later}, but can be outlined now`] : [])],
+    id: 'build:hearth', slot: slotOf('hearth'), hotkey: '⇧H', icon: 'hearth', label: name, description, cost, facts: [...buildingFacts('hearth', state.tier), ...(raid ? [raid] : []), ...(later ? [`${later}, but can be outlined now`] : [])],
     missing: session.planning ? [] : missingFor(state.stock, cost), locked: null, active: session.placing?.kind === 'hearth', tone: 'tier', badge: later ? 'Age III' : undefined, run: () => controller.beginPlacing('hearth'),
   };
 }
@@ -218,22 +228,52 @@ function pavingCommands(controller: Controller): CommandSpec[] {
   ];
 }
 
+const FOREST = {
+  fell: { icon: 'fell', label: 'Clear trees', description: 'Drag over woods to have them felled, roots and all, so that the ground stays clear. Anyone with wood work sees to it before other trees.' },
+  plant: { icon: 'sapling', label: 'Plant saplings', description: `Drag over open ground to have young trees planted, or press on one spot. They take about ${WOODS.growDays} days to grow, and the woods spread from them.` },
+  spare: { icon: 'close', label: 'Let them stand', description: 'Drag over marked trees and planned saplings to take the marks off. Holding Alt does the same.' },
+} as const;
+type ForestMode = keyof typeof FOREST;
+
+function woodsCommand(controller: Controller, slot: number): CommandSpec {
+  return {
+    id: 'woods', slot, hotkey: WOODS.hotkey, icon: 'fell', label: 'Clear and plant', missing: [], locked: null, active: false,
+    description: 'Mark woods to be cleared for good, or plant new ones. Trees felled in the ordinary way may grow back from the stump while others stand near.',
+    facts: ['Slow going between the trees, for everyone', 'Hard to see and hit in there, but weapons do not reach as far'], run: () => controller.forest('fell'),
+  };
+}
+
+/** One key goes round the three; what it would bring next carries it. */
+function woodsCommands(controller: Controller): CommandSpec[] {
+  const { mode } = controller.session.woods!;
+  const modes = Object.keys(FOREST) as ForestMode[];
+  const next = modes[(modes.indexOf(mode) + 1) % modes.length];
+  return [
+    ...modes.map((kind, slot): CommandSpec => ({
+      ...FOREST[kind], id: `woods:${kind}`, slot, hotkey: kind === next ? WOODS.hotkey : '', facts: kind === 'plant' ? ['Price per sapling'] : [], cost: kind === 'plant' ? WOODS.cost : undefined,
+      missing: [], locked: null, active: kind === mode, tone: kind === 'spare' ? 'danger' : undefined, run: () => controller.forest(kind),
+    })),
+    { id: 'endWoods', slot: modes.length, hotkey: 'Esc', icon: 'check', label: 'Done', description: 'Leave the woods alone.', facts: [], missing: [], locked: null, active: false, run: () => { controller.cancelMode(); } },
+  ];
+}
+
 /** Everything that can ever be built, as outlines, whatever the age and whoever is selected. */
 function planningCommands(controller: Controller): CommandSpec[] {
   const { session, game: { state } } = controller;
   return [
-    ...BUILD_ORDER.map((kind, slot): CommandSpec => {
+    ...BUILDABLE.map((kind): CommandSpec => {
       const { name, hotkey, description, cost, tier } = BUILDINGS[kind];
       const later = tierLock(tier, state.tier);
       return {
-        id: `build:${kind}`, slot, hotkey: digitKey(hotkey), icon: kind, label: name, description, cost, missing: [], locked: null, active: session.placing?.kind === kind,
+        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(hotkey), icon: kind, label: name, description, cost, missing: [], locked: null, active: session.placing?.kind === kind,
         facts: [...buildingFacts(kind, state.tier), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: later ? `Age ${'I'.repeat(tier)}` : undefined,
         run: () => controller.beginPlacing(kind),
       };
     }),
     roadCommand(controller, ROAD_SLOT),
+    woodsCommand(controller, WOODS_SLOT),
     ...(findHearth(state) || [...state.plans.values()].some(({ kind }) => kind === 'hearth') ? [] : [hearthCommand(controller)]),
-    ...(controller.selectedPlans().length ? outlineCommands(controller, ROAD_SLOT + 1) : []),
+    ...(controller.selectedPlans().length ? outlineCommands(controller, ORDER_SLOT) : []),
   ];
 }
 

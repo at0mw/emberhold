@@ -1,4 +1,4 @@
-import { MAP_SIZE } from '../shared/config';
+import { MAP_SIZE, WOODS } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { eachTile, inBounds, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
 
@@ -20,8 +20,15 @@ const FLOOD = { straight: 2, diagonal: 3 };
 const WORTH_A_DETOUR = 0.97;
 /** How much dearer, in tiles, a straightened leg may be than the tiles it replaces. */
 const SMOOTHING_SLACK = 0.15;
+/** How much further than the pace in the woods alone would have it people go to walk between trees rather than into one. */
+const TRUNK = 1;
+/** Shorter walks than this go straight, trees or no trees. */
+const A_FEW_STEPS = 2.5;
 
-/** Occupancy, reachability and A* over the tile map. A tile costs 0 (blocked), 1 (open) or more (breakable). */
+/**
+ * Occupancy, reachability and A* over the tile map. A tile costs 0 (blocked), 1 (open) or more (breakable).
+ * Trees fill their tile without blocking it: woods are open ground that takes longer to cross, see `pace`.
+ */
 export class NavGrid {
   /** Increments whenever occupancy changes. */
   version = 0;
@@ -32,6 +39,11 @@ export class NavGrid {
     unit: new Uint8Array(TILES).fill(OPEN),
     enemy: new Uint8Array(TILES).fill(OPEN),
   };
+  /** Grown trees on a tile and around it, how many times as long as open snow it takes to cross, and that with a detour round trunks. */
+  private readonly trees = new Uint8Array(TILES);
+  private readonly pace = new Float32Array(TILES).fill(1);
+  private readonly way = new Float32Array(TILES).fill(1);
+  private readonly trunk = new Uint8Array(TILES);
   private readonly region = new Int32Array(TILES);
   private regionVersion = -1;
   private mainRegion = 0;
@@ -69,6 +81,37 @@ export class NavGrid {
     });
     this.version++;
   }
+
+  /** Puts a tree on a tile. Nothing it does to the ground breaks a path, so the version stays. */
+  plant(tile: number, id: number, isGrown: boolean) {
+    this.occupant[tile] = id;
+    if (isGrown) this.mature(tile);
+  }
+
+  mature(tile: number) { if (!this.trunk[tile]) this.thicken(tile, 1); }
+
+  uproot(tile: number) {
+    this.occupant[tile] = 0;
+    if (this.trunk[tile]) this.thicken(tile, -1);
+  }
+
+  private thicken(tile: number, by: 1 | -1) {
+    this.trunk[tile] += by;
+    const x = tile % MAP_SIZE, y = (tile - x) / MAP_SIZE;
+    for (let ty = Math.max(0, y - 1); ty <= Math.min(MAP_SIZE - 1, y + 1); ty++) {
+      for (let tx = Math.max(0, x - 1); tx <= Math.min(MAP_SIZE - 1, x + 1); tx++) {
+        const t = tileIndex(tx, ty);
+        this.trees[t] += by;
+        const depth = Math.max(0, Math.min(1, (this.trees[t] - WOODS.thick + 1) / (7 - WOODS.thick)));
+        this.pace[t] = 1 + (WOODS.slowest - 1) * depth;
+        this.way[t] = this.pace[t] + this.trunk[t] * TRUNK;
+      }
+    }
+  }
+
+  isWooded(tile: number) { return this.trees[tile] >= WOODS.thick; }
+  hasTrunk(tile: number) { return this.trunk[tile] === 1; }
+  paceAt(tile: number) { return this.pace[tile]; }
 
   occupantAt(tile: number) { return this.occupant[tile]; }
   isFree(side: Side, tile: number) { return this.cost[side][tile] === OPEN; }
@@ -173,6 +216,8 @@ export class NavGrid {
   /** Whether a straight walk between two points is both possible and the quickest way. */
   straightIsBest(side: Side, from: Vec2, to: Vec2) {
     if (!this.lineClear(side, from.x, from.z, to.x, to.z)) return false;
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    if (length > A_FEW_STEPS && this.lineCost(side, from.x, from.z, to.x, to.z) > length * 1.03) return false;
     if (side === 'enemy' || !this.paving) return true;
     const x = Math.floor(from.x), y = Math.floor(from.z), tx = Math.floor(to.x), ty = Math.floor(to.z);
     const goal = { x0: tx, y0: ty, x1: tx, y1: ty };
@@ -192,9 +237,8 @@ export class NavGrid {
   private smooth(side: Side, from: Vec2, tiles: number[]): Vec2[] {
     const path: Vec2[] = [];
     let anchor = from, spent = 0;
-    // A shortcut across the snow is no shortcut if the road is quicker.
-    const isShortcut = (to: Vec2, tile: number) => side === 'enemy' || !this.paving
-      || this.lineCost(anchor.x, anchor.z, to.x, to.z) <= this.g[tile] - spent + SMOOTHING_SLACK;
+    // A shortcut across the snow is no shortcut if the road is quicker, nor one through the thick of the woods.
+    const isShortcut = (to: Vec2, tile: number) => this.lineCost(side, anchor.x, anchor.z, to.x, to.z) <= this.g[tile] - spent + SMOOTHING_SLACK;
     for (let i = 1; i < tiles.length; i++) {
       const next = tileCentre(tiles[i]);
       if (this.lineClear(side, anchor.x, anchor.z, next.x, next.z) && isShortcut(next, tiles[i])) continue;
@@ -207,17 +251,18 @@ export class NavGrid {
     return path;
   }
 
-  /** What a straight walk costs a person, in tiles of open snow. */
-  private lineCost(ax: number, az: number, bx: number, bz: number) {
+  /** What a straight walk costs, in tiles of open snow. */
+  private lineCost(side: Side, ax: number, az: number, bx: number, bz: number) {
     const length = Math.hypot(bx - ax, bz - az);
-    const { tiles, cost } = this.paving!;
+    const paving = side === 'unit' ? this.paving : null;
     const steps = Math.max(1, Math.ceil(length * 2));
-    let paved = 0;
+    let sum = 0;
     for (let i = 0; i < steps; i++) {
       const k = (i + 0.5) / steps;
-      if (tiles[tileAt(ax + (bx - ax) * k, az + (bz - az) * k)]) paved++;
+      const t = tileAt(ax + (bx - ax) * k, az + (bz - az) * k);
+      sum += paving?.tiles[t] ? paving.cost : this.way[t];
     }
-    return length * (1 - (paved / steps) * (1 - cost));
+    return (length * sum) / steps;
   }
 
   /** Never overestimates: any saving can only be made between reaching the paved area and leaving it. */
@@ -233,7 +278,7 @@ export class NavGrid {
   }
 
   private search(side: Side, start: number, goal: TileRect, touching: boolean): number {
-    const { g, f, parent, seen, closed } = this;
+    const { g, f, parent, seen, closed, way } = this;
     const cost = this.cost[side];
     const id = ++this.searchId;
     const heuristic = this.estimator(side, goal);
@@ -259,7 +304,7 @@ export class NavGrid {
           if (cost[n] === BLOCKED || closed[n] === id) continue;
           const diagonal = dx !== 0 && dy !== 0;
           if (diagonal && (cost[n] !== OPEN || cost[t + dx] !== OPEN || cost[t + dy * MAP_SIZE] !== OPEN)) continue;
-          const candidate = g[t] + (paving && paving.tiles[n] ? paving.cost : cost[n]) * (diagonal ? SQRT2 : 1);
+          const candidate = g[t] + (paving && paving.tiles[n] ? paving.cost : cost[n] === OPEN ? way[n] : cost[n]) * (diagonal ? SQRT2 : 1);
           if (seen[n] === id && candidate >= g[n]) continue;
           seen[n] = id;
           g[n] = candidate;

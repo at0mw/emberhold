@@ -1,5 +1,5 @@
-import { BUILDINGS, PAVING, TIERS } from '../shared/config';
-import type { Cost, GameState, Plan, Tier, Vec2 } from '../shared/types';
+import { ARBORETUM, BUILDINGS, PAVING, TIERS, WOODS } from '../shared/config';
+import type { BuildingKind, Cost, GameState, Plan, Tier, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
 import type { Rect } from './boxSelect';
 import { costEntries, missingFor } from './entities';
@@ -8,13 +8,18 @@ import { toScreen } from './projection';
 type State = Readonly<GameState>;
 type Kind = Plan['kind'];
 
-export const planSize = (kind: Kind) => (kind === 'paving' ? 1 : BUILDINGS[kind].size);
-export const planCost = (kind: Kind): Cost => (kind === 'paving' ? PAVING.cost : BUILDINGS[kind].cost);
-export const planName = (kind: Kind, tier: Tier) => (kind === 'paving' ? PAVING.names[tier] : BUILDINGS[kind].name);
+/** What a building is called at an age. */
+export const buildingName = (kind: BuildingKind, tier: Tier) => (kind === 'arboretum' ? ARBORETUM.names[tier] : BUILDINGS[kind].name);
+
+const isTile = (kind: Kind): kind is 'paving' | 'sapling' => kind === 'paving' || kind === 'sapling';
+export const planSize = (kind: Kind) => (isTile(kind) ? 1 : BUILDINGS[kind].size);
+export const planCost = (kind: Kind): Cost => (kind === 'paving' ? PAVING.cost : kind === 'sapling' ? WOODS.cost : BUILDINGS[kind].cost);
+export const planName = (kind: Kind, tier: Tier) => (kind === 'paving' ? PAVING.names[tier] : kind === 'sapling' ? 'Sapling' : BUILDINGS[kind].name);
+export const planIcon = (kind: Kind) => (kind === 'paving' ? 'road' : kind);
 
 /** The age an outline has to wait for, or null when it could be built today. */
 export function ageNeeded(kind: Kind, tier: Tier): string | null {
-  const needed = kind === 'paving' ? 1 : BUILDINGS[kind].tier;
+  const needed = isTile(kind) ? 1 : BUILDINGS[kind].tier;
   return needed > tier ? TIERS[needed as 2 | 3].name : null;
 }
 

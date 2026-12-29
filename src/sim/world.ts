@@ -167,7 +167,7 @@ export interface SimSite extends Site {
 export interface SimPlan extends Plan {
   /** Place in the queue: lower was approved earlier. */
   queued: number;
-  /** Paving: whether the stock allows for it, after what was approved earlier. */
+  /** Paving and saplings: whether the stock allows for it, after what was approved earlier. */
   funded: boolean;
 }
 
@@ -230,7 +230,7 @@ export function createWorld(seed: number): World {
       goals: { winter: { progress: 0, reached: null }, thriving: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null } },
       hearth: { stage: 0, raising: null }, thaw: new Uint8Array(MAP_SIZE * MAP_SIZE), thawVersion: 0, tier: 1, tierProgress: null,
       stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, winterCoal: 0, thrivingDays: 0, embers: 1,
-      units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
+      units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(), stumps: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
       sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: EMBERS.startingTarget, steel: null },
@@ -302,11 +302,12 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2, rank: Enemy['ran
 export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number, finished = false): SimBuilding {
   const building: SimBuilding = {
     id: w.nextId++, kind, tx, ty, hp: BUILDINGS[kind].hp * (finished ? 1 : 0.1), progress: finished ? 1 : 0,
-    operational: false, heading: 0, outfitting: [], residentIds: [], workerIds: [],
+    operational: false, heading: 0, outfitting: [], residentIds: [], workerIds: [], pressing: false,
     cooldown: 0, targetId: null, builders: 0, lastHurt: -Infinity,
   };
   w.state.buildings.set(building.id, building);
   const rect = footprint(kind, tx, ty);
+  clearGrowth(w, rect);
   w.nav.occupy(rect, building.id, kind === 'barrier' ? 'barrier' : 'building');
   dropPlansOn(w, rect);
   w.heatDirty = true;
@@ -327,22 +328,38 @@ export function removeBuilding(w: World, b: SimBuilding) {
   w.comfort.clear();
 }
 
+/** Saplings and stumps make way for whatever is put in their place. */
+export function clearGrowth(w: World, rect: TileRect) {
+  eachTile(rect, (t) => {
+    w.state.stumps.delete(t);
+    const node = w.state.nodes.get(w.nav.occupantAt(t));
+    if (node?.young) removeNode(w, node);
+  });
+}
+
 /** Steps out of whatever home or dome a person is in or heading for. */
 export function leaveShelter(u: SimUnit) {
   u.sheltered = false;
   u.insideId = u.shelterId = u.floorSlot = u.farmSlot = null;
 }
 
-export function addNode(w: World, kind: NodeKind, x: number, z: number, amount = NODES[kind].amount): ResourceNode {
-  const node = { id: w.nextId++, kind, x, z, amount, maxAmount: amount };
+export function addNode(w: World, kind: NodeKind, x: number, z: number, amount = NODES[kind].amount, young = false): ResourceNode {
+  const node = { id: w.nextId++, kind, x, z, amount, maxAmount: amount, young, marked: false };
   w.state.nodes.set(node.id, node);
-  w.nav.occupy(nodeRect(node), node.id, 'node');
+  occupyNode(w, node);
   return node;
+}
+
+/** People and the frozen can walk among trees; everything else is in the way. */
+export function occupyNode(w: World, node: ResourceNode) {
+  if (node.kind === 'pine') w.nav.plant(tileAt(node.x, node.z), node.id, !node.young);
+  else w.nav.occupy(nodeRect(node), node.id, 'node');
 }
 
 export function removeNode(w: World, node: ResourceNode) {
   w.state.nodes.delete(node.id);
-  w.nav.release(nodeRect(node));
+  if (node.kind === 'pine') w.nav.uproot(tileAt(node.x, node.z));
+  else w.nav.release(nodeRect(node));
   w.comfort.clear();
 }
 

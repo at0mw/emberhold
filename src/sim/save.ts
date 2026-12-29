@@ -1,14 +1,14 @@
 import { MAP_SIZE, NODES } from '../shared/config';
 import type { Burrow, NodeKind, ResourceNode } from '../shared/types';
-import { buildingRect, eachTile, nodeRect, planRect, siteRect } from './geometry';
+import { buildingRect, eachTile, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
 import { spreadAll } from './spring';
 import { updatePavedRoutes } from './paving';
 import { createRng } from './rng';
-import { createWorld, type SimBuilding, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
+import { createWorld, occupyNode, type SimBuilding, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
@@ -19,11 +19,12 @@ const NODE_KINDS = Object.keys(NODES) as NodeKind[];
  * caches. The checksum in front covers the text after it exactly.
  */
 export function writeWorld(w: World): string {
-  const { heat: _, thaw: __, explored, paved, units, enemies, buildings, nodes, sites, plans, burrows, ...state } = w.state;
+  const { heat: _, thaw: __, explored, paved, units, enemies, buildings, nodes, stumps, sites, plans, burrows, ...state } = w.state;
   const world = JSON.stringify({
     state,
     units: [...units.values()], enemies: [...enemies.values()], buildings: [...buildings.values()],
     sites: [...sites.values()], plans: [...plans.values()], burrows: [...burrows.values()], nodes: packNodes(nodes.values()),
+    stumps: [...stumps].flatMap(([tile, s]) => [tile, s.x, s.z, s.wait]),
     explored: packFlags(explored), paved: packFlags(paved),
     rng: w.rng.state(), peopleRng: w.peopleRng.state(), taken: [...w.taken], closeness: [...w.closeness],
     navVersion: w.nav.version, pathQueue: w.pathQueue.filter((m) => units.has(m.id) || enemies.has(m.id)).map((m) => m.id),
@@ -49,9 +50,9 @@ const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, shor
   ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, fate, seed, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
 
 interface Saved extends Scalars {
-  state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans' | 'burrows'>;
+  state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'stumps' | 'sites' | 'plans' | 'burrows'>;
   units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: Burrow[];
-  nodes: number[]; explored: number[]; paved: number[];
+  nodes: number[]; stumps: number[]; explored: number[]; paved: number[];
   rng: number; peopleRng: number; taken: string[]; closeness: [string, number][];
   navVersion: number; pathQueue: number[];
 }
@@ -69,6 +70,7 @@ function rebuild(saved: Saved): World {
   state.plans = byId(saved.plans);
   state.burrows = byId(saved.burrows);
   state.nodes = byId(unpackNodes(saved.nodes));
+  for (let i = 0; i < saved.stumps.length; i += 4) state.stumps.set(saved.stumps[i], { x: saved.stumps[i + 1], z: saved.stumps[i + 2], wait: saved.stumps[i + 3] });
   unpackFlags(saved.explored, state.explored);
   unpackFlags(saved.paved, state.paved);
   w.rng = createRng(saved.rng);
@@ -78,7 +80,7 @@ function rebuild(saved: Saved): World {
   w.pathQueue = saved.pathQueue.map((id) => state.units.get(id) ?? state.enemies.get(id)!);
 
   for (const b of state.buildings.values()) w.nav.occupy(buildingRect(b), b.id, b.kind === 'barrier' ? 'barrier' : 'building');
-  for (const n of state.nodes.values()) w.nav.occupy(nodeRect(n), n.id, 'node');
+  for (const n of state.nodes.values()) occupyNode(w, n);
   for (const s of state.sites.values()) w.nav.occupy(siteRect(s), s.id, 'node');
   for (const p of state.plans.values()) eachTile(planRect(p), (t) => { w.planned.set(t, p.id); });
   w.nav.version = saved.navVersion;
@@ -92,14 +94,14 @@ function rebuild(saved: Saved): World {
 const FOREVER = '@forever', NEVER = '@never';
 const revive = (_key: string, value: unknown) => (value === FOREVER ? Infinity : value === NEVER ? -Infinity : value);
 
-/** Six numbers a node; there are thousands of them. */
+/** Seven numbers a node; there are thousands of them. */
 const packNodes = (nodes: Iterable<ResourceNode>) =>
-  [...nodes].flatMap((n) => [n.id, NODE_KINDS.indexOf(n.kind), n.x, n.z, n.amount, n.maxAmount]);
+  [...nodes].flatMap((n) => [n.id, NODE_KINDS.indexOf(n.kind), n.x, n.z, n.amount, n.maxAmount, Number(n.young) + Number(n.marked) * 2]);
 
 function unpackNodes(numbers: number[]): ResourceNode[] {
-  return Array.from({ length: numbers.length / 6 }, (_, i) => {
-    const [id, kind, x, z, amount, maxAmount] = numbers.slice(i * 6, i * 6 + 6);
-    return { id, kind: NODE_KINDS[kind], x, z, amount, maxAmount };
+  return Array.from({ length: numbers.length / 7 }, (_, i) => {
+    const [id, kind, x, z, amount, maxAmount, flags] = numbers.slice(i * 7, i * 7 + 7);
+    return { id, kind: NODE_KINDS[kind], x, z, amount, maxAmount, young: flags % 2 === 1, marked: flags > 1 };
   });
 }
 

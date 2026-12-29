@@ -10,6 +10,8 @@ export interface NodePose {
   seed: number;
   /** Remaining fraction 0..1. */
   left: number;
+  /** Still growing: small, and without the snow of years. */
+  young: boolean;
   /** 1 when just struck by a tool, decaying. */
   shake: number;
 }
@@ -39,6 +41,10 @@ const PINES = 4;
 const pine: NodeModel = {
   height: 2.6,
   parts: {
+    stump: part((s) => {
+      s.cyl(0.12, 0.16, 0.2, 7, C.bark, { y: 0.09, rough: 0.02 }).cyl(0.105, 0.105, 0.02, 7, 0xc99a62, { y: 0.195 }).cyl(0.05, 0.05, 0.022, 7, 0xa87a48, { y: 0.196 });
+      snowdrift(s, 0.2, { x: 0.12, z: -0.08, sy: 0.3 });
+    }),
     pine0: part((s) => pineTree(s, 4, 2.5, 0.72, 0, 1)),
     pine1: part((s) => pineTree(s, 3, 1.9, 0.66, 0.14, 20)),
     pine2: part((s) => pineTree(s, 5, 3.1, 0.7, -0.1, 40)),
@@ -49,9 +55,9 @@ const pine: NodeModel = {
       snowdrift(s, 0.32, { sy: 0.4 });
     }),
   },
-  draw(pen, { t, seed, left, shake }) {
-    const kind = seed > 0.93 ? 3 : Math.floor(seed * 997) % (PINES - 1);
-    pen.rotY(seed * 40).scale((0.82 + ((seed * 13) % 1) * 0.42) * (0.75 + 0.25 * left));
+  draw(pen, { t, seed, left, shake, young }) {
+    const kind = seed > 0.93 && !young ? 3 : Math.floor(seed * 997) % (PINES - 1);
+    pen.rotY(seed * 40).scale((0.82 + ((seed * 13) % 1) * 0.42) * (young ? 0.2 + 0.72 * left : 0.75 + 0.25 * left));
     pen.rotZ(Math.sin(t * 1.3 + seed * 30) * 0.012 + Math.sin(t * 38) * 0.05 * shake).draw(`pine${kind}`);
   },
 };

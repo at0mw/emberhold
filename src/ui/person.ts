@@ -86,7 +86,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
     const load = now.carrying && now.carrying.amount >= 1 ? now.carrying : null;
     if (now.activity === 'hauling' && load) return `Hauling ${Math.floor(load.amount)} ${load.kind}`;
     if (now.activity === 'gathering' && target?.type === 'node') return `${GATHERING[NODES[target.value.kind].yields]}${load ? ` · ${Math.floor(load.amount)}` : ''}`;
-    if (now.activity === 'building' && target?.type === 'building') return `${target.value.progress < 1 ? 'Building' : 'Repairing'} the ${nameOf(target)}`;
+    if (now.activity === 'building' && target?.type === 'building') return `${target.value.progress < 1 ? 'Building' : 'Repairing'} the ${nameOf(target, state.tier)}`;
     if (now.activity === 'tending' && target?.type === 'unit') return `Tending to ${target.value.person.first}`;
     return activityOf(now, controller);
   }

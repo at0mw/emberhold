@@ -1,7 +1,7 @@
 import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, RANKS, SITES } from '../shared/config';
-import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Unit, Vec2 } from '../shared/types';
+import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Tier, Unit, Vec2 } from '../shared/types';
 import { fullHealth, fullName, isOnWatch } from './people';
-import { planCentre, planName } from './plans';
+import { buildingName, planCentre, planName } from './plans';
 
 export type Entity =
   | { type: 'unit'; value: Unit }
@@ -50,14 +50,14 @@ export function maxHp(entity: Entity): number {
   }
 }
 
-export function nameOf(entity: Entity): string {
+export function nameOf(entity: Entity, tier: Tier = 1): string {
   switch (entity.type) {
     case 'unit': return fullName(entity.value.person);
-    case 'building': return BUILDINGS[entity.value.kind].name;
+    case 'building': return buildingName(entity.value.kind, tier);
     case 'enemy': return enemyName(entity.value);
-    case 'node': return NODES[entity.value.kind].name;
+    case 'node': return entity.value.young ? 'Young Pine' : NODES[entity.value.kind].name;
     case 'site': return SITES[entity.value.kind].name;
-    case 'plan': return planName(entity.value.kind, 1);
+    case 'plan': return planName(entity.value.kind, tier);
   }
 }
 

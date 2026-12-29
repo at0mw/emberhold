@@ -35,7 +35,7 @@ function hints({ state, controller, supplies }: HudContext): Hint[] {
     const days = supplies.daysLeft(kind);
     if (days === null || days >= SOON) continue;
     const time = days < 1.5 ? 'about a day' : `about ${Math.round(days)} days`;
-    found.push({ id: `near-${kind}`, icon: mark, text: RUNS_DEEP[kind] ? `At this pace the ${name} near home last ${time} more. ${tier > 1 ? 'A Depot beside one digs deeper, and it never runs out.' : 'The Furnace Age brings tools to dig deeper, and there are more further out.'}` : `At this pace the ${name} near home last ${time} more. There are more further out.` });
+    found.push({ id: `near-${kind}`, icon: mark, text: RUNS_DEEP[kind] ? `At this pace the ${name} near home last ${time} more. ${tier > 1 ? 'A Depot beside one digs deeper, and it never runs out.' : 'The Furnace Age brings tools to dig deeper, and there are more further out.'}` : `At this pace the ${name} near home last ${time} more. ${kind === 'wood' ? 'They grow back where some are left standing, and Shift F plants new ones.' : 'There are more further out.'}` });
   }
   const room = beds - population;
   const more = moreHands(population);

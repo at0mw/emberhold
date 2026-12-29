@@ -21,6 +21,7 @@ export function nearby(state: State, kind: ResourceKind): Nearby {
   let left = 0, places = 0, lasting = 0;
   const depots = state.tier > 1 && RUNS_DEEP[kind] ? [...state.buildings.values()].filter((b) => b.kind === 'depot' && b.progress >= 1) : [];
   for (const node of state.nodes.values()) if (NODES[node.kind].yields === kind && distance(node, HEARTH) <= WORK_RADIUS && isExplored(state, node)) {
+    if (node.young) continue;
     left += node.amount;
     places++;
     if (depots.some((b) => gapTo(b, node) <= DEEP_DIGGING.reach)) lasting++;

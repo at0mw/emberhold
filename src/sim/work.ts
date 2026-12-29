@@ -1,12 +1,11 @@
-import { BUILDINGS, DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS } from '../shared/config';
+import { BUILDINGS, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS } from '../shared/config';
 import type { JobKind, NodeKind, Priority, ResourceKind, ResourceNode, SkillKind, Vec2 } from '../shared/types';
 import { isCurfewed } from './behaviour';
+import { comfortable, mealsPerDay } from './domes';
 import { isExplored } from './exploration';
-import { buildingCentre, buildingRect, CENTRE, distance, nodeRect, planRect, rectDistance, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
-import { coalDemand } from './heat';
+import { buildingCentre, buildingRect, CENTRE, distance, isTile, nodeRect, planRect, rectDistance, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
 import { isUnfinished } from './greatHearth';
 import { findRoad, isNearHome as isRoadNearHome, wantsLayers } from './roads';
-import { WINTER } from './tuning';
 import { freeFarmSlots, gatherOrder, goIdle, setOrder } from './workers';
 import { canWork, isAdult, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
@@ -28,13 +27,15 @@ const COVER_SECONDS = 4;
 const CROWDING: Record<NodeKind, number> = { pine: 1.5, coalSeam: 1.6, wreck: 1.6, cache: 2.5 };
 /** How much the walk there matters beside the walk to and fro. */
 const FIRST_WALK = 0.35;
+/** What has been marked for clearing comes before anything else of its kind. */
+const MARKED_FIRST = 1000;
 /** Tiles away at which work seems half as pressing. */
 const NEARNESS = 60;
 const CREW = 3, REPAIR_CREW = 2, HEARTH_CREW = 8;
 /** Nothing is mended with anything awake this close. */
 const CALM_DISTANCE = 22;
 /** Beside those of `needFor`. */
-const URGENT_REPAIR_NEED = 4, BUILDING_NEED = 3, ROAD_NEED = 2, REPAIR_NEED = 1;
+const URGENT_REPAIR_NEED = 4, BUILDING_NEED = 3, ROAD_NEED = 2, CLEARING_NEED = 2, REPAIR_NEED = 1;
 /** Scratches are left alone. */
 const WORTH_REPAIRING = 0.85;
 /** Below this, or this for what holds off a raid, mending comes before building anything new. */
@@ -98,7 +99,7 @@ export function seekWork(w: World, u: SimUnit) {
   if (content) {
     const isBetter = best.job !== u.job && (!current || best.rank < current.rank
       || (time - u.jobSince > SETTLED_SECONDS && best.score > current.score * PRESSING));
-    const toDome = best.job === 'food' && best.order.type === 'farm' && order.type === 'gather';
+    const toDome = best.order.type === 'farm' && order.type === 'gather';
     const toSite = best.order.type === 'build' && order.type === 'pave';
     if (!isBetter && !(best.job === u.job && (toDome || toSite))) return;
   }
@@ -164,12 +165,21 @@ function offersFor(w: World, u: SimUnit): Offer[] {
   const road = u.priorities.building === 0 || isPressing ? null : findNearRoad(w, u);
   if (road) offer('building', road, tileCentre(road.tiles[0]), ROAD_NEED);
   else if (site) offer('building', { type: 'build', buildingId: site.id }, buildingCentre(site), SITE_NEEDS[urgency(w, site)!]);
-  const dome = u.priorities.food === 0 ? null : findDome(w, u);
-  if (dome) offer('food', { type: 'farm', buildingId: dome.id }, buildingCentre(dome), needFor(w, 'food'));
-  const wanted = (kind: NodeKind) => u.priorities[NODES[kind].yields] !== 0 && !(kind === 'cache' && dome);
+  const tended = new Set<ResourceKind>();
+  for (const job of ['food', 'wood'] as const) {
+    const dome = u.priorities[job] === 0 ? null : findDome(w, u, job);
+    if (!dome) continue;
+    offer(job, { type: 'farm', buildingId: dome.id }, buildingCentre(dome), needFor(w, job));
+    // Felling is quicker, so nobody sits under the glass while the hold is out of wood.
+    if (job === 'food' || !w.short.wood) tended.add(job);
+  }
+  const wanted = (node: ResourceNode) => {
+    const job = NODES[node.kind].yields;
+    return u.priorities[job] !== 0 && (node.marked || (!node.young && !tended.has(job)));
+  };
   for (const node of findSources(w, u, wanted, hands.at)) {
     const job = NODES[node.kind].yields;
-    offer(job, gatherOrder(node), node, needFor(w, job));
+    offer(job, gatherOrder(node), node, node.marked ? Math.max(CLEARING_NEED, needFor(w, job) * 1.2) : needFor(w, job));
   }
   return offers.sort((a, b) => a.rank - b.rank || b.score - a.score || JOB_KINDS.indexOf(a.job) - JOB_KINDS.indexOf(b.job));
 }
@@ -187,34 +197,31 @@ function tally(w: World, except: SimUnit | null) {
     if (order.type === 'pave') byJob.building++;
     const place = order.type === 'gather' ? order.nodeId : order.type === 'build' || order.type === 'farm' ? order.buildingId : null;
     if (place === null) continue;
-    byJob[order.type === 'gather' ? NODES[order.kind].yields : order.type === 'farm' ? 'food' : 'building']++;
+    byJob[order.type === 'gather' ? NODES[order.kind].yields : order.type === 'farm' ? BUILDINGS[w.state.buildings.get(order.buildingId)?.kind ?? 'greenhouse'].grows ?? 'food' : 'building']++;
     at.set(place, (at.get(place) ?? 0) + 1);
   }
   return { byJob, at };
 }
 
-const mealsPerDay = (w: World) => w.state.population * FOOD_PER_PERSON_PER_DAY * (1 + WINTER.appetite * w.winter);
 /** As LAST_RESERVE, and more the more there are to feed: half a day's meals, while there is still time to grow some. */
 const reserveOf = (w: World, kind: ResourceKind) => (kind === 'food' ? Math.max(LAST_RESERVE.food, mealsPerDay(w) / 2) : LAST_RESERVE[kind]);
 
 /** How short the hold is of something: 8 with none left, under 1 with a comfortable amount, next to nothing with plenty. */
 function needFor(w: World, kind: ResourceKind) {
-  const { stock } = w.state;
-  const comfortable = kind === 'coal' ? Math.max(150, coalDemand(w) * DAY_LENGTH * 1.3)
-    : kind === 'food' ? 60 + mealsPerDay(w) * 2.5 : kind === 'steel' ? 280 : 150;
-  return (comfortable / (stock[kind] + comfortable / 4)) ** 1.5;
+  const enough = comfortable(w, kind);
+  return (enough / (w.state.stock[kind] + enough / 4)) ** 1.5;
 }
 
 /** The best deposit of each kind, weighing the walk to and from the nearest store, the walk there and the company. */
-function findSources(w: World, u: SimUnit, wanted: (kind: NodeKind) => boolean, crowd: Map<number, number>, exclude?: number): ResourceNode[] {
+function findSources(w: World, u: SimUnit, wanted: (node: ResourceNode) => boolean, crowd: Map<number, number>, exclude?: number): ResourceNode[] {
   const from = tileAt(u.x, u.z);
   const stores = [...w.state.buildings.values()].filter((b) => BUILDINGS[b.kind].dropOff && b.progress >= 1).map(buildingRect);
   const best = new Map<NodeKind, { node: ResourceNode; cost: number }>();
   for (const node of w.state.nodes.values()) {
-    if (node.id === exclude || !wanted(node.kind) || !isNearHome(node)) continue;
+    if (node.id === exclude || !wanted(node) || !isNearHome(node)) continue;
     let cost = Infinity;
     for (const store of stores) cost = Math.min(cost, rectDistance(node, store));
-    cost += distance(u, node) * FIRST_WALK + (crowd.get(node.id) ?? 0) * CROWDING[node.kind];
+    cost += distance(u, node) * FIRST_WALK + (crowd.get(node.id) ?? 0) * CROWDING[node.kind] - (node.marked ? MARKED_FIRST : 0);
     if (cost >= (best.get(node.kind)?.cost ?? Infinity)) continue;
     if (!isExplored(w, node) || !isSafe(w, node) || !w.nav.canReachRect(from, nodeRect(node))) continue;
     best.set(node.kind, { node, cost });
@@ -224,7 +231,7 @@ function findSources(w: World, u: SimUnit, wanted: (kind: NodeKind) => boolean, 
 
 /** Another deposit like the last, for someone who found this work themselves. */
 export const nextSource = (w: World, u: SimUnit, kind: NodeKind, exclude?: number): ResourceNode | null =>
-  findSources(w, u, (k) => k === kind, tally(w, u).at, exclude)[0] ?? null;
+  findSources(w, u, (n) => n.kind === kind && (n.marked || !n.young), tally(w, u).at, exclude)[0] ?? null;
 
 /** Bad damage first, then new buildings, then roads, then light damage. */
 const SITE_NEEDS = { bad: URGENT_REPAIR_NEED, site: BUILDING_NEED, light: REPAIR_NEED };
@@ -264,10 +271,10 @@ const isOpenToAll = (w: World, u: SimUnit, b: SimBuilding) => {
   return isNearHome(at) && isSafe(w, at) && w.nav.canReachRect(tileAt(u.x, u.z), buildingRect(b));
 };
 
-function findDome(w: World, u: SimUnit): SimBuilding | null {
+function findDome(w: World, u: SimUnit, grows: 'food' | 'wood'): SimBuilding | null {
   let best: SimBuilding | null = null, nearest = Infinity;
   for (const b of w.state.buildings.values()) {
-    if (b.kind !== 'greenhouse' || !b.operational) continue;
+    if (BUILDINGS[b.kind].grows !== grows || !b.operational) continue;
     const isTheirs = u.order.type === 'farm' && u.order.buildingId === b.id;
     const d = isTheirs ? -1 : distance(u, buildingCentre(b));
     if (d >= nearest || (!isTheirs && freeFarmSlots(w, b) <= 0) || !isOpenToAll(w, u, b)) continue;
@@ -329,7 +336,7 @@ export const hasUrgentRepairs = (w: World) =>
 /** Likewise a road nobody has begun on. */
 function startRoad(w: World) {
   if (w.state.plans.size === 0 || [...w.state.units.values()].some((u) => u.order.type === 'pave') || !wantsLayers(w, null)) return;
-  const plan = [...w.state.plans.values()].find((p) => p.kind === 'paving' && p.funded && p.approved && isRoadNearHome(tileIndex(p.tx, p.ty)))!;
+  const plan = [...w.state.plans.values()].find((p) => isTile(p.kind) && p.funded && p.approved && isRoadNearHome(tileIndex(p.tx, p.ty)))!;
   const u = mostWilling(w, tileCentre(tileIndex(plan.tx, plan.ty)), planRect(plan));
   const road = u && findNearRoad(w, u);
   if (road) takeUp(w, u, 'building', road);

@@ -27,6 +27,7 @@ export class Effects {
       case 'melee': return this.melee(event.at);
       case 'buildingPlaced': return this.puffRing(event.at, BUILDINGS[event.kind].size * 0.6, 12);
       case 'buildingComplete': return this.complete(event.kind, event.at);
+      case 'planted': return this.planted(event.at);
       case 'paved': return this.paved(event.at);
       case 'buildingDestroyed': return this.collapse(event.kind, event.at);
       case 'equipped': return this.equipped(event.at);
@@ -45,6 +46,11 @@ export class Effects {
       case 'power': return event.power === 'flare' ? this.flare(event.at) : this.overdrive(event.at);
       default: return;
     }
+  }
+
+  private planted({ x, z }: Vec2): void {
+    this.fx.burst(6, 0.9, 1.3, { x, y: 0.1, z, life: 0.7, size: 0.05, color: [0.14, 0.08, 0.05], matter: 1, shape: Shape.Shard, gravity: 7, spin: 6 });
+    this.fx.burst(3, 0.5, 0.5, { x, y: 0.25, z, life: 1.1, size: 0.05, color: [0.4, 0.9, 0.35], alpha: 0.8, shape: Shape.Glow });
   }
 
   /** Few puffs, since a road can be a hundred tiles in as many blinks. */

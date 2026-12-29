@@ -2,7 +2,8 @@ import { DEMOLISH_REFUND, MAP_SIZE, PAVING } from '../shared/config';
 import type { Cost, ResourceKind, Vec2 } from '../shared/types';
 import { groundRefusal } from './construction';
 import { inBounds, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
-import { credit, dropPlansOn, removePlan, type World } from './world';
+import { woodsPace } from './woods';
+import { clearGrowth, credit, dropPlansOn, removePlan, type World } from './world';
 
 export type Tile = { tx: number; ty: number };
 /** Most tiles one command may name. */
@@ -24,6 +25,7 @@ export function layTile(w: World, tile: number) {
   w.state.paved[tile] = 1;
   w.state.pavedVersion++;
   dropPlansOn(w, rect);
+  clearGrowth(w, rect);
   w.comfort.clear();
   const known = w.nav.pavedBounds;
   usePaving(w, known ? { x0: Math.min(known.x0, tx), y0: Math.min(known.y0, ty), x1: Math.max(known.x1, tx), y1: Math.max(known.y1, ty) } : rect);
@@ -75,4 +77,5 @@ export function updatePavedRoutes(w: World) {
 const usePaving = (w: World, bounds: TileRect | null) =>
   w.nav.setPaving(bounds && { tiles: w.state.paved, cost: 1 / PAVING.speed[w.state.tier], bounds });
 
-export const footing = (w: World, { x, z }: Vec2) => (w.state.paved[tileAt(x, z)] ? PAVING.speed[w.state.tier] : 1);
+/** How well people get along on what is underfoot. */
+export const footing = (w: World, at: Vec2) => (w.state.paved[tileAt(at.x, at.z)] ? PAVING.speed[w.state.tier] : woodsPace(w, at));

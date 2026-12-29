@@ -129,50 +129,62 @@ function lamps(s: Sculpt): void {
 
 const inside = (v: Vector3) => v.y > RIBS;
 
-const greenhouseParts: BuildingModel['parts'] = (() => {
+interface Shell { trim: number; /** How much higher than a half ball the glass stands. */ tall: number; corners(s: Sculpt): void }
+
+/** Kerb, porch, ribs and glass, for whatever grows underneath. */
+export function domeShell(name: string, { trim, tall, corners }: Shell): BuildingModel['parts'] {
   const edges = geodesic();
   const rods = (s: Sculpt, upper: boolean) => {
     for (const [a, b] of edges) {
       const top = inside(a) || inside(b);
-      if (top === upper) s.rod([a.x, a.y + RIM, a.z], [b.x, b.y + RIM, b.z], 0.024, C.cream, {}, 4);
+      if (top === upper) s.rod([a.x, a.y * tall + RIM, a.z], [b.x, b.y * tall + RIM, b.z], 0.024, C.cream, {}, 4);
     }
   };
   return {
-    ...aged('greenhouse.base', (s) => {
+    ...aged(`${name}.base`, (s) => {
       foundation(s, 4);
-      s.cyl(R + 0.04, R + 0.1, 0.14, PANES, C.cream, { y: 0.22 }).cyl(R + 0.06, R + 0.06, 0.05, PANES, C.orange, { y: 0.3 });
+      s.cyl(R + 0.04, R + 0.1, 0.14, PANES, C.cream, { y: 0.22 }).cyl(R + 0.06, R + 0.06, 0.05, PANES, trim, { y: 0.3 });
       // Low glazed kerb: posts and rail, panes in between.
       s.ring(PANES, () => s.box(0.045, 0.24, 0.05, C.cream, { y: 0.4, z: R }));
-      s.torus(R, 0.032, C.orange, { y: RIM, rx: Math.PI / 2 }, 40);
+      s.torus(R, 0.032, trim, { y: RIM, rx: Math.PI / 2 }, 40);
       rods(s, false);
       // Porch.
-      s.block(0.8, 0.84, 0.36, C.cream, { y: 0.53, z: 1.76 }, 0.08).block(0.52, 0.66, 0.06, C.orange, { y: 0.48, z: 1.95 }, 0.03).box(0.3, 0.26, 0.04, C.amber, { y: 0.58, z: 1.98, glow: 2.2 });
+      s.block(0.8, 0.84, 0.36, C.cream, { y: 0.53, z: 1.76 }, 0.08).block(0.52, 0.66, 0.06, trim, { y: 0.48, z: 1.95 }, 0.03).box(0.3, 0.26, 0.04, C.amber, { y: 0.58, z: 1.98, glow: 2.2 });
       s.block(0.88, 0.13, 0.42, C.snow, { y: 0.99, z: 1.76 }, 0.055).block(0.6, 0.07, 0.16, C.concrete, { y: 0.15, z: 2.02 }, 0.02);
       lantern(s, { x: 0.5, y: 0.76, z: 1.95 }, 1.25);
-      // In the corners: rain tank and pipes, produce, compost, a drift.
+      corners(s);
+      snowdrift(s, 0.4, { x: 1.56, y: 0.12, z: -1.56 }); snowdrift(s, 0.24, { x: 1.72, y: 0.12, z: -1.1 });
+    }),
+    ...aged(`${name}.frame`, (s) => {
+      rods(s, true);
+      s.cyl(0.22, 0.32, 0.12, 10, trim, { y: RIM + R * tall + 0.01 }).cyl(0.14, 0.14, 0.1, 8, C.snow, { y: RIM + R * tall + 0.1 });
+      // Snow that has not slid off yet, on the weather side.
+      for (let i = 0; i < 5; i++) { const a = 3.6 + i * 0.32, h = 0.55 + hash(i) * 0.35; s.ball(0.24, C.snow, { x: Math.cos(a) * R * Math.cos(h), y: RIM + Math.sin(h) * R * tall, z: Math.sin(a) * R * Math.cos(h), sy: 0.45, rough: 0.05 }, 1); }
+    }),
+    [`${name}.kerb`]: part((s) => { s.cyl(R - 0.02, R - 0.02, 0.22, PANES, 0xfff1dc, { y: 0.4 }, true); }, 'glass'),
+    [`${name}.glass`]: part((s) => {
+      const dome = new IcosahedronGeometry(R - 0.01, 2), pos = dome.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(pos.getY(i), -0.03) * tall);
+      s.add(dome, 0xfff1dc, { y: RIM, smooth: false }, 1);
+    }, 'glass'),
+  };
+}
+
+const greenhouseParts: BuildingModel['parts'] = {
+  ...domeShell('greenhouse', {
+    trim: C.orange, tall: 1,
+    // In the corners: rain tank and pipes, produce, compost, a drift.
+    corners(s) {
       s.cyl(0.24, 0.24, 0.72, 10, C.steelLight, { x: -1.55, y: 0.48, z: -1.55 }).cyl(0.26, 0.26, 0.09, 10, C.snow, { x: -1.55, y: 0.87, z: -1.55 }).cyl(0.25, 0.25, 0.05, 10, C.orange, { x: -1.55, y: 0.6, z: -1.55 }).rod([-1.55, 0.3, -1.45], [-1.2, 0.3, -1.2], 0.05, C.copper);
       s.block(0.42, 0.3, 0.34, C.timber, { x: 1.56, y: 0.3, z: 1.56, ry: 0.4 }, 0.03);
       for (let i = 0; i < 9; i++) s.ball(0.075, [C.tomato, C.leafLight, 0xf08a2c][i % 3], { x: 1.46 + hash(i) * 0.22, y: 0.48, z: 1.46 + hash(i + 7) * 0.2 }, 1);
       s.block(0.5, 0.24, 0.4, C.timberDark, { x: -1.55, y: 0.24, z: 1.52, ry: -0.5 }, 0.03).ball(0.2, C.soil, { x: -1.55, y: 0.36, z: 1.52, sy: 0.4, rough: 0.05 }, 1);
-      snowdrift(s, 0.4, { x: 1.56, y: 0.12, z: -1.56 }); snowdrift(s, 0.24, { x: 1.72, y: 0.12, z: -1.1 });
-    }),
-    'greenhouse.inside': part(interior),
-    'greenhouse.lamps': part(lamps),
-    ...Object.fromEntries(BEDS.map((crop, i) => [`greenhouse.crop${i}`, part(crop)])),
-    ...aged('greenhouse.frame', (s) => {
-      rods(s, true);
-      s.cyl(0.22, 0.32, 0.12, 10, C.orange, { y: RIM + R + 0.01 }).cyl(0.14, 0.14, 0.1, 8, C.snow, { y: RIM + R + 0.1 });
-      // Snow that has not slid off yet, on the weather side.
-      for (let i = 0; i < 5; i++) { const a = 3.6 + i * 0.32, h = 0.55 + hash(i) * 0.35; s.ball(0.24, C.snow, { x: Math.cos(a) * R * Math.cos(h), y: RIM + Math.sin(h) * R, z: Math.sin(a) * R * Math.cos(h), sy: 0.45, rough: 0.05 }, 1); }
-    }),
-    'greenhouse.kerb': part((s) => { s.cyl(R - 0.02, R - 0.02, 0.22, PANES, 0xfff1dc, { y: 0.4 }, true); }, 'glass'),
-    'greenhouse.glass': part((s) => {
-      const dome = new IcosahedronGeometry(R - 0.01, 2), pos = dome.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(pos.getY(i), -0.03));
-      s.add(dome, 0xfff1dc, { y: RIM, smooth: false }, 1);
-    }, 'glass'),
-  };
-})();
+    },
+  }),
+  'greenhouse.inside': part(interior),
+  'greenhouse.lamps': part(lamps),
+  ...Object.fromEntries(BEDS.map((crop, i) => [`greenhouse.crop${i}`, part(crop)])),
+};
 
 export const greenhouseModel: BuildingModel = {
   height: 2.5,

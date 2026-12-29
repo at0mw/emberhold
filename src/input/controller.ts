@@ -85,6 +85,8 @@ export interface Controller {
   usePower(power: PowerKind): void;
   /** Take up the paving tool, or switch it between laying and lifting. */
   pave(lift?: boolean): void;
+  /** Take up the axe or the spade, or switch between them. */
+  forest(mode: NonNullable<Session['woods']>['mode']): void;
   /** Stop or start time, with everything else still working. */
   toggleFreeze(): void;
   /** Run at a speed, starting time again if it stood still. */
@@ -200,6 +202,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       controller.picking = null;
       session.placing = null;
       session.paving = null;
+      session.woods = null;
       if (incoming.length) playSfx('select');
     },
 
@@ -262,6 +265,15 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       else {
         controller.cancelMode();
         session.paving = { lift, tiles: [] };
+      }
+      playSfx('click');
+    },
+
+    forest(mode) {
+      if (session.woods) session.woods.mode = mode;
+      else {
+        controller.cancelMode();
+        session.woods = { mode, area: null, trees: new Set(), tiles: [] };
       }
       playSfx('click');
     },
@@ -472,9 +484,10 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     },
 
     cancelMode() {
-      const active = session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.settingTarget || controller.demolishArmed !== null;
+      const active = session.placing || session.paving || session.woods || session.targeting || controller.attackMoveArmed || controller.assigningHome || controller.picking || controller.settingTarget || controller.demolishArmed !== null;
       session.placing = null;
       session.paving = null;
+      session.woods = null;
       session.targeting = null;
       controller.attackMoveArmed = false;
       controller.demolishArmed = null;

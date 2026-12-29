@@ -4,7 +4,7 @@ import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, tempera
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
 import { hearthCost, raidWarning, stageWarmth } from '../input/hearth';
 import { isAmenity, isLivedIn, ratingOf } from '../input/comfort';
-import { planCost, planName, planStatus, totalCost } from '../input/plans';
+import { planCost, planName, planStatus, totalCost, planIcon } from '../input/plans';
 import { distance, HEARTH, siteNotes } from '../input/wilds';
 import { createActions } from './actions';
 import { createBar } from './bar';
@@ -55,7 +55,7 @@ export function createSelection(context: HudContext): Component {
     const extra = building && building.progress >= 1 ? (building.kind === 'hearth' ? drawStages() : BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length || comingToChange(id).length ? drawOutfitting(building) : building.kind === 'core' ? drawNextAge() : null) : null;
 
     return {
-      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
+      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity, state.tier)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
       update() {
         const now = findEntity(state, id);
         if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan') return;
@@ -105,7 +105,7 @@ export function createSelection(context: HudContext): Component {
     const setStatus = setText(status);
     const cost = costEntries(plans.length > 1 ? totalCost(plans) : planCost(first.kind));
     return {
-      nodes: [h('div', { class: 'portrait portrait--plan' }, icon(first.kind === 'paving' ? 'road' : first.kind)),
+      nodes: [h('div', { class: 'portrait portrait--plan' }, icon(planIcon(first.kind))),
         h('div', { class: 'details' }, h('h2', {}, plans.length > 1 ? `${plans.length} outlines` : planName(first.kind, state.tier)), status,
           plans.length > 1 && h('p', {}, [...counts].map(([name, count]) => `${count} × ${name}`).join(', ')),
           h('div', { class: 'costs' }, ...cost.map(([kind, amount]) => h('span', { class: `cost res-${kind}` }, icon(kind), String(amount)))))],
@@ -259,7 +259,7 @@ export function createSelection(context: HudContext): Component {
         link.node.setAttribute('aria-label', `${person.first}, farming ${skill}`);
         setLevel(skill);
         gifted(skill >= 6);
-        setDoing(unit.activity === 'farming' ? 'Farming' : unit.activity === 'warming' ? 'Warming up' : 'On the way');
+        setDoing(unit.activity === 'farming' ? (BUILDINGS[dome.kind].grows === 'wood' ? 'At work' : 'Farming') : unit.activity === 'warming' ? 'Warming up' : 'On the way');
         cold(unit.warmth < LOW_WARMTH);
       });
       const leave = button({ class: 'bed-leave', label: `Send ${person.first} away`, onclick: () => { controller.send({ type: 'stop', unitIds: [id] }); } }, icon('close'));
@@ -367,7 +367,10 @@ export function createSelection(context: HudContext): Component {
   function statusOf(entity: Exclude<Entity, { type: 'unit' | 'site' | 'plan' }>): string {
     switch (entity.type) {
       case 'building': return buildingStatus(entity.value);
-      case 'node': return `Yields ${NODES[entity.value.kind].yields}`;
+      case 'node': {
+        const { kind, young, marked, amount, maxAmount } = entity.value;
+        return marked ? 'To be cleared, roots and all' : young ? `${Math.floor((amount / maxAmount) * 100)}% grown. Villagers leave it be` : kind === 'pine' ? 'Yields wood. May grow back while others stand near' : `Yields ${NODES[kind].yields}`;
+      }
       case 'enemy': return entity.value.dormant ? 'Asleep, until someone comes near' : entity.value.rank ? `${RANKS[entity.value.rank].hp} times as tough as most` : ENEMIES[entity.value.kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth';
     }
   }
@@ -387,7 +390,10 @@ export function createSelection(context: HudContext): Component {
     }
     if (def.farmSlots) {
       const free = freePlots(state, building);
-      return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers feed more people` : 'Every place is taken';
+      if (def.grows === 'wood' && building.workerIds.length) {
+        return building.pressing ? 'Pressing wood from food and coal to spare' : state.tier === 3 ? 'Growing. It presses wood once food and coal are plentiful' : 'Growing slow, steady wood';
+      }
+      return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers ${def.grows === 'wood' ? 'bring in more wood' : 'feed more people'}` : 'Every place is taken';
     }
     if (def.beds) {
       const residents = building.residentIds.map((id) => state.units.get(id)).filter((unit) => unit !== undefined);

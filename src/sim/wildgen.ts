@@ -1,7 +1,7 @@
 import { MAP_SIZE, SITES, SPRING, WAVE_RADIUS, WILDS } from '../shared/config';
 import type { EnemyKind, SiteKind, Stockpile, Vec2 } from '../shared/types';
 import { isAtBurrow } from './burrows';
-import { CENTRE, distance } from './geometry';
+import { CENTRE, distance, tileAt } from './geometry';
 import { createPassengers } from './people/generate';
 import { createRng } from './rng';
 import { addSite, removeNode, spawnEnemy, type World } from './world';
@@ -99,7 +99,7 @@ export function scatterSleepers(w: World) {
       const angle = turn + ((i + rng.range(-0.4, 0.4)) / LOOSE_SLEEPERS) * Math.PI * 2, reach = rng.range(LOOSE.near, LOOSE.far);
       const near = { x: CENTRE.x + Math.sin(angle) * reach, z: CENTRE.z + Math.cos(angle) * reach };
       const isLonely = [...w.state.sites.values()].every((s) => distance(s, near) > WILDS.wakeRadius + WILDS.shelterHeat.radius);
-      if (!isLonely || !w.nav.isFreeAt('unit', near.x, near.z)) continue;
+      if (!isLonely || w.nav.occupantAt(tileAt(near.x, near.z)) !== 0) continue;
       bed(w, rng.next() < 0.5 ? 'stalker' : 'husk', w.nextId++, near);
       break;
     }

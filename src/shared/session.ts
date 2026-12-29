@@ -18,11 +18,13 @@ export interface Session {
   placing: { kind: BuildingKind; tiles: { tx: number; ty: number; valid: boolean }[] } | null;
   /** Laying or lifting paving; `tiles` are under the cursor or along the stretch being dragged. */
   paving: { lift: boolean; tiles: { tx: number; ty: number; valid: boolean }[] } | null;
+  /** Working on the woods: clearing trees, letting marked ones stand, or replanting, over the area being dragged out. */
+  woods: { mode: 'fell' | 'spare' | 'plant'; area: { x0: number; y0: number; x1: number; y1: number } | null; trees: ReadonlySet<number>; tiles: { tx: number; ty: number; valid: boolean }[] } | null;
   targeting: { power: PowerKind; x: number; z: number } | null;
   heatOverlay: boolean;
 }
 
 export const createSession = (): Session => ({
   started: false, paused: false, frozen: false, planning: false, speed: 1, selection: new Set(), hoverId: null, boxed: new Set(),
-  placing: null, paving: null, targeting: null, heatOverlay: false,
+  placing: null, paving: null, woods: null, targeting: null, heatOverlay: false,
 });

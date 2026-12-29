@@ -16,6 +16,7 @@ import { createMarks } from './marks';
 import { createOverlay, type Hint } from './overlay';
 import { canAct, freeBeds, habitatAt, nameList } from './people';
 import { createPaving } from './paving';
+import { createWoodcraft } from './woods';
 import { createPlacement, SPACING } from './placement';
 import { planAt, planCost, planName, plansInRect, planStatus } from './plans';
 import { cameraAxes, toNdc, toScreen } from './projection';
@@ -38,6 +39,10 @@ export function createInput(
   const camera = createCameraControl(stage, pointer, held);
   const placement = createPlacement(controller);
   const paving = createPaving(controller);
+  const woodcraft = createWoodcraft(controller);
+  /** What is in hand for dragging over the ground, if anything. */
+  const tool = () => (session.paving ? paving : session.woods ? woodcraft : null);
+  const letGo = () => { paving.release(); woodcraft.release(); };
   /** Modifiers held right now; keys alone may change what is about to happen. */
   const modifiers = { shift: false, alt: false };
   const overlay = createOverlay(canvas, stage, pointer);
@@ -112,19 +117,19 @@ export function createInput(
       canvas.setPointerCapture(event.pointerId);
     };
     if (button === 1) { event.preventDefault(); begin('pan'); return; }
-    if (button === 0 && altKey && !session.paving) { begin('rotate'); return; }
+    if (button === 0 && altKey && !tool()) { begin('rotate'); return; }
     if (button === 2 || (button === 0 && MAC && event.ctrlKey)) {
-      const dragging = paving.dragging;
+      const dragging = paving.dragging || woodcraft.dragging;
       gesture = null;
-      paving.release();
+      letGo();
       // The first right click only drops a stretch being dragged; the tool stays in hand.
       if (dragging) return;
       if (!controller.cancelMode()) giveOrder(controller, pickUnder(), groundUnder());
       return;
     }
     if (button !== 0) return;
-    if (session.paving) {
-      paving.press(groundUnder());
+    if (tool()) {
+      tool()!.press(groundUnder());
       begin('pave');
     } else if (session.placing) {
       placement.press(groundUnder());
@@ -167,8 +172,8 @@ export function createInput(
     gesture = null;
     if (!controller.isPlaying()) return;
     if (finished.type === 'pave') {
-      paving.track(groundUnder(), modifiers);
-      paving.commit();
+      tool()?.track(groundUnder(), modifiers);
+      tool()?.commit();
     } else if (finished.type === 'wall') {
       placement.track(groundUnder());
       keptInHand = placement.commit(event.shiftKey) && event.shiftKey && !session.planning ? session.placing : null;
@@ -177,10 +182,10 @@ export function createInput(
       else click(event.shiftKey);
     }
   });
-  addEventListener('pointercancel', () => { gesture = null; paving.release(); });
+  addEventListener('pointercancel', () => { gesture = null; letGo(); });
   for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (event) => { Object.assign(modifiers, { shift: event.shiftKey, alt: event.altKey }); });
   document.documentElement.addEventListener('pointerleave', () => { pointer.inside = false; });
-  addEventListener('blur', () => { pointer.inside = false; gesture = null; paving.release(); Object.assign(modifiers, { shift: false, alt: false }); });
+  addEventListener('blur', () => { pointer.inside = false; gesture = null; letGo(); Object.assign(modifiers, { shift: false, alt: false }); });
   addEventListener('keyup', (event) => {
     if (event.key !== 'Shift' || !keptInHand) return;
     // Something else may have been picked up since with Shift and a number.
@@ -201,7 +206,7 @@ export function createInput(
     if (controller.attackMoveArmed) return CURSORS.attack;
     if (controller.assigningHome) return CURSORS.home;
     if (session.targeting) return CURSORS.target;
-    if (session.placing || session.paving) return CURSORS.build;
+    if (session.placing || tool()) return CURSORS.build;
     const intent = intentFor(controller, session.hoverId, groundUnder());
     if (intent === 'search' || intent === 'explore' || intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
     return session.hoverId === null ? CURSORS.idle : CURSORS.hover;
@@ -209,7 +214,7 @@ export function createInput(
 
   /** What clicking a habitat would mean for the people selected. */
   function homeHint(): Hint | null {
-    if (!pointer.overWorld || session.placing || session.paving || gesture) return null;
+    if (!pointer.overWorld || session.placing || tool() || gesture) return null;
     const { state } = game;
     const home = habitatAt(state, session.hoverId, null);
     const people = controller.selectedUnits();
@@ -224,7 +229,7 @@ export function createInput(
 
   /** What is known about a place, and what the cold would do to whoever is sent to it. */
   function wildsHint(): Hint | null {
-    if (!pointer.overWorld || session.placing || session.paving || session.targeting || controller.attackMoveArmed || controller.assigningHome || gesture?.moved) return null;
+    if (!pointer.overWorld || session.placing || tool() || session.targeting || controller.attackMoveArmed || controller.assigningHome || gesture?.moved) return null;
     const { state } = game;
     const people = controller.selectedUnits().map((id) => state.units.get(id)!);
     const hovered = findEntity(state, session.hoverId);
@@ -275,15 +280,16 @@ export function createInput(
       const ground = playing && pointer.overWorld ? groundUnder() : null;
       placement.track(ground);
       paving.track(ground, modifiers);
+      woodcraft.track(ground, modifiers);
       if (session.targeting && ground) Object.assign(session.targeting, ground);
 
       // Picking is a raycast; every third frame is imperceptible.
       if (frameCount++ % 3 === 0) {
-        const busy = session.placing || session.paving || session.targeting || gesture?.moved;
+        const busy = session.placing || tool() || session.targeting || gesture?.moved;
         session.hoverId = playing && pointer.overWorld && !busy ? pickUnder() : null;
         const next = wantedCursor();
         if (next !== cursor) canvas.style.cursor = cursor = next;
-        hint = playing ? placement.hint() ?? paving.hint() ?? homeHint() ?? wildsHint() : null;
+        hint = playing ? placement.hint() ?? paving.hint() ?? woodcraft.hint() ?? homeHint() ?? wildsHint() : null;
       }
 
       const dragged = gesture?.type === 'box' && gesture.moved ? gesture : null;

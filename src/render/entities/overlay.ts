@@ -43,6 +43,7 @@ export class Overlay {
     this.bonds(state, session, family, t, dt);
     for (const b of state.buildings.values()) this.building(b, state, session, t);
     this.node(state, session);
+    this.woods(state, session, view, t);
     this.ghosts(state, session, t);
     this.pavingTiles(session, t);
     if (session.targeting) {
@@ -160,6 +161,24 @@ export class Overlay {
     }
   }
 
+  /** What is being dragged out over the woods, and which trees are to be cleared. */
+  private woods(state: Readonly<GameState>, { woods, planning }: Session, view: View, t: number): void {
+    const pulse = 0.85 + 0.15 * Math.sin(t * 4);
+    for (const n of state.nodes.values()) {
+      const chosen = woods?.trees.has(n.id);
+      if ((!n.marked && !chosen) || !isExplored(state, n.x, n.z) || !view.sees(n.x, n.z, 2)) continue;
+      const c = chosen ? (woods!.mode === 'fell' ? APPROVED : NOTHING) : LIGHT.ember;
+      this.fx.decal(Ring.Dashed, n.x, n.z, 0.9, c, chosen ? 1.2 * pulse : 0.85, 0.1, 0.85, 0.05);
+      // Its own branches hide the ring from most sides.
+      if (chosen) this.fx.glow(n.x, 1.6, n.z, 0.9, c, 0.3 * pulse);
+    }
+    if (!woods?.area) return;
+    const { x0, y0, x1, y1 } = woods.area, c = woods.mode === 'plant' ? LIGHT.green : woods.mode === 'fell' ? APPROVED : NOTHING;
+    const edge = (ax: number, az: number, bx: number, bz: number) => this.fx.beam(ax, 0.08, az, bx, 0.08, bz, 0.08, c, pulse);
+    edge(x0, y0, x1 + 1, y0); edge(x1 + 1, y0, x1 + 1, y1 + 1); edge(x1 + 1, y1 + 1, x0, y1 + 1); edge(x0, y1 + 1, x0, y0);
+    for (const { tx, ty, valid } of woods.tiles) this.plans.sapling(tx + 0.5, ty + 0.5, valid ? (planning ? IDEA : LIGHT.green) : LIGHT.red, 1.2 * pulse);
+  }
+
   private ghosts(state: Readonly<GameState>, session: Session, t: number): void {
     const placing = session.placing;
     if (!placing) return;
@@ -175,7 +194,7 @@ export class Overlay {
         this.fx.decal(Ring.Dashed, x, z, heat, LIGHT.amber, 0.9, 0.15, 0.4);
         this.fx.decal(Ring.Pool, x, z, heat * 1.2, LIGHT.ember, 0.22);
       }
-      if (placing.kind === 'park' || placing.kind === 'tree') {
+      if (placing.kind === 'park' || placing.kind === 'tree' || placing.kind === 'arboretum') {
         // How far its comfort reaches: a soft breathing ring, not a hard border.
         const { radius } = COMFORT[placing.kind], breath = 0.5 + 0.5 * Math.sin(t * 1.8);
         this.fx.decal(Ring.Dashed, x, z, radius, COMFORT_GLOW, 0.38 + breath * 0.12, 0.09, 0.35);

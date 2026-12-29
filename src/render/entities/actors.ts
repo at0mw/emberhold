@@ -255,8 +255,8 @@ export class Actors {
     // Farmers go from job to job, each in their own time.
     if (u.activity === 'farming') return FARM_WORK[Math.floor(t / 6.5) % FARM_WORK.length];
     if (action === 'chop' && u.targetId !== null && state.nodes.get(u.targetId)?.kind === 'cache') return 'tend';
-    // Whoever lays a road works bent over the ground.
-    if (action === 'hammer') for (const { kind, approved, tx, ty } of state.plans.values()) if (kind === 'paving' && approved && Math.hypot(tx + 0.5 - u.x, ty + 0.5 - u.z) < 1.7) return 'tend';
+    // Whoever lays a road or plants a tree works bent over the ground.
+    if (action === 'hammer') for (const { kind, approved, tx, ty } of state.plans.values()) if ((kind === 'paving' || kind === 'sapling') && approved && Math.hypot(tx + 0.5 - u.x, ty + 0.5 - u.z) < 1.7) return 'tend';
     return action;
   }
 

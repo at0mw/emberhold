@@ -1,5 +1,5 @@
 import { MAP_SIZE, NODES } from '../../shared/config';
-import type { GameState, NodeKind, ResourceNode } from '../../shared/types';
+import type { GameState, NodeKind, ResourceNode, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { isExplored, warmthAt } from './climate';
 import type { View } from './view';
@@ -18,6 +18,11 @@ const REACH = CHUNK * Math.SQRT1_2 + 3.5;
 /** Seconds between full comparisons with the state, for the rare change that the count does not give away. */
 const AUDIT = 2;
 
+/** Beyond this the trees are too small for the canopy to matter. */
+const CANOPY = 46;
+const SQUARE = 3, NOBODY: Vec2[] = [];
+const square = (x: number, z: number) => Math.floor(z / SQUARE) * 1000 + Math.floor(x / SQUARE);
+
 const CHIPS: Record<NodeKind, RGB> = { pine: [0.32, 0.17, 0.09], coalSeam: [0.02, 0.025, 0.035], wreck: [1.6, 0.8, 0.3], cache: [0.6, 0.3, 0.08] };
 
 /** Trees and deposits, kept in chunks so that a frame only ever touches those near the view. */
@@ -26,6 +31,9 @@ export class Nodes {
   private known = new Set<number>();
   private frame = 0;
   private audit = 0;
+  /** People and raiders on foot, by squares of ground. */
+  private walkers = new Map<number, Vec2[]>();
+  private behind: Vec2 = { x: 0, z: 1 };
 
   constructor(private pen: Pen, private fx: Fx) {}
 
@@ -33,6 +41,7 @@ export class Nodes {
     this.frame++;
     this.audit -= frame.dt;
     if (state.nodes.size !== this.known.size || this.audit <= 0) this.compare(state);
+    this.gather(state, view);
     for (let i = 0; i < this.chunks.length; i++) {
       const chunk = this.chunks[i];
       if (!chunk.length || !view.sees(((i % ACROSS) + 0.5) * CHUNK, (Math.floor(i / ACROSS) + 0.5) * CHUNK, REACH)) continue;
@@ -43,6 +52,41 @@ export class Nodes {
         this.track(node, v, state, frame, view);
         this.draw(node, v, frame);
       }
+    }
+    this.stumps(state, view);
+  }
+
+  /** Note who is on foot among the trees, so that the canopy opens over them as a roof does over a home. */
+  private gather(state: Readonly<GameState>, view: View): void {
+    this.walkers.clear();
+    if (view.distance > CANOPY) return;
+    const note = ({ x, z }: Vec2) => {
+      if (!view.sees(x, z, 2)) return;
+      const key = square(x, z), there = this.walkers.get(key);
+      if (there) there.push({ x, z }); else this.walkers.set(key, [{ x, z }]);
+    };
+    for (const u of state.units.values()) if (u.insideId === null) note(u);
+    for (const e of state.enemies.values()) if (isExplored(state, e.x, e.z)) note(e);
+    this.behind.x = view.backX; this.behind.z = view.backZ;
+  }
+
+  /** Whether a tree stands over somebody, or between them and the lens. */
+  private shades({ x, z }: Vec2): boolean {
+    if (!this.walkers.size) return false;
+    for (let dz = -SQUARE; dz <= SQUARE; dz += SQUARE) for (let dx = -SQUARE; dx <= SQUARE; dx += SQUARE) {
+      for (const p of this.walkers.get(square(x + dx, z + dz)) ?? NOBODY) {
+        const along = (x - p.x) * this.behind.x + (z - p.z) * this.behind.z, across = Math.abs((x - p.x) * this.behind.z - (z - p.z) * this.behind.x);
+        if (along > -0.4 && along < 2.3 && across < 0.85) return true;
+      }
+    }
+    return false;
+  }
+
+  private stumps(state: Readonly<GameState>, view: View): void {
+    for (const { x, z } of state.stumps.values()) {
+      if (!isExplored(state, x, z) || !view.sees(x, z, 1)) continue;
+      this.pen.look = defaultLook();
+      this.pen.start(x, z, hash(x * 3 + z) * 6).scale(0.85 + hash(x + z * 7) * 0.4).draw('stump');
     }
   }
 
@@ -56,7 +100,7 @@ export class Nodes {
     v.amount = n.amount;
     v.drawn = this.frame;
     v.shake = Math.max(0, v.shake - dt * 4);
-    const blocking = view.blockedBy(v.x, v.z, NODES[v.kind].radius + 0.3, nodeModels[v.kind].height);
+    const blocking = view.blockedBy(v.x, v.z, NODES[v.kind].radius + 0.3, nodeModels[v.kind].height) || (v.kind === 'pine' && !n.young && this.shades(v));
     v.veil = Math.min(1, Math.max(0, v.veil + (blocking ? 2.5 : -2.5) * view.dt));
   }
 
@@ -81,7 +125,7 @@ export class Nodes {
   }
 
   private draw(n: ResourceNode, v: NodeView, frame: Frame): void {
-    const pose: NodePose = { t: frame.elapsed, seed: hash(n.id * 1.7), left: n.maxAmount > 0 ? n.amount / n.maxAmount : 1, shake: v.shake };
+    const pose: NodePose = { young: n.young, t: frame.elapsed, seed: hash(n.id * 1.7), left: n.maxAmount > 0 ? n.amount / n.maxAmount : 1, shake: v.shake };
     this.pen.look = defaultLook();
     this.pen.look.warm = v.warm * 0.12;
     this.pen.look.melt = v.veil;

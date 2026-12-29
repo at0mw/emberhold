@@ -390,6 +390,10 @@ const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> =
     `The foundations of the Great Hearth are laid${who ? `, and ${who} set the last stone` : ''}. It is warm already, and nobody has put any coal in it.`,
     `${who ? `${who} closed the first ring` : 'The first ring is closed'} of the Great Hearth. It is only knee high, and people have begun to lower their voices near it.`,
   ],
+  arboretum: (_at, who) => [
+    `${who ? `${who} finished the arboretum` : 'The arboretum is finished'}. There are oaks in it no taller than a boot, and people have already begun to argue over names for them.`,
+    `The arboretum is up${who ? `, thanks to ${who}` : ''}: a whole wood under one roof. Nobody has to walk into the snow for a plank any more, though some still do.`,
+  ],
   tree: (at) => [
     `A little evergreen was planted to the ${bearing(at)} and hung with lanterns. It does nothing useful, and everyone approves of it.`,
     `The first lantern tree is lit. Several people walked home the long way round to see it.`,

@@ -34,8 +34,10 @@ export const nodeRect = (n: { kind: NodeKind; x: number; z: number }): TileRect 
 
 /** Sites are centred on a tile corner and fill 2x2 tiles, like large deposits. */
 export const siteRect = ({ x, z }: Vec2): TileRect => ({ x0: x - 1, y0: z - 1, x1: x, y1: z });
+/** Paving and saplings are marked out tile by tile. */
+export const isTile = (kind: Plan['kind']): kind is 'paving' | 'sapling' => kind === 'paving' || kind === 'sapling';
 export const planRect = ({ kind, tx, ty }: Pick<Plan, 'kind' | 'tx' | 'ty'>): TileRect =>
-  (kind === 'paving' ? { x0: tx, y0: ty, x1: tx, y1: ty } : footprint(kind, tx, ty));
+  (isTile(kind) ? { x0: tx, y0: ty, x1: tx, y1: ty } : footprint(kind, tx, ty));
 
 export const CENTRE: Vec2 = { x: MAP_SIZE / 2, z: MAP_SIZE / 2 };
 

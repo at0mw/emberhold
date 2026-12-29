@@ -51,10 +51,10 @@ const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
 /** What visibly changes with the age, and so deserves a flourish. */
-const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'barracks', 'turret']);
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
-const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse']);
+const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum']);
 
 const approach = (value: number, goal: boolean, step: number): number => (goal ? Math.min(1, value + step) : Math.max(0, value - step));
 const ease = (k: number): number => k * k * (3 - 2 * k);
@@ -102,7 +102,7 @@ export class Buildings {
 
   /** The dome a spot is under, if any. */
   domeAt(x: number, z: number): BuildingView | null {
-    for (const v of this.views.values()) if (v.kind === 'greenhouse' && v.built && Math.hypot(v.x - x, v.z - z) < DOME_REACH) return v;
+    for (const v of this.views.values()) if (BUILDINGS[v.kind].farmSlots && v.built && Math.hypot(v.x - x, v.z - z) < DOME_REACH) return v;
     return null;
   }
 
@@ -112,7 +112,7 @@ export class Buildings {
   /** Decide what the player may see into, and what is in the way of it. */
   private look(b: Building, v: BuildingView, state: Readonly<GameState>, session: Session, view: View): void {
     const p = v.pose, { size } = BUILDINGS[b.kind], step = Math.min(view.dt, 0.05) / OPEN_TIME;
-    const guests = this.guests.get(b.id), farming = b.kind === 'greenhouse' ? b.workerIds : [];
+    const guests = this.guests.get(b.id), farming = BUILDINGS[b.kind].farmSlots ? b.workerIds : [];
     const holds = (id: number) => farming.includes(id) || (guests?.some((u) => u.id === id) ?? false);
     const pointed = session.hoverId !== null && (session.hoverId === b.id || holds(session.hoverId));
     v.hovered = pointed ? v.hovered + view.dt : 0;
@@ -173,6 +173,7 @@ export class Buildings {
     p.fitProgress = b.outfitting[0]?.progress ?? 0;
     p.stage = b.kind === 'hearth' ? state.hearth.stage : 0;
     p.raising = b.kind === 'hearth' ? state.hearth.raising : null;
+    p.pressing = damp(p.pressing, b.pressing && b.workerIds.length ? 1 : 0, 1.5, dt);
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }

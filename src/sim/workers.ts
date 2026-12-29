@@ -2,6 +2,7 @@ import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { dig, paceAt } from './deposits';
+import { tendDome } from './domes';
 import { finishStage, isUnfinished, raise } from './greatHearth';
 import { isExplored } from './exploration';
 import { reachDoor } from './homes';
@@ -9,7 +10,7 @@ import { idleAway } from './leisure';
 import { approach, clearGoal, faceToward, setGoal } from './movement';
 import { practise, workFactor } from './people/skills';
 import { layRoad } from './roads';
-import { NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED, WINTER } from './tuning';
+import { NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED } from './tuning';
 import { nextSource } from './work';
 import { DT, leaveShelter, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
@@ -58,7 +59,7 @@ export const gatherOrder = (node: ResourceNode): Order =>
 /** Forgets who has left each dome. */
 export function updateDomes(w: World) {
   for (const b of w.state.buildings.values()) {
-    if (b.kind === 'greenhouse') b.workerIds = b.workerIds.filter((id) => isInDome(w, id, b));
+    if (BUILDINGS[b.kind].farmSlots) b.workerIds = b.workerIds.filter((id) => isInDome(w, id, b));
   }
 }
 
@@ -160,9 +161,12 @@ function nearestBuilding(w: World, from: Vec2, accept: (b: SimBuilding) => boole
   return best;
 }
 
+/** Marked trees come before others up to this many tiles nearer. */
+const MARKED_FIRST = 12;
+
 /** Nearest known, reachable deposit of a kind (or any kind), preferring ones that are not already crowded. */
 export function findNode(
-  w: World, u: SimUnit, kind: NodeKind | null, near: Vec2, radius: number, exclude?: number,
+  w: World, u: SimUnit, kind: NodeKind | null, near: Vec2, radius: number, exclude?: number, accept: (node: ResourceNode) => boolean = () => true,
 ): ResourceNode | null {
   const crowd = new Map<number, number>();
   for (const { order } of w.state.units.values()) {
@@ -171,9 +175,9 @@ export function findNode(
   const from = tileAt(u.x, u.z);
   let best: ResourceNode | null = null, bestScore = Infinity;
   for (const node of w.state.nodes.values()) {
-    if (node.id === exclude || (kind && node.kind !== kind)) continue;
+    if (node.id === exclude || (kind && node.kind !== kind) || (node.young && !node.marked) || !accept(node)) continue;
     const d = distance(node, near);
-    const score = d + (crowd.get(node.id) ?? 0) * (node.kind === 'pine' ? 1.5 : 0.3);
+    const score = d - (node.marked ? MARKED_FIRST : 0) + (crowd.get(node.id) ?? 0) * (node.kind === 'pine' ? 1.5 : 0.3);
     if (d > radius || score >= bestScore || !isExplored(w, node) || !w.nav.canReachRect(from, nodeRect(node))) continue;
     best = node;
     bestScore = score;
@@ -268,7 +272,7 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   u.activity = 'farming';
   standAtSlot(w, u, b);
   if (!b.operational) return;
-  w.state.stock.food += GATHER.farmFoodPerSecond * (1 - WINTER.harvest * w.winter) * workFactor(u, 'farming') * DT;
+  tendDome(w, b, workFactor(u, 'farming'));
   practise(w, u, 'farming', DT);
 }
 

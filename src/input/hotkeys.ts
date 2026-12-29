@@ -61,7 +61,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       return;
     }
     // On its own Alt would open the browser's menu bar; here it lifts paving.
-    if (key === 'Alt' && session.paving) return event.preventDefault();
+    if (key === 'Alt' && (session.paving || session.woods)) return event.preventDefault();
     // Leave browser shortcuts such as cmd+R alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
@@ -95,7 +95,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     if (letter === 'P') { session.paused = true; return; }
     if (letter === 'G' && shiftKey) { if (!repeat) controller.goalsOpen = !controller.goalsOpen; return; }
     if (letter === 'Y' && shiftKey) { if (!repeat) controller.showHappening(!controller.happeningOpen, true); return; }
-    // The Great Hearth: H alone is taken by those who would build it.
+    // The Great Hearth, the woods and the Arboretum: the letters alone are taken.
     if (shiftKey && press(`⇧${letter}`)) return;
     if (letter === 'N' && shiftKey) { if (!repeat) controller.jobsOpen = !controller.jobsOpen; return; }
     if (letter === 'J' && shiftKey) { if (!repeat) controller.setBook(true); return; }

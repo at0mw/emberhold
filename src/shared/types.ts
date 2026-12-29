@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -152,8 +152,10 @@ export interface Building {
   outfitting: { unitId: number; outfit: Outfit; progress: number }[];
   /** Habitats: unit ids that live here (at most BuildingDef.beds). */
   residentIds: number[];
-  /** Greenhouse workers currently tending. */
+  /** People currently at work in a dome, see BuildingDef.farmSlots. */
   workerIds: number[];
+  /** Synthesisers: turning food and coal into wood, for as long as there is plenty of both. */
+  pressing: boolean;
 }
 
 export interface ResourceNode {
@@ -162,7 +164,14 @@ export interface ResourceNode {
   x: number; z: number;
   amount: number;
   maxAmount: number;
+  /** Trees still growing: `amount` rises to `maxAmount`. Nobody fells them unasked, and buildings may stand in their place. */
+  young: boolean;
+  /** Trees the player wants cleared for good. */
+  marked: boolean;
 }
+
+/** Where a tree stood. Another comes up from the roots while the woods around it live, see WOODS. */
+export interface Stump { x: number; z: number; /** Seconds of good conditions still needed. */ wait: number }
 
 export interface WaveInfo {
   /** Number of the next (or, while `active`, current) wave, starting at 1. */
@@ -293,7 +302,8 @@ export interface Entry {
 /** A see-through outline of something to build later. Costs nothing, blocks nothing. */
 export interface Plan {
   id: number;
-  kind: BuildingKind | 'paving';
+  /** Paving and saplings take one tile and are paid for as they are laid or planted. */
+  kind: BuildingKind | 'paving' | 'sapling';
   tx: number; ty: number;
   /**
    * False: only an idea, never built by itself. True: approved, and started as soon as the stock can pay
@@ -352,6 +362,8 @@ export interface GameState {
   enemies: Map<number, Enemy>;
   buildings: Map<number, Building>;
   nodes: Map<number, ResourceNode>;
+  /** By tile, [ty * MAP_SIZE + tx]. */
+  stumps: Map<number, Stump>;
   /** °C added above ambient per tile, row-major [ty * MAP_SIZE + tx]; negative in the deep wilds, see WILDS. Temperature = ambient + heat. */
   heat: Float32Array;
   /** Increments whenever `heat` changes, so the renderer can re-upload lazily. */
@@ -393,6 +405,10 @@ export type Command =
    * `lift` takes laid paving up for a refund, and marks off, both at once and without workers.
    */
   | { type: 'pave'; tiles: { tx: number; ty: number }[]; lift: boolean; unitIds?: number[] }
+  /** Marks trees to be cleared, roots and all, or lets them stand; `unitIds`, if any, go and start at once. */
+  | { type: 'fell'; nodeIds: number[]; marked: boolean; unitIds?: number[] }
+  /** Marks every legal tile given as an approved sapling, for villagers to plant; `unitIds`, if any, go and start at once. */
+  | { type: 'replant'; tiles: { tx: number; ty: number }[]; unitIds?: number[] }
   /** Outlines each legal spot given, partial success being fine. Works for ages not reached yet. */
   | { type: 'plan'; kind: Plan['kind']; at: { tx: number; ty: number }[] }
   /** `workerIds` go and build what they can afford at once; empty leaves it to whoever is free. */
@@ -442,6 +458,7 @@ export type GameEvent =
   | { type: 'emerged'; enemyId: number; burrowId: number; at: Vec2 }
   | { type: 'burrowStirring'; burrowId: number; at: Vec2 }
   | { type: 'paved'; at: Vec2 }
+  | { type: 'planted'; at: Vec2 }
   | { type: 'storyWritten'; entryId: number }
   | { type: 'waveCleared'; number: number }
   | { type: 'stormWarning' | 'stormStart' | 'stormEnd' }
@@ -472,7 +489,9 @@ export interface GamePort {
   canPlace(kind: BuildingKind, tx: number, ty: number): CommandResult;
   /** Whether paving may be laid on the tile: explored, in bounds, not under a resource or building, not paved yet. */
   canPave(tx: number, ty: number): CommandResult;
-  /** As canPlace or canPave, but ignoring the age and refusing overlap with other plans. */
+  /** Whether a sapling may be planted on the tile. */
+  canReplant(tx: number, ty: number): CommandResult;
+  /** As canPlace, canPave or canReplant, but ignoring the age and refusing overlap with other plans. */
   canPlan(kind: Plan['kind'], tx: number, ty: number): CommandResult;
   /** 0..COMFORT.most: how pleasant the surroundings of a point are at the current age. */
   comfortAt(x: number, z: number): number;

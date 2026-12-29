@@ -28,6 +28,8 @@ import { updateSpring } from './spring';
 import { advanceTier } from './tier';
 import { updateUpkeep } from './upkeep';
 import { updateWarmth } from './warmth';
+import { replantRefusal, updateWoods } from './woods';
+import { updatePresses } from './domes';
 import { prepareWaves, updateWaves } from './waves';
 import { createWorld, DT, isAdult, type World } from './world';
 
@@ -56,6 +58,7 @@ function operate(world: World): Simulation {
     dispatch: (command) => dispatch(world, command),
     canPlace: (kind, tx, ty) => verdict(placeRefusal(world, kind, tx, ty)),
     canPave: (tx, ty) => verdict(paveRefusal(world, tx, ty)),
+    canReplant: (tx, ty) => verdict(replantRefusal(world, tx, ty)),
     canPlan: (kind, tx, ty) => verdict(planRefusal(world, kind, tx, ty)),
     comfortAt: (x, z) => surroundings(world, { x, z } satisfies Vec2).comfort,
     drainEvents: () => world.events.splice(0),
@@ -99,6 +102,8 @@ function live(w: World) {
   updateWaves(w);
   if (w.tick % TICK_RATE !== 0) return;
   updateUpkeep(w);
+  updateWoods(w);
+  updatePresses(w);
   updateSites(w);
   updateSickness(w);
   updateLives(w);

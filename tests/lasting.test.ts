@@ -285,6 +285,8 @@ describe('a long game', () => {
       // This one is about soundness: it is not allowed to end early.
       const [core] = h.buildings('core');
       if (core) core.hp = Math.max(core.hp, 1500);
+      // Nor to run dry of steel, as it does when the nearest wreck is used up before there is a Depot beside it.
+      h.state.stock.steel = Math.max(h.state.stock.steel, 60);
       if (h.state.population < 8 || t % 5 === 0) for (const u of h.state.units.values()) if (u.downed === null) u.hp = Math.max(u.hp, 40);
       if (h.state.happening) {
         const { kind, choices, fallback, text, title } = h.state.happening;

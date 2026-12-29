@@ -39,7 +39,7 @@ export const BURROWS = {
 export const JOBS: Record<JobKind, { name: string; description: string }> = {
   food: { name: 'Food', description: 'Tends a dome with room, else gathers from supply caches.' },
   coal: { name: 'Coal', description: 'Digs the nearest safe coal seam.' },
-  wood: { name: 'Wood', description: 'Fells the nearest safe trees.' },
+  wood: { name: 'Wood', description: 'Clears marked trees, works in an Arboretum, else fells the nearest safe trees.' },
   steel: { name: 'Steel', description: 'Salvages the nearest safe wreck.' },
   building: { name: 'Building', description: 'Mends what is badly damaged, raises what is planned, then mends the rest.' },
 };
@@ -143,7 +143,9 @@ export interface BuildingDef {
   beds?: number;
   outfits?: Outfit[];
   dropOff?: boolean;
+  /** Domes: places to work in, and what comes of it. */
   farmSlots?: number;
+  grows?: 'food' | 'wood';
   weapon?: Weapon;
 }
 export interface Weapon { damage: number; range: number; cooldown: number; splash?: number }
@@ -152,7 +154,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
   habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
   depot: { name: 'Depot', description: 'Drop-off point. From the Furnace Age, one beside a coal seam or wreck digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
-  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6 },
+  greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6, grows: 'food' },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
   turret: { name: 'Autocannon', description: 'Automated defence. Works in any cold.', hotkey: '6', size: 2, hp: 600, cost: { wood: 50, steel: 90 }, buildTime: 20, tier: 1, needsHeat: false, weapon: { damage: 14, range: 10, cooldown: 0.6 } },
@@ -161,6 +163,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   park: { name: 'Park', description: 'Benches, lanterns and living green. Lifts the spirits of everyone nearby.', hotkey: '9', size: 3, hp: 200, cost: { wood: 70, steel: 10 }, buildTime: 14, tier: 1, needsHeat: false },
   tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
   hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 3, needsHeat: false },
+  arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. In the Fusion Age it becomes a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
 };
 
 /**
@@ -169,7 +172,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
  */
 export const COMFORT = {
   /** Comfort given to points within `radius` of the centre, fading to 0 at its edge. Repeats of a kind count for less. */
-  park: { amount: 9, radius: 11 }, tree: { amount: 2.5, radius: 6 },
+  park: { amount: 9, radius: 11 }, tree: { amount: 2.5, radius: 6 }, arboretum: { amount: 4, radius: 9 },
   /** At most, when the ground within 4 tiles is well paved. */
   paving: 4,
   most: 18,
@@ -182,6 +185,35 @@ export const PAVING = {
   layTime: 0.4,
   speed: { 1: 1.25, 2: 1.4, 3: 1.6 } as Record<Tier, number>,
   names: { 1: 'Boardwalk', 2: 'Cobbled road', 3: 'Heated causeway' } as Record<Tier, string>,
+};
+
+/**
+ * Living woods. An ordinary tree leaves its roots behind and may come up again; one marked for clearing does not.
+ * Nothing sprouts within `clearOf` tiles of a building or road, nor, unless spring has come there, more than `seed`
+ * tiles from a grown tree.
+ */
+export const WOODS = {
+  hotkey: '⇧F', cost: { wood: 3 } as Cost,
+  /** Seconds for an average villager to plant one sapling. */
+  plantTime: 1.5,
+  /** Days before a stump sprouts, and from sapling to full grown. On land won back by spring both go `spring` times as fast. */
+  sproutDays: 2.5, growDays: 4, spring: 2.5,
+  /** Wood in a new sapling. */
+  sapling: 8,
+  clearOf: 3, seed: 5,
+  /** Grown trees among a tile and its eight neighbours from which it counts as inside the woods. */
+  thick: 3,
+  /** Walking in the thick of it takes up to this many times as long, for everyone. */
+  slowest: 2,
+  /** For people and the frozen alike, in the woods: seen from this share of the distance, taking this share of a blow. */
+  seen: 0.6, hurt: 0.7,
+  /** Share of its range a weapon has when either end of the shot is in the woods. */
+  range: 0.75,
+};
+/** Wood a second from each worker in an Arboretum. A Synthesiser presses more, from food and coal, whenever both are plentiful. */
+export const ARBORETUM = {
+  names: { 1: 'Arboretum', 2: 'Arboretum', 3: 'Synthesiser' } as Record<Tier, string>,
+  woodPerSecond: 0.42, pressed: 0.95, uses: { food: 0.16, coal: 0.14 } as Cost,
 };
 
 /** `cost` and `trainTime` are for changing into the outfit. */

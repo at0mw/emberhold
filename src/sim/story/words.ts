@@ -36,7 +36,7 @@ const BUILT: Record<BuildingKind, [string, string]> = {
   core: ['the Core', 'Cores'], habitat: ['a habitat', 'habitats'], depot: ['a depot', 'depots'], greenhouse: ['a greenhouse', 'greenhouses'],
   pylon: ['a heat pylon', 'heat pylons'], barracks: ['the armoury', 'armouries'], workshop: ['the workshop', 'workshops'],
   turret: ['an autocannon', 'autocannons'], barrier: ['a stretch of barrier', 'stretches of barrier'], park: ['a park', 'parks'], tree: ['a lantern tree', 'lantern trees'],
-  hearth: ['the Great Hearth', 'Great Hearths'],
+  hearth: ['the Great Hearth', 'Great Hearths'], arboretum: ['an arboretum', 'arboreta'],
 };
 /** "a depot and two autocannons". */
 export function buildings(kinds: BuildingKind[]) {

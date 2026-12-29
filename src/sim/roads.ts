@@ -1,9 +1,10 @@
-import { MAP_SIZE, PAVING, WORK_RADIUS } from '../shared/config';
-import { CENTRE, distance, inBounds, tileCentre } from './geometry';
+import { MAP_SIZE, PAVING, WOODS, WORK_RADIUS } from '../shared/config';
+import { CENTRE, distance, inBounds, isTile, tileCentre } from './geometry';
 import { clearGoal, faceToward, setGoal } from './movement';
 import { practise, workFactor } from './people/skills';
 import { layTile } from './paving';
 import { finishJob } from './workers';
+import { plantSapling } from './woods';
 import { DT, missingResource, type Order, type SimPlan, type SimUnit, type World } from './world';
 
 /** How far off a tile can be laid from. */
@@ -25,7 +26,8 @@ function isReady(w: World, tile: number) {
   const plan = w.state.plans.get(w.planned.get(tile) ?? -1);
   return plan !== undefined && isReadyPlan(plan);
 }
-const isReadyPlan = (p: SimPlan) => p.kind === 'paving' && p.approved && p.funded;
+const isReadyPlan = (p: SimPlan) => isTile(p.kind) && p.approved && p.funded;
+const kindAt = (w: World, tile: number) => w.state.plans.get(w.planned.get(tile) ?? -1)?.kind;
 const tileOf = ({ tx, ty }: SimPlan) => ty * MAP_SIZE + tx;
 
 function neighbours(tile: number, accept: (tile: number) => boolean) {
@@ -52,7 +54,7 @@ function others(w: World, except: SimUnit) {
   return { taken, at };
 }
 
-/** Where to start on what is marked: near by, at an end rather than in the middle, and away from others. */
+/** Where to start on the roads and saplings that are marked: near by, at an end rather than in the middle, and away from others. */
 export function findRoad(w: World, u: SimUnit, accept: (tile: number) => boolean, most = STRETCH): RoadOrder | null {
   const { taken, at } = others(w, u);
   const isFree = (t: number) => isReady(w, t) && !taken.has(t);
@@ -131,13 +133,14 @@ export function layRoad(w: World, u: SimUnit, order: RoadOrder) {
   u.activity = 'building';
   followRoad(w, u, order);
   practise(w, u, 'building', DT);
-  order.laid += (DT * workFactor(u, 'building')) / PAVING.layTime;
+  const isSapling = kindAt(w, tile) === 'sapling';
+  order.laid += (DT * workFactor(u, 'building')) / (isSapling ? WOODS.plantTime : PAVING.layTime);
   if (order.laid < 1) return;
-  if (missingResource(w, PAVING.cost)) {
+  if (missingResource(w, isSapling ? WOODS.cost : PAVING.cost)) {
     finishJob(u);
     return;
   }
-  layTile(w, tile);
+  (isSapling ? plantSapling : layTile)(w, tile);
   order.last = tile;
   nextTile(order);
 }

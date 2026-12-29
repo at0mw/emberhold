@@ -127,7 +127,7 @@ function plantForests(w: World, isClear: (p: Vec2) => boolean) {
     // Whole hundredths keep saved games small.
     const p = { x: tx + (50 + rng.int(21) - 10) / 100, z: ty + (50 + rng.int(21) - 10) / 100 };
     if (!inBounds(tx, ty) || distance(p, CENTRE) < CLEARING || !isClear(p)) return;
-    if (w.nav.isFree('unit', tileIndex(tx, ty))) addNode(w, 'pine', p.x, p.z);
+    if (w.nav.occupantAt(tileIndex(tx, ty)) === 0) addNode(w, 'pine', p.x, p.z);
   };
 
   const plantGrove = (angle: number) => {

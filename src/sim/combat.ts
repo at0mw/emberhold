@@ -11,6 +11,7 @@ import { hurtEnemy } from './enemies';
 import { search } from './sites';
 import { jam, wearGun } from './upkeep';
 import { postOf, waitIfFar } from './watch';
+import { blowTo, rangeTo, sightOf } from './woods';
 import { DT, leaveShelter, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** Turrets fire once aimed within this many radians. */
@@ -77,7 +78,7 @@ function weaponOf(u: SimUnit): Weapon {
 function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocated' | void {
   const enemy = acquire(w, u, weapon, post);
   if (enemy) {
-    const outOfReach = distance(u, enemy) > weapon.range + enemy.radius;
+    const outOfReach = distance(u, enemy) > rangeTo(w, u, enemy, weapon.range) + enemy.radius;
     const wall = outOfReach ? wallAhead(w, u, enemy) : null;
     if (wall) manWall(w, u, enemy, wall);
     else engage(w, u, enemy, weapon);
@@ -127,15 +128,16 @@ function manWall(w: World, u: SimUnit, enemy: SimEnemy, wall: Vec2) {
 function acquire(w: World, u: SimUnit, weapon: Weapon, anchor: Vec2, sleepersToo = false): SimEnemy | null {
   const sight = weapon.range + ENGAGE_MARGIN;
   const isNear = (e: SimEnemy) => (sleepersToo || !e.dormant) && distance(e, anchor) < LEASH + weapon.range;
+  const isSeen = (e: SimEnemy) => isNear(e) && distance(u, e) <= sightOf(w, e, sight);
   const current = u.targetId === null ? undefined : w.state.enemies.get(u.targetId);
-  if (current && isNear(current) && distance(u, current) <= weapon.range + ENEMIES[current.kind].radius) return current;
-  return w.enemyHash.nearest(u.x, u.z, sight, isNear);
+  if (current && isNear(current) && distance(u, current) <= rangeTo(w, u, current, weapon.range) + ENEMIES[current.kind].radius) return current;
+  return w.enemyHash.nearest(u.x, u.z, sight, isSeen);
 }
 
 function engage(w: World, u: SimUnit, enemy: SimEnemy, weapon: Weapon) {
   u.activity = 'attacking';
   u.targetId = enemy.id;
-  if (distance(u, enemy) > weapon.range + enemy.radius) {
+  if (distance(u, enemy) > rangeTo(w, u, enemy, weapon.range) + enemy.radius) {
     chase(w, u, enemy);
     return;
   }
@@ -155,10 +157,10 @@ function engage(w: World, u: SimUnit, enemy: SimEnemy, weapon: Weapon) {
 function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: UnitKind | 'turret', by: SimUnit | null = null): number {
   const at = { x: enemy.x, z: enemy.z };
   w.events.push({ type: 'shot', from: { x: from.x, z: from.z }, to: at, shooter });
-  let kills = hurtEnemy(w, enemy, weapon.damage, by) ? 1 : 0;
+  let kills = hurtEnemy(w, enemy, weapon.damage * blowTo(w, enemy), by) ? 1 : 0;
   if (!weapon.splash) return kills;
   w.enemyHash.near(at.x, at.z, weapon.splash + 1, (other) => {
-    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage, by)) kills++;
+    if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage * blowTo(w, other), by)) kills++;
   });
   return kills;
 }
@@ -173,7 +175,7 @@ export function updateTurrets(w: World) {
 function updateTurret(w: World, b: SimBuilding, weapon: Weapon) {
   b.cooldown = Math.max(0, b.cooldown - DT);
   const centre = buildingCentre(b);
-  const inRange = (e: SimEnemy) => !e.dormant && distance(e, centre) <= weapon.range + e.radius;
+  const inRange = (e: SimEnemy) => !e.dormant && distance(e, centre) <= rangeTo(w, centre, e, weapon.range) + e.radius;
   let target = b.targetId === null ? undefined : w.state.enemies.get(b.targetId);
   if (!target || !inRange(target)) target = w.enemyHash.nearest(centre.x, centre.z, weapon.range + 1, inRange) ?? undefined;
   b.targetId = target?.id ?? null;

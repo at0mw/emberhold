@@ -16,6 +16,7 @@ const COMFORT_FELT = { home: 0.6, here: 0.4 };
 const PLEASURES: Record<ComfortSource, string[]> = {
   park: ['I took my boots off in the park. Only for a second.', 'Someone saved me a seat by the ferns.', 'There is a green bit now. I walk past it on purpose.'],
   tree: ['The lights in our tree were on when I got up.', 'I counted the lanterns twice. All still glowing.', 'It smells of pine and warm wax out there.'],
+  arboretum: ['The big trees under the glass still have birds in them. I heard one.', 'I ate my lunch under a real oak.', 'It smells of leaves by the Arboretum. Actual leaves.'],
   paving: ['No more mud on my boots.', 'I can hear people coming home now. Proper footsteps.', 'I walked the whole street without falling over.'],
 };
 

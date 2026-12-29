@@ -6,12 +6,13 @@ import { buildingCentre, buildingRect, distance, rectDistance } from './geometry
 import { chase, clearGoal, faceToward, setGoal } from './movement';
 import { returnToLair, ROAM, stir, wakePack } from './packs';
 import { wither } from './spring';
+import { blowTo, sightOf } from './woods';
 import { DT, healthOf, hurtBuilding, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15, hearth: 1.6,
+  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1,
 };
 const EMITTER_LURE = 3;
 /** Breakers are sent for whatever keeps the others out. */
@@ -61,7 +62,7 @@ function lookForPrey(w: World, e: SimEnemy) {
   if (e.lair && distance(e, e.lair.at) > ROAM) return;
   const sight = e.lair ? WILD_SIGHT : areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
   if (sight === 0) return;
-  const prey = w.unitHash.nearest(e.x, e.z, sight, isPrey);
+  const prey = w.unitHash.nearest(e.x, e.z, sight, (u) => isPrey(u) && distance(e, u) <= sightOf(w, u, sight));
   if (!prey) return;
   e.targetUnit = prey.id;
   e.aggroUntil = w.state.time + AGGRO_SECONDS;
@@ -74,7 +75,7 @@ function hunt(w: World, e: SimEnemy, prey: SimUnit) {
     faceToward(e, prey);
     if (strike(e, weapon.cooldown)) {
       w.events.push({ type: 'melee', at: { x: prey.x, z: prey.z } });
-      hurtUnit(w, prey, weapon.damage * RANKS[e.rank].damage);
+      hurtUnit(w, prey, weapon.damage * RANKS[e.rank].damage * blowTo(w, prey));
     }
     return;
   }

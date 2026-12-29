@@ -38,6 +38,8 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Shift + 1 to 0', 'Pick a building. 4 to 0 work alone too'],
     ['Hold Shift', 'Keep placing, or fill a square with paving'],
     ['R  ·  Alt', 'Pave  ·  lift paving'],
+    ['Shift + F', 'Clear woods, plant saplings, or let trees stand'],
+    ['Shift + T', 'The Arboretum, from the Furnace Age'],
     ['Shift + H', 'The Great Hearth, in the last age'],
     ['Delete', 'Demolish (twice), or rub out an outline'],
   ]],
@@ -133,7 +135,7 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
   const past = shelf.any() && opener('Past stories', shelf.element);
   const lost = turnedAway();
   const turnedNote = lost && h('div', { class: 'title-turned', role: 'status' }, h('p', {}, `Your hold of ${lost.population} on day ${lost.day} ${lost.why === 'version'
-    ? 'was saved by an earlier version of the game. The world works differently now, with seasons, great goals and older people in it, so it cannot be carried on. Thank you for looking after them. This is a fresh start.'
+    ? 'was saved by an earlier version of the game. The world works differently now, with woods that grow back and can be walked in, so it cannot be carried on. Thank you for looking after them. This is a fresh start.'
     : 'was saved, but the save is damaged and cannot be opened, so this is a fresh start.'}`));
   const sparks = h('div', { class: 'sparks' }, ...Array.from({ length: 18 }, (_, i) => {
     const spark = h('i');

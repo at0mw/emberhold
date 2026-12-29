@@ -91,15 +91,16 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 - **The Great Hearth.** At the highest age, a monument built in stages. Each stage warms more land and draws a bigger raid.
 - **Bring back spring.** Relight old heat towers across the map. Each thaws its land for good: snow gives way to green and the woods return. Progress is visible on the whole map. Works with regrowth (round three). The nearest towers can be relit at once; those further out need stages of the Great Hearth, so home and expeditions take turns.
 
-## Round three: living woods (later)
-- **Regrowth.** Saplings slowly spread from surviving trees, never near buildings or roads. A forest felled to the last tree is gone unless replanted.
-- **Felling areas.** Drag over woods to mark them for clearing.
-- **Arboretum.** A second-age dome giving slow, steady wood and a little morale. In the third age it becomes a Synthesiser: synthetic wood pressed from plant fibre with heat, so wood competes with food and coal. Villagers who put wood first work there before going to the trees.
+## Round three: living woods (built)
+- **Regrowth.** A felled tree leaves a stump, which sprouts after a few days if grown trees stand within five tiles, never within three of a building or road. A forest felled to the last tree is gone unless replanted, or until a relit tower thaws the ground: there the woods come back by themselves, and faster.
+- **Felling areas.** Drag over woods to mark them for clearing. They go before other trees, roots and all, so nothing grows back.
+- **Replanting.** Drag over open ground to have saplings planted, for a little wood each. They work as outlines in plan mode too. Nobody fells a young tree unasked, and buildings and roads may replace one.
+- **Arboretum.** A second-age dome giving slow, steady wood and a little morale. In the third age it becomes a Synthesiser: synthetic wood pressed from plant fibre with heat, so wood competes with food and coal. Villagers who put wood first work there before going to the trees. It presses only while food and coal are both plentiful, or above what the player said to always keep, and is a plain Arboretum otherwise.
 
-## Round four: forests to walk into (later)
+## Round four: forests to walk into (built)
 - **Walkable woods.** Slow ground instead of a wall, with the canopy fading around your people as roofs do.
 - **Cover.** Harder to see and hit inside, but shorter range. Raiders get the same, so clearing the trees by your walls is a real choice.
-- **Risks.** Pathfinding, speed and balance: built and measured on its own.
+- **Risks.** Pathfinding, speed and balance. Measured against the version before: a tick takes as long as it did, and as many holds survive (see `docs/HANDOVER.md`).
 
 ## Round five: quests and what lies below (later)
 - **Collapse a burrow.** Take a party down to quieten one side for a few nights. The others send more, and it is dug open again, so raids never dry up.
@@ -126,3 +127,21 @@ First ideas, to be chosen from:
 | Woods | A felled forest grown back, a winter on Synthesiser wood alone |
 | Raids | A great raid without a loss, a champion brought down by hand |
 | Below | A burrow collapsed, what sends the raiders faced |
+
+## Round seven: walls (later)
+Asked for by the owner: more kinds of wall, with solid walls apart from thermal barriers and far tougher. Today the Thermal Barrier (1,000 health, 8 steel) is the only wall there is, and does every job.
+
+- **Walls stop, barriers burn.** A wall is solid to everyone, your own people too, and takes far more punishment than a barrier. A Thermal Barrier stays the clever one: your people pass through, the frozen burn on it, and it recharges, but it gives way much sooner.
+- **Kinds of wall.** First ideas, all numbers to be measured:
+
+| Wall | Age | Made of | For |
+|---|---|---|---|
+| Palisade | First | Wood | Cheap and quick, and a use for spare wood |
+| Stone and iron wall | Second | Steel and wood | The backbone of a hold, with several times a barrier's health |
+| Plated wall | Third | Much steel | Stands up to breakers and great raids |
+| Gate | First, better with each age | As the wall beside it | Opens for your people, shut to the frozen, weaker than the wall |
+
+- **Easy to live with.** Dragged out in lines like barriers and roads, joined at corners, planned as outlines, and raised in place to the next kind instead of torn down. Nobody may be walled in or out by mistake: say so before it is built.
+- **Damage you can see.** Health shows as cracks and gaps as well as a bar. Walls do not mend themselves; builders see to them, worst first.
+- **Never a way to win by sitting still.** Raiders go for gates and weak spots, and breakers for walls. A small hold behind a ring of walls must still have to grow, so this is measured against the walled-in style in `docs/HANDOVER.md`.
+- **To settle with the owner:** which kinds, and whether people can stand guard on top.

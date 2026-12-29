@@ -308,7 +308,8 @@ describe('movement', () => {
     h.state.explored.fill(1);
     // Nothing can be built where it climbed out.
     const [from] = h.state.wave.entries;
-    h.run(30, () => Math.hypot(husk.x - from.x, husk.z - from.z) > BURROWS.clearRadius + 5);
+    h.run(30, () => Math.hypot(husk.x - from.x, husk.z - from.z) > BURROWS.clearRadius + 5
+      && [...h.state.nodes.values()].every((n) => Math.hypot(husk.x - n.x, husk.z - n.z) > 4));
     const x = Math.floor(husk.x), y = Math.floor(husk.z);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;

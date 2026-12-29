@@ -13,11 +13,13 @@ export function groundRefusal(w: World, rect: TileRect): string | null {
   let blocker = 0, explored = true;
   eachTile(rect, (t) => {
     explored &&= w.state.explored[t] === 1;
-    blocker ||= w.nav.occupantAt(t);
+    const occupant = w.nav.occupantAt(t);
+    if (occupant && !w.state.nodes.get(occupant)?.young) blocker ||= occupant;
   });
   if (!explored) return 'Nobody has explored that ground yet';
   if (!blocker) return burrowRefusal(w, rect);
-  if (w.state.nodes.has(blocker)) return 'Resources are in the way';
+  const node = w.state.nodes.get(blocker);
+  if (node) return node.kind === 'pine' ? 'Trees are in the way. Mark them for clearing first' : 'Resources are in the way';
   return w.state.sites.has(blocker) ? 'Something old already stands there' : 'Another building is in the way';
 }
 

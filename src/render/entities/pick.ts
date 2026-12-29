@@ -57,7 +57,7 @@ export function pick(ndc: Vector2, camera: Camera, state: Readonly<GameState>, a
   // Outlines come last: whatever is really there wins.
   for (const plan of state.plans.values()) {
     const { x, z } = planCentre(plan);
-    box(plan.id, x, z, planSize(plan) / 2, plan.kind === 'paving' ? 0.02 : buildingModels[plan.kind].height * 0.6);
+    box(plan.id, x, z, planSize(plan) / 2, plan.kind === 'paving' ? 0.02 : plan.kind === 'sapling' ? 0.6 : buildingModels[plan.kind].height * 0.6);
   }
   return best;
 }

@@ -11,11 +11,12 @@ import { formationSlots } from './movement';
 import { orderInteract } from './orders';
 import { orderEquip } from './outfits';
 import { liftPaving, readTiles } from './paving';
-import { approve, erasePlans, markPaving, outline } from './plans';
+import { approve, erasePlans, markTiles, outline } from './plans';
 import { usePower } from './powers';
 import { setGuardDuty } from './watch';
 import { isOwnMaster, mostWilling, prioritise, resumeWork, seekWork, setTarget } from './work';
-import { goIdle, setOrder, updateDomes } from './workers';
+import { markTrees } from './woods';
+import { findNode, gatherOrder, goIdle, setOrder, updateDomes } from './workers';
 import { canWork, credit, missingResource, isAdult, isArmed, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
 
 const OK: CommandResult = { ok: true };
@@ -50,6 +51,8 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'target': return result(setTarget(w, command.resource, command.amount));
     case 'build': return build(w, command);
     case 'pave': return paveTiles(w, command);
+    case 'fell': return fell(w, command);
+    case 'replant': return result(markTiles(w, 'sapling', readTiles(command.tiles), crewOf(w, idsIn(command.unitIds))));
     case 'plan': return result(outline(w, command.kind, readTiles(command.at)));
     case 'approve': return approvePlans(w, command);
     case 'unplan': return result(erasePlans(w, command.planIds));
@@ -182,8 +185,24 @@ const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => ca
 
 function paveTiles(w: World, { tiles, lift, unitIds }: CommandOf<'pave'>) {
   if (lift) return result(liftPaving(w, readTiles(tiles)));
-  const crew = crewOf(w, Array.isArray(unitIds) ? unitIds : []);
-  return result(markPaving(w, readTiles(tiles), crew));
+  return result(markTiles(w, 'paving', readTiles(tiles), crewOf(w, idsIn(unitIds))));
+}
+
+const idsIn = (ids: unknown): number[] => (Array.isArray(ids) ? ids : []);
+
+function fell(w: World, { nodeIds, marked, unitIds }: CommandOf<'fell'>) {
+  const trees = markTrees(w, idsIn(nodeIds), !!marked);
+  if (trees.length === 0) return fail('No trees there');
+  if (!marked) return OK;
+  const crew = crewOf(w, idsIn(unitIds));
+  markOrdered(w, crew);
+  for (const u of crew) {
+    const tree = findNode(w, u, 'pine', u, Infinity, undefined, (n) => n.marked);
+    if (!tree) continue;
+    u.waiting = false;
+    setOrder(u, gatherOrder(tree));
+  }
+  return OK;
 }
 
 function approvePlans(w: World, { planIds, approved, workerIds }: CommandOf<'approve'>) {

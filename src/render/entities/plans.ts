@@ -10,7 +10,7 @@ import type { View } from './view';
 /** An idea is cool blue; approved, it warms towards the hold's own light. */
 export const IDEA: RGB = [0.3, 0.72, 1.35], APPROVED: RGB = [1.45, 0.72, 0.2], REFUSED: RGB = [1.5, 0.2, 0.12];
 
-export const planSize = (plan: Pick<Plan, 'kind'>): number => (plan.kind === 'paving' ? 1 : BUILDINGS[plan.kind].size);
+export const planSize = (plan: Pick<Plan, 'kind'>): number => (plan.kind === 'paving' || plan.kind === 'sapling' ? 1 : BUILDINGS[plan.kind].size);
 export const planCentre = (plan: Plan): Vec2 => ({ x: plan.tx + planSize(plan) / 2, z: plan.ty + planSize(plan) / 2 });
 
 /** Outlines of what the hold might become. Nothing here casts light, shadow or smoke. */
@@ -25,6 +25,7 @@ export class Plans {
       const chosen = session.selection.has(plan.id), hover = session.hoverId === plan.id;
       const colour = plan.approved ? APPROVED : IDEA, bright = chosen || hover ? 1.35 : strength;
       if (plan.kind === 'paving') this.paving(plan, x, z, colour, bright);
+      else if (plan.kind === 'sapling') this.sapling(x, z, colour, bright);
       else {
         this.fx.decal(Ring.Tile, x, z, size / 2 - 0.04, colour, 0.6 * bright, 0.05, 0.85, 0.03);
         this.outline(plan.kind, x, z, colour, bright, state.tier, t);
@@ -42,6 +43,18 @@ export class Plans {
     pen.look.warm = 0.05;
     pen.start(x, z, (tx + ty) % 2 ? Math.PI / 2 : 0).draw('paving.bearers');
     if ((tx + ty * 2) % 3 === 0) pen.start(x + 0.4, z - 0.4, tx * 1.7).draw('paving.peg');
+  }
+
+  /** A small tree drawn on the snow, where a real one will go. */
+  sapling(x: number, z: number, colour: RGB, bright: number): void {
+    this.fx.decal(Ring.Solid, x, z, 0.3, colour, 0.8 * bright, 0.05, 0.85, 0.03);
+    const { pen } = this, look = pen.look = defaultLook();
+    [look.r, look.g, look.b] = colour;
+    look.glow = bright * 1.5;
+    look.frost = 1;
+    pen.ghost = true;
+    pen.start(x, z, x * 7 + z).scale(0.4).draw('pine0');
+    pen.ghost = false;
   }
 
   /** What the player is about to build, solid enough to judge. */

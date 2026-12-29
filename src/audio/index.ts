@@ -28,6 +28,7 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
       break;
     }
     case 'buildingPlaced': playSfx('place', event.at); break;
+    case 'planted': playSfx('lay', event.at); break;
     case 'paved': playSfx('lay', event.at); break;
     case 'buildingComplete': playSfx('complete'); break;
     case 'buildingDestroyed': playSfx('collapse', event.at); break;

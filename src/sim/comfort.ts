@@ -3,7 +3,7 @@ import type { Vec2 } from '../shared/types';
 import { buildingCentre, distance, inBounds, tileAt, tileCentre, tileIndex } from './geometry';
 import type { World } from './world';
 
-export type ComfortSource = 'park' | 'tree' | 'paving';
+export type ComfortSource = 'park' | 'tree' | 'arboretum' | 'paving';
 export interface Surroundings {
   /** 0..COMFORT.most. */
   comfort: number;
@@ -25,13 +25,13 @@ export function surroundings(w: World, at: Vec2): Surroundings {
 }
 
 function assess(w: World, at: Vec2): Surroundings {
-  const given = { park: greenery(w, at, 'park'), tree: greenery(w, at, 'tree'), paving: COMFORT.paving * Math.min(1, pavedShare(w, at) / WELL_PAVED) };
+  const given = { park: greenery(w, at, 'park'), tree: greenery(w, at, 'tree'), arboretum: greenery(w, at, 'arboretum'), paving: COMFORT.paving * Math.min(1, pavedShare(w, at) / WELL_PAVED) };
   const best = (Object.keys(given) as ComfortSource[]).reduce((a, b) => (given[b] > given[a] ? b : a));
-  const total = (given.park + given.tree + given.paving) * COMFORT.byTier[w.state.tier];
+  const total = (given.park + given.tree + given.arboretum + given.paving) * COMFORT.byTier[w.state.tier];
   return { comfort: Math.min(COMFORT.most, total), best: total > 0 ? best : null };
 }
 
-function greenery(w: World, at: Vec2, kind: 'park' | 'tree') {
+function greenery(w: World, at: Vec2, kind: Exclude<ComfortSource, 'paving'>) {
   const { amount, radius } = COMFORT[kind];
   const gifts: number[] = [];
   for (const b of w.state.buildings.values()) {
@@ -47,7 +47,7 @@ function pavedShare(w: World, at: Vec2) {
   const tx = Math.floor(at.x), ty = Math.floor(at.z);
   for (let y = ty - PAVED_RADIUS; y <= ty + PAVED_RADIUS; y++) {
     for (let x = tx - PAVED_RADIUS; x <= tx + PAVED_RADIUS; x++) {
-      if (!inBounds(x, y) || (x - tx) ** 2 + (y - ty) ** 2 > PAVED_RADIUS ** 2 || !w.nav.isFree('unit', tileIndex(x, y))) continue;
+      if (!inBounds(x, y) || (x - tx) ** 2 + (y - ty) ** 2 > PAVED_RADIUS ** 2 || w.nav.occupantAt(tileIndex(x, y)) !== 0) continue;
       ground++;
       paved += w.state.paved[tileIndex(x, y)];
     }
