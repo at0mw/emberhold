@@ -8,6 +8,8 @@ export interface Engine {
   ambience: GainNode;
   /** Between the ambience and everything else, turned down for a moment to let an alarm through. */
   hush: GainNode;
+  /** Before that, for the wind to give way a little to the drums. */
+  dip: GainNode;
   music: GainNode;
   sfx: GainNode;
   /** Everything, before the limiter. */
@@ -113,11 +115,12 @@ export function createEngine(ctx: BaseAudioContext): Engine {
   const hush = bus(1);
   const ambience = ctx.createGain();
   ambience.gain.value = 0;
-  ambience.connect(hush);
+  const dip = ctx.createGain();
+  ambience.connect(dip).connect(hush);
   // Reverb returns through its own bus so effects keep their tail when music is off.
   reverb.connect(bus(0.55));
   const engine: Engine = {
-    ctx, music, reverb, output, ambience, hush, sfx: bus(1.25),
+    ctx, music, reverb, output, ambience, dip, hush, sfx: bus(1.25),
     noise: noiseBuffer(ctx, 5, false), brown: noiseBuffer(ctx, 5, true),
   };
   applyVolumes(engine);

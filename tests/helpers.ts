@@ -1,5 +1,5 @@
 import { BUILDINGS, FOUNDERS, MAP_SIZE, TICK_RATE } from '../src/shared/config';
-import type { Building, BuildingKind, Candidate, GameEvent, GameState, JobKind, NodeKind, Priority, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
+import type { Building, BuildingKind, Candidate, GameEvent, GameMode, GameState, JobKind, NodeKind, Priority, ResourceNode, SkillKind, Unit, UnitKind, Vec2 } from '../src/shared/types';
 import type { Simulation } from '../src/shared/view';
 import { createSimulation } from '../src/sim';
 import type { SimEnemy } from '../src/sim/world';
@@ -33,12 +33,12 @@ export function chooseFounders(pool: readonly Candidate[]): number[] {
   return chosen.map((c) => c.id);
 }
 
-/** A game with founders already settled, unless asked otherwise. `guarded` lands the best shot with a rifle. */
-export function harness(seed = 1, settled = true, guarded = false): Harness {
+/** An endless game with founders already settled, unless asked otherwise. `guarded` lands the best shot with a rifle. */
+export function harness(seed = 1, settled = true, guarded = false, mode: GameMode = 'endless'): Harness {
   const sim = createSimulation(seed);
   if (settled) {
     const candidateIds = chooseFounders(sim.state.founding!);
-    sim.dispatch({ type: 'settle', candidateIds, guardId: guarded ? candidateIds[0] : null });
+    sim.dispatch({ type: 'settle', candidateIds, guardId: guarded ? candidateIds[0] : null, mode });
   }
   return attach(sim);
 }

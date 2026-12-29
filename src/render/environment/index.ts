@@ -18,6 +18,8 @@ const TITLE_DRIFT = 0.02;
 
 const impactOf = (event: GameEvent, state: Readonly<GameState>): { at: Vec2; force: number } | null => {
   if (event.type === 'power' && event.power === 'flare') return { at: event.at, force: 1 };
+  if (event.type === 'hearthRaised') return { at: event.at, force: 0.4 + event.stage * 0.08 };
+  if (event.type === 'towerRelit') return isExplored(state, event.at.x, event.at.z) ? { at: event.at, force: 0.6 } : null;
   if (event.type === 'buildingDestroyed') return { at: event.at, force: 0.6 };
   if (event.type === 'death' && (event.entity === 'breaker' || event.entity === 'walker')) return { at: event.at, force: 0.45 };
   if (event.type === 'burrowStirring' && isExplored(state, event.at.x, event.at.z)) return { at: event.at, force: 0.5 };
@@ -81,15 +83,15 @@ export function createStage(canvas: HTMLCanvasElement, game: GamePort, session: 
       }
       rig.update(dt, elapsed);
       const { target, distance } = rig;
-      const halted = session.frozen || session.planning;
+      const halted = session.frozen;
       stillness = MathUtils.damp(stillness, halted ? 1 : 0, halted ? 5 : 8, dt);
       const worldDt = dt * (1 - stillness * 0.96);
       clock += worldDt;
-      mood.update(game.state, worldDt, clock);
+      mood.update(game.state, fields.thaw.at(target.x, target.z), worldDt, clock);
       fields.update(game.state, mood, dt, clock, session.started && !session.paused && !halted);
       terrain.update(game.state, session, target, distance, rig.forward, dt, session.paused || halted ? 0 : dt);
       lighting.update(game.state, mood, target, distance, events, dt, clock);
-      const wild = fields.wildAt(target.x, target.z);
+      const wild = fields.wildAt(target.x, target.z) * (1 - mood.spring);
       snowfall.update(mood, wild, rig.camera, target, worldDt);
       scene.environmentIntensity = 0.75 * (1 - mood.night * 0.72);
       post.render(scene, weatherScene, rig.camera, mood, { target, distance, wild, stillness, overlay: session.heatOverlay }, dt);

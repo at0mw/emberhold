@@ -1,6 +1,6 @@
 import { h, setClass, setText, setVar } from './dom';
 
-export function createBar(kind: 'hp' | 'warmth' | 'morale' | 'progress' | 'amount' | 'comfort', label: string) {
+export function createBar(kind: 'hp' | 'warmth' | 'morale' | 'progress' | 'amount' | 'comfort' | 'fever', label: string) {
   const value = h('em');
   const node = h('div', { class: `bar bar--${kind}`, label }, h('i'), h('span', {}, label), value);
   const setLevel = setVar(node, '--level');

@@ -1,6 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { NIGHT_START, POWERS } from '../../shared/config';
 import type { GameState } from '../../shared/types';
+import { SeasonBlend } from '../season';
 
 interface Keyframe {
   at: number;
@@ -35,6 +36,10 @@ const KEYS: Keyframe[] = [
 
 const STORM_FOG_DAY = new Color(0x7488a0);
 const STORM_FOG_NIGHT = new Color(0x12263f);
+/** What each season does to the light by day: the colours it leans towards, and how strongly at noon. */
+const MILD = { sun: new Color(0xffc988), sky: new Color(0xa9b4bc), ground: new Color(0x54483a), fog: new Color(0xb5b4aa) };
+const DEEP = { sun: new Color(0x9db4ff), sky: new Color(0x5566ae), ground: new Color(0x262b52), fog: new Color(0x7f8fc4) };
+const SPRING = { sun: new Color(0xffe2b0), sky: new Color(0x8db8d8), ground: new Color(0x4a5236), fog: new Color(0x9db3a4) };
 
 /** Everything about the current light and weather, derived from the simulation's clock each frame. */
 export class Mood {
@@ -48,6 +53,9 @@ export class Mood {
   exposure = 1;
   night = 0;
   storm = 0;
+  readonly season = new SeasonBlend();
+  /** 0..1: how much spring there is where the camera looks. */
+  spring = 0;
   /** 0..1 while Overdrive burns. */
   surge = 0;
   /** Distance the wind has blown since load, and its present speed in units/s. */
@@ -56,7 +64,9 @@ export class Mood {
 
   private readonly stormFog = new Color();
 
-  update(state: Readonly<GameState>, dt: number, elapsed: number): void {
+  update(state: Readonly<GameState>, spring: number, dt: number, elapsed: number): void {
+    this.season.update(state, dt);
+    this.spring = MathUtils.damp(this.spring, spring, 1.6, dt);
     const { timeOfDay, storm } = state.weather;
     const time = MathUtils.euclideanModulo(timeOfDay, 1);
     const next = Math.max(1, KEYS.findIndex((k) => k.at > time));
@@ -75,6 +85,8 @@ export class Mood {
     this.sunPower = mix(a.sunPower, b.sunPower) * (1 - storm * 0.7);
     this.skyPower = mix(a.skyPower, b.skyPower) * (1 + storm * 0.1);
 
+    this.tint(1 - storm * 0.75);
+
     const bearing = mix(a.bearing, b.bearing), elevation = mix(a.elevation, b.elevation);
     this.sunDirection.set(Math.cos(bearing), elevation * 1.5, Math.sin(bearing) - 0.4).normalize();
 
@@ -85,5 +97,21 @@ export class Mood {
     const gust = 0.75 + 0.25 * Math.sin(elapsed * 0.43) + 0.2 * Math.sin(elapsed * 1.13 + 2);
     this.windSpeed = (3 + storm * 21) * gust;
     this.windTravel += this.windSpeed * dt;
+  }
+
+  /** Lean the light towards the season and the spring around, less so by night. `clear` is how much of the sky shows. */
+  private tint(clear: number): void {
+    const { mild, deep } = this.season, day = 1 - this.night, lean = (to: typeof MILD, k: number) => {
+      this.sunColor.lerp(to.sun, k * (0.12 + 0.68 * day));
+      this.skyColor.lerp(to.sky, k * (0.08 + 0.72 * day) * clear);
+      this.groundColor.lerp(to.ground, k * (0.1 + 0.5 * day));
+      this.fogColor.lerp(to.fog, k * (0.02 + 0.55 * day) * clear);
+    };
+    lean(MILD, mild);
+    lean(DEEP, deep);
+    lean(SPRING, this.spring * 0.8);
+    const { spring } = this;
+    this.sunPower *= 1 + (0.42 * mild - 0.36 * deep + 0.16 * spring) * day + 0.12 * (deep + spring) * this.night;
+    this.skyPower *= 1 + (0.06 * mild + 0.05 * spring) * day - 0.06 * deep;
   }
 }

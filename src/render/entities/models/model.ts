@@ -1,3 +1,4 @@
+import { HEARTH } from '../../../shared/config';
 import type { BuildingKind, Tier } from '../../../shared/types';
 import type { Fx, RGB } from '../core/fx';
 import type { Part, Pen } from '../core/parts';
@@ -30,6 +31,9 @@ export interface BuildingPose {
   walls: [number, number, number, number];
   /** Who lives here, for habitats. */
   home: HomePose | null;
+  /** For the Great Hearth: stages finished, and 0..1 of the one being raised. */
+  stage: number;
+  raising: number | null;
   /** Stable per-entity random 0..1. */
   seed: number;
 }
@@ -43,7 +47,7 @@ export interface HomePose {
 }
 
 export const idlePose = (tier: Tier): BuildingPose => ({
-  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, seed: 0,
+  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, stage: HEARTH.stages, raising: null, seed: 0,
 });
 
 export interface BuildingModel {
@@ -117,3 +121,10 @@ export function melted(pen: Pen, melt: number, draw: () => void): void {
   draw();
   look.melt = before;
 }
+
+/** Long splinter of old blue ice, growing along +y. */
+export const splinter = (s: Sculpt, r: number, h: number, put: Put, c: number = C.iceDeep) =>
+  s.group(put, () => s.cyl(r * 0.72, r, h * 0.6, 5, c, { y: h * 0.3, rough: r * 0.25 }).cone(r * 0.72, h * 0.45, 5, c, { y: h * 0.82 }));
+
+/** The slight shake of something being worked on. */
+export const tremble = (t: number, busy: boolean) => (busy ? Math.sin(t * 31) * 0.008 : 0);

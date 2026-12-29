@@ -8,7 +8,9 @@ import { CUT } from '../burrow-ground';
 import { isExplored } from '../entities/climate';
 import { FIELDS_GLSL, type Fields } from './fields';
 import { fbm, smoothstep, valueNoise } from './noise';
+import { Meadow } from './meadow';
 import { Paving, PAVING_GLSL } from './paving';
+import { SPRING_GLSL } from './spring';
 
 const MARGIN = 96;
 const EXTENT = MAP_SIZE + MARGIN * 2;
@@ -101,15 +103,22 @@ const SURFACE_GLSL = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vGroundNormal;
 
+  /** Spring at the pixel, set once like wild: it changes too slowly to matter to the slope. */
+  float spring;
+
   /** 1 = fresh snow, 0 = thawed ground. The edge follows the comfort line, frayed by noise. */
   float snowCover(vec2 p) {
     float fray = (texture2D(uNoise, p / 23.0).g - 0.5) * 24.0 + (texture2D(uNoise, p / 7.3).r - 0.5) * 34.0;
-    return 1.0 - smoothstep(-5.0, 13.0, uAmbient + heatAt(p) + fray);
+    float cover = 1.0 - smoothstep(-5.0, 13.0, uAmbient + heatAt(p) + fray);
+    // The mild wears it thin: heath and old earth show through on the rises.
+    if (uSeason.x > 0.01) cover -= uSeason.x * 0.85 * smoothstep(0.5, 0.66, texture2D(uNoise, p / 41.0).g * 0.62 + texture2D(uNoise, p / 9.0).r * 0.4) * cover;
+    return cover * (1.0 - smoothstep(0.1, 0.42, spring));
   }
 
   float tread(vec2 p) {
     float raw = texture2D(uTrail, p / MAP).r * (1.0 - step(0.001, outsideMap(p)));
-    return smoothstep(0.12, 0.75, raw + (texture2D(uNoise, p / 9.0).r - 0.5) * 0.5 * smoothstep(0.02, 0.2, raw));
+    // Deep winter fills in the paths almost as fast as they are trodden.
+    return smoothstep(0.12, 0.75, raw + (texture2D(uNoise, p / 9.0).r - 0.5) * 0.5 * smoothstep(0.02, 0.2, raw)) * (1.0 - 0.35 * uSeason.y);
   }
 
   /** How deep in the wilds the pixel is, set once before relief is called. */
@@ -135,7 +144,7 @@ const SURFACE_GLSL = /* glsl */ `
     float snow = snowCover(p);
     float pressed = tread(p);
     float mud = texture2D(uNoise, p / 8.0).r * 0.7 + texture2D(uNoise, p / 2.6).a * 0.16;
-    return mix(mud, dunes + (ridges * (1.0 + wild * 0.9) + ripples) * (1.0 - pressed * 0.8) + 0.55, snow) - pressed * 0.22 * snow;
+    return mix(mud, dunes * (1.0 + 0.3 * uSeason.y) + (ridges * (1.0 + wild * 0.9 + uSeason.y * 1.1) + ripples) * (1.0 - pressed * 0.8) + 0.55, snow) - pressed * 0.22 * snow;
   }
 
   float hash21(vec2 p) {
@@ -172,9 +181,10 @@ const SURFACE_GLSL = /* glsl */ `
 const SHADE_GLSL = /* glsl */ `
   vec2 p = vWorld.xz;
   float away = outsideMap(p);
+  spring = springAt(p);
   float cover = snowCover(p);
   float pressed = tread(p);
-  wild = wildAt(p);
+  wild = wildAt(p) * (1.0 - smoothstep(0.0, 0.3, spring));
   const float E = 0.11;
   float h0 = relief(p);
   vec2 slope = vec2(relief(p + vec2(E, 0.0)) - h0, relief(p + vec2(0.0, E)) - h0) / E;
@@ -190,7 +200,9 @@ const SHADE_GLSL = /* glsl */ `
   float grit = texture2D(uNoise, p / 1.7).a;
 
   float puddle = smoothstep(0.47, 0.36, texture2D(uNoise, p / 13.0).g + grain * 0.05) * smoothstep(0.35, 0.0, cover);
-  slope *= 1.0 - puddle;
+  float stream = spring > 0.1 && away <= 0.0 ? streamAt(p, spring) : 0.0;
+  puddle = max(puddle * (1.0 - 0.75 * smoothstep(0.6, 0.9, spring)), stream);
+  slope *= 1.0 - puddle * 0.94;
   // Out in the wilds the wind scours the snow down to old blue ice, split by pale cracks.
   float bare = texture2D(uNoise, toWind(p) * vec2(1.0 / 47.0, 1.0 / 21.0)).b * 0.6 + texture2D(uNoise, p / 19.0).g * 0.55;
   float scour = smoothstep(0.74 - wild * 0.22, 0.86 - wild * 0.2, bare) * smoothstep(0.08, 0.6, wild) * (1.0 - cliff);
@@ -206,7 +218,24 @@ const SHADE_GLSL = /* glsl */ `
   vec3 ground = mix(earth, slush, smoothstep(0.02, 0.4, cover));
   ground = mix(ground, snow, smoothstep(0.35, 0.8, cover));
   ground = mix(ground, slush * 0.95, pressed * 0.8 * smoothstep(0.2, 0.7, cover));
-  ground = mix(ground, earth * 0.55, puddle);
+  // Frost stands in the snow where the deep winter meets the last of the warmth.
+  ground *= mix(vec3(1.0), vec3(1.1, 1.0, 0.86), uSeason.x * cover);
+  ground = mix(ground, ground * vec3(0.86, 0.97, 1.12) + vec3(0.0, 0.012, 0.03), uSeason.y * cover);
+  ground = mix(ground, vec3(0.62, 0.78, 0.92) * (0.7 + grit * 0.5), uSeason.y * rim * 0.75);
+  float green = 0.0, bloom = 0.0;
+  if (spring > 0.1) {
+    ground *= 1.0 - 0.3 * smoothstep(0.1, 0.3, spring) * smoothstep(0.62, 0.4, spring);
+    green = smoothstep(0.36, 0.7, spring + (grain - 0.5) * 0.32) * (1.0 - pressed * 0.82) * (1.0 - cliff);
+    vec3 sward = turf(p) * (0.62 + grit * 0.75);
+    // Flowers as specks of their own while they are big enough, and as a blush over the meadow from afar.
+    vec2 cell = p * 3.4;
+    float speck = fwidth(cell.x) + fwidth(cell.y), seed = hash21(floor(cell) + 3.0);
+    bloom = bloomAt(p) * smoothstep(0.7, 0.95, spring) * green;
+    float head = step(1.0 - bloom * 0.5, seed) * smoothstep(0.26 + speck * 0.4, 0.12, length(fract(cell) - 0.5 + (vec2(fract(seed * 31.0), fract(seed * 57.0)) - 0.5) * 0.4));
+    sward = mix(sward, petal(p, seed), max(head * smoothstep(1.5, 0.6, speck), bloom * 0.2 * smoothstep(0.5, 1.4, speck)));
+    ground = mix(ground, sward, green);
+  }
+  ground = mix(ground, mix(earth * 0.55, vec3(0.05, 0.09, 0.105), stream), puddle);
   vec3 ice = mix(vec3(0.035, 0.055, 0.085), vec3(0.2, 0.28, 0.36), strata * strata);
   ground = mix(ground, ice, cliff);
   ground *= mix(vec3(1.0), vec3(0.66, 0.82, 1.03), wild * 0.85 * cover);
@@ -215,13 +244,14 @@ const SHADE_GLSL = /* glsl */ `
   ground = mix(ground, glaze, scour * 0.92);
 
   float px = max(length(dFdx(p)), length(dFdy(p)));
-  Paved paving = pave(p, px, uAmbient + heatAt(p), pressed);
+  Paved paving = pave(p, px, uAmbient + heatAt(p) + spring * 45.0, pressed);
   ground = mix(ground * (1.0 - paving.shade), paving.colour, paving.solid);
   groundNormal = normalize(mix(groundNormal, vec3(paving.lean.x, 1.0, paving.lean.y), paving.solid));
   diffuseColor.rgb = ground;
 
   float surfaceRoughness = mix(0.62, 0.92, smoothstep(0.2, 0.9, cover));
   surfaceRoughness = mix(surfaceRoughness, 0.42, max(rim * 0.8, pressed * 0.5 * cover));
+  surfaceRoughness = mix(surfaceRoughness, 0.94, green);
   surfaceRoughness = mix(surfaceRoughness, 0.1, puddle);
   surfaceRoughness = mix(surfaceRoughness, 0.45, cliff);
   surfaceRoughness = mix(surfaceRoughness, 0.16, scour * 0.85);
@@ -235,6 +265,7 @@ export class Terrain {
   /** `uGrid` is strength, reach, and the point it is centred on. */
   private readonly overlay = { uOverlay: { value: 0 }, uGrid: { value: new Vector4() }, uGridAt: { value: new Vector2() } };
   private readonly paving = new Paving();
+  private readonly meadow: Meadow;
 
   /** Unbroken snow over the burrows nobody has seen yet. */
   private readonly plugs: { at: Vec2; mesh: Mesh }[];
@@ -250,12 +281,14 @@ export class Terrain {
     };
     buildGround(burrows).forEach(lay);
     this.plugs = burrows.map(({ x, z }) => ({ at: { x, z }, mesh: lay(flat(new Shape(cut({ x, z }, CUT + 0.05)), -0.024)) }));
-    this.object.add(this.buildSpires());
+    this.meadow = new Meadow(fields, this.paving.uniforms);
+    this.object.add(this.buildSpires(), this.meadow.mesh);
   }
 
   /** `dt` is real time; `worldDt` stands still with the simulation. */
   update(state: Readonly<GameState>, session: Session, target: Vec2, distance: number, forward: Vec2, dt: number, worldDt: number): void {
     this.paving.update(state, worldDt);
+    this.meadow.update(target, distance);
     for (const { at, mesh } of this.plugs) mesh.visible = !isExplored(state, at.x, at.z);
     this.view.uViewTarget.value.set(target.x, target.z);
     this.view.uViewForward.value.set(forward.x, forward.z);
@@ -285,7 +318,7 @@ export class Terrain {
           vWorld = transformed;
           vGroundNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, upright));`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${FIELDS_GLSL}\n${PAVING_GLSL}\n${SURFACE_GLSL}`)
+        .replace('#include <common>', `#include <common>\n${FIELDS_GLSL}\n${SPRING_GLSL}\n${PAVING_GLSL}\n${SURFACE_GLSL}`)
         .replace('#include <map_fragment>', SHADE_GLSL)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRoughness;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * groundNormal);')
@@ -295,7 +328,12 @@ export class Terrain {
           outgoingLight *= peak > 0.55 ? (0.55 + 0.35 * (1.0 - exp(-(peak - 0.55) / 0.35))) / peak : 1.0;
           vec3 toCamera = normalize(cameraPosition - vWorld);
           float litness = dot(outgoingLight, vec3(0.33));
-          outgoingLight += vec3(0.8, 0.92, 1.0) * glitter(p, toCamera) * smoothstep(0.7, 1.0, cover) * (1.0 - pressed) * (1.0 - paving.solid) * (0.15 + litness * 2.2);
+          outgoingLight += vec3(0.8, 0.92, 1.0) * glitter(p, toCamera) * smoothstep(0.7, 1.0, cover) * (1.0 - pressed) * (1.0 - paving.solid) * (0.15 + litness * 2.2) * (1.0 + uSeason.y * 1.4);
+          if (stream > 0.01) {
+            // Glints running downstream.
+            float run = texture2D(uNoise, p / 5.0 + vec2(uTime * 0.05, uTime * 0.09)).b * texture2D(uNoise, p / 3.1 - vec2(uTime * 0.07, uTime * 0.02)).a;
+            outgoingLight += vec3(0.55, 0.72, 0.85) * smoothstep(0.3, 0.55, run) * stream * (1.0 - paving.solid) * (0.08 + litness * 1.6);
+          }
           outgoingLight += paving.glow;
           outgoingLight = mix(outgoingLight, overlayColour(p, outgoingLight), uOverlay * (1.0 - smoothstep(0.0, 2.0, away)) * 0.92);
           if (uGrid.x > 0.004) outgoingLight = mix(outgoingLight, vec3(0.5, 0.78, 1.0) * (0.55 + 0.25 * litness), min(gridAt(p), 1.0));

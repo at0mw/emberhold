@@ -1,12 +1,12 @@
-import { FINAL_WAVE } from '../../shared/config';
-import type { BuildingKind, ChapterKind, Fallen, GameEvent, Vec2 } from '../../shared/types';
+import { HEARTH } from '../../shared/config';
+import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResourceNode, Vec2 } from '../../shared/types';
 import { buildingCentre, CENTRE, distance } from '../geometry';
 import { homeOf } from '../homes';
-import { waveComposition } from '../waves';
 import { isWork } from '../workers';
 import { isAdult, isArmed, type SimSite, type SimUnit, type World } from '../world';
+import * as later from './later';
 import * as lines from './lines';
-import { hash } from './words';
+import { hash, horde, sides } from './words';
 
 /** Older lines beyond this many give way, turning points last. */
 export const MOST_ENTRIES = 240;
@@ -16,12 +16,25 @@ const DAILY = { building: 2, rescue: 2, death: 3, discovery: 3 };
 const ROAD = 12;
 /** Days between tellings of the same hardship. */
 const HARDSHIP_DAYS = 2;
+/** From here on a day is told in fewer lines, and only what matters of the everyday: so many small entries by so many days in. */
+const LONG_AGO = 12;
+const FEWER = [{ from: 30, most: 3 }, { from: LONG_AGO, most: 5 }];
+const EVERYDAY: ChapterKind[] = ['building', 'discovery', 'storm', 'rescue', 'quietNight', 'visitor', 'raid', 'raidWon', 'arrival'];
+/** Once so many days old, a page keeps its turning points and this many small lines. */
+const FADED = { after: 14, keeps: 3 };
+/** Never given up, however full the book. */
+const LASTING: ChapterKind[] = ['founding', 'goal', 'ending'];
+/** Nights between tellings of how quiet it was. */
+const QUIET_NIGHTS = 5;
+
+const isLate = (w: World) => w.state.weather.day >= LONG_AGO;
 
 interface Telling { people?: { id: number }[]; at?: Vec2 | null; major?: boolean }
 
 /** `options` are ways of saying the same thing; each is used once before any comes round again. */
 function write(w: World, kind: ChapterKind, key: string, options: string[], { people = [], at = null, major = false }: Telling = {}) {
   const { saga, state } = w;
+  if (!major && isLate(w) && EVERYDAY.includes(kind) && isFull(w)) return;
   const turn = saga.used[key] ?? 0;
   saga.used[key] = turn + 1;
   const text = options[(hash(key + saga.voice) + turn) % options.length];
@@ -29,8 +42,36 @@ function write(w: World, kind: ChapterKind, key: string, options: string[], { pe
   state.story.push({
     id, day: state.weather.day, time: state.time, kind, text, personIds: people.map((p) => p.id), at: at && { x: at.x, z: at.z }, major,
   });
-  if (state.story.length > MOST_ENTRIES) state.story.splice(Math.max(0, state.story.findIndex((e) => !e.major)), 1);
+  if (state.story.length > MOST_ENTRIES) giveWay(w);
   w.events.push({ type: 'storyWritten', entryId: id });
+}
+
+const isFull = ({ state: { story, weather: { day } } }: World) => {
+  let told = 0;
+  for (let i = story.length - 1; i >= 0 && story[i].day === day; i--) if (!story[i].major) told++;
+  return told >= FEWER.find((f) => day >= f.from)!.most;
+};
+
+/** The oldest small matter goes first, then the oldest turning point of the fullest page. */
+function giveWay({ state: { story } }: World) {
+  const small = story.findIndex((e) => !e.major);
+  if (small >= 0) { story.splice(small, 1); return; }
+  const pages = new Map<number, number>();
+  for (const { day } of story) pages.set(day, (pages.get(day) ?? 0) + 1);
+  const most = Math.max(...pages.values());
+  const at = story.findIndex((e) => pages.get(e.day) === most && !LASTING.includes(e.kind));
+  story.splice(Math.max(0, at), 1);
+}
+
+/** Every morning one old page is thinned out, so that a long story is still one to read. */
+function fade(w: World) {
+  const { state } = w;
+  const old = state.weather.day - FADED.after;
+  const small = state.story.filter((e) => e.day === old && !e.major);
+  const rank = (e: Entry) => EVERYDAY.indexOf(e.kind);
+  // What is not everyday at all comes first.
+  const kept = new Set([...small].sort((a, b) => rank(a) - rank(b) || a.id - b.id).slice(0, FADED.keeps));
+  state.story = state.story.filter((e) => e.day !== old || e.major || kept.has(e));
 }
 
 const toldToday = (w: World, kind: ChapterKind) => {
@@ -71,6 +112,8 @@ const areFamily = (a: SimUnit, b: SimUnit) =>
 /** To be called while they still have their home and their family still knows them. */
 export function tellDeath(w: World, u: SimUnit, cause: Fallen['cause']) {
   const { units, wave, weather } = w.state;
+  w.saga.season.died++;
+  if (cause === 'age') return tellPassing(w, u);
   if (toldToday(w, 'death') >= DAILY.death) {
     w.saga.dead.push({ person: u.person, id: u.id });
     return;
@@ -88,11 +131,41 @@ export function tellDeath(w: World, u: SimUnit, cause: Fallen['cause']) {
   }), { people: [u, ...(partner ? [partner] : []), ...children, ...parents], at: u, major: true });
 }
 
+function tellPassing(w: World, u: SimUnit) {
+  const { units } = w.state;
+  const partner = u.person.partnerId === null ? undefined : units.get(u.person.partnerId);
+  const children = [...units.values()].filter((o) => o.person.parentIds.includes(u.id));
+  const isFounder = u.person.since === 1 && u.person.parentIds.length === 0;
+  write(w, 'death', 'death age', later.oldAge({ person: u.person, partner: partner?.person ?? null, children: children.map((o) => o.person), isFounder }),
+    { people: [u, ...(partner ? [partner] : []), ...children], at: u, major: isFounder || children.length > 0 });
+}
+
+/** The deposits a hold lives from do not last, and it is said in good time. */
+export function tellRunningOut(w: World, node: ResourceNode, left: number) {
+  if (isNews(w, `${node.kind} out`, HARDSHIP_DAYS)) write(w, 'hardship', `${node.kind} out`, later.runningOut(node.kind === 'wreck', node, left, w.state.tier > 1), { at: node, major: left < 2 });
+}
+export const tellDeepSeam = (w: World, node: ResourceNode) => {
+  if (isNews(w, `${node.kind} deep`, Infinity)) write(w, 'building', `${node.kind} deep`, later.deepSeam(node.kind === 'wreck', node), { at: node, major: true });
+};
+
+export const tellOmen = (w: World) => write(w, 'raid', 'omen', later.omen(), { major: true });
+export const tellTooLate = (w: World, site: SimSite) => write(w, 'hardship', 'too late', later.tooLate(site.person!, site), { at: site });
+export const tellVisit = (w: World, kind: later.VisitKind, visit: later.Visit, at: Vec2 | null, people: SimUnit[] = []) =>
+  write(w, kind === 'all' || kind === 'one' ? 'arrival' : kind === 'send' ? 'rescue' : 'visitor', `visit ${kind}`, later.visit(kind, visit), { people, at, major: kind === 'all' });
+export const tellWedding = (w: World, isFeast: boolean, couple: SimUnit[]) =>
+  write(w, 'wedding', isFeast ? 'feast' : 'wedding', later.wedding(couple[0].person, couple[1].person, isFeast), { people: couple, at: CENTRE, major: isFeast });
+
+export function tellSickness(w: World, what: Parameters<typeof later.fever>[0], people: SimUnit[]) {
+  const { ill } = w.fate;
+  const died = w.state.fallen.filter((f) => f.cause === 'sickness' && f.day >= ill.since).length;
+  write(w, 'sickness', `fever ${what}`, later.fever(what, people.map((u) => u.person), ill.caught, died), { people });
+}
+
 export function tellDiscovery(w: World, finder: SimUnit, site: SimSite, found: SimUnit | null) {
   const matter = { finder: finder.person, at: site, loot: site.contents };
   if (found) write(w, 'arrival', 'survivor', lines.survivor({ ...matter, person: found.person, population: w.state.population }), { people: [found, finder], at: site, major: true });
   else if (site.kind !== 'survivor' && toldToday(w, 'discovery') < DAILY.discovery) {
-    write(w, 'discovery', site.kind, lines.discovery[site.kind](matter), { people: [finder], at: site, major: site.kind === 'den' });
+    write(w, 'discovery', site.kind, lines.discovery[site.kind](matter), { people: [finder], at: site, major: site.kind === 'den' || site.kind === 'tower' });
   }
 }
 
@@ -100,6 +173,10 @@ export function tellDiscovery(w: World, finder: SimUnit, site: SimSite, found: S
 export function updateStory(w: World, events: GameEvent[]) {
   const { state, saga } = w;
   for (const e of events) tell(w, e);
+  if (saga.cracked !== null) {
+    write(w, 'hardship', 'cracked', later.cracked(saga.cracked), { major: true });
+    saga.cracked = null;
+  }
   if (w.hungry && isNews(w, 'hunger', HARDSHIP_DAYS)) write(w, 'hardship', 'hunger', lines.hunger(state.population), { at: CENTRE });
   if (state.status !== 'playing') end(w);
   else if (saga.dead.length > 0 && !state.wave.active) buryTheRest(w);
@@ -118,6 +195,7 @@ function tell(w: World, e: GameEvent) {
   switch (e.type) {
     case 'arrived': {
       const u = units.get(e.unitId);
+      saga.season.came++;
       // Survivors are told of along with whoever found them.
       if (u && distance(e.at, CENTRE) < 25) write(w, 'arrival', 'arrival', lines.arrival(u.person, state.population), { people: [u], at: e.at });
       return;
@@ -129,6 +207,7 @@ function tell(w: World, e: GameEvent) {
     }
     case 'born': {
       const u = units.get(e.unitId)!;
+      saga.season.born++;
       const parents = u.person.parentIds.map((id) => units.get(id)!);
       const born = [...units.values()].filter((o) => o.person.parentIds.length > 0 && o !== u);
       const sibling = born.find((o) => o.person.parentIds[0] === u.person.parentIds[0]);
@@ -136,7 +215,7 @@ function tell(w: World, e: GameEvent) {
       write(w, 'birth', 'birth', lines.birth({
         person: u.person, mother: parents[0].person, father: parents[1].person, isFirst, sibling: sibling?.person ?? null,
         isRaid: state.wave.active, isStorm: weather.storm > 0.3, population: state.population,
-      }), { people: [u, ...parents], at: e.at, major: true });
+      }), { people: [u, ...parents], at: e.at, major: isFirst || !isLate(w) });
       return;
     }
     case 'grownUp': {
@@ -155,8 +234,12 @@ function tell(w: World, e: GameEvent) {
     case 'buildingDestroyed': saga.raid?.razed.push(e.kind); return;
     case 'waveIncoming': {
       saga.raid = { number: e.number, kills: [...units.values()].map((u) => [u.id, u.person.kills]), fallen: state.fallen.length, downed: [], saved: [], razed: [] };
-      write(w, 'raid', e.number === 1 ? 'first raid' : e.number === FINAL_WAVE ? 'last raid' : 'raid',
-        lines.raid(e.number, waveComposition(e.number), e.entries), { at: e.entries[0], major: e.number === FINAL_WAVE });
+      saga.season.raids++;
+      if (w.waves.tonight === 'great') {
+        write(w, 'raid', 'great raid', later.greatRaid(horde(w.waves.horde), sides(e.entries), w.waves.champions), { at: e.entries[0], major: true });
+      } else if (!isLate(w)) {
+        write(w, 'raid', e.number === 1 ? 'first raid' : 'raid', lines.raid(e.number, w.waves.horde, e.entries), { at: e.entries[0] });
+      }
       return;
     }
     case 'waveCleared':
@@ -182,8 +265,22 @@ function tell(w: World, e: GameEvent) {
       return;
     }
     case 'tierUp': if (e.tier !== 1) write(w, 'age', `age ${e.tier}`, lines.age(e.tier), { at: CENTRE, major: true }); return;
-    case 'nightfall':
-    case 'dawn': return tellRestOfBuilding(w);
+    case 'nightfall': return tellRestOfBuilding(w);
+    case 'dawn':
+      fade(w);
+      return tellRestOfBuilding(w);
+    case 'quietNight': if (isNews(w, 'quiet night', QUIET_NIGHTS)) write(w, 'quietNight', 'quiet night', later.quietNight(e.day, state.population), { at: CENTRE }); return;
+    case 'seasonChanged':
+      write(w, 'season', `season ${e.season}`, later.season({ ...saga.season, season: e.season, year: state.season.year, population: state.population }), { major: true });
+      saga.season = { born: 0, came: 0, died: 0, raids: 0 };
+      return;
+    case 'hearthRaised':
+      // The first is told as a building, the last as a goal.
+      if (e.stage > 1 && e.stage < HEARTH.stages) write(w, 'building', `hearth ${e.stage}`, later.hearthStage(e.stage), { at: e.at, major: true });
+      return;
+    case 'goalReached':
+      write(w, 'goal', `goal ${e.goal}`, later.goal(e.goal, state.population, state.mode === 'peaceful'), { people: [...units.values()], at: CENTRE, major: true });
+      return;
   }
 }
 
@@ -191,7 +288,7 @@ function tellBuilding(w: World, kind: BuildingKind, at: Vec2) {
   const { saga, state } = w;
   if (saga.built.includes(kind)) return;
   saga.built.push(kind);
-  if (toldToday(w, 'building') >= DAILY.building) {
+  if (kind !== 'hearth' && toldToday(w, 'building') >= DAILY.building) {
     saga.untold.push(kind);
     return;
   }
@@ -199,7 +296,7 @@ function tellBuilding(w: World, kind: BuildingKind, at: Vec2) {
     const site = order.type === 'build' && activity === 'building' ? state.buildings.get(order.buildingId) : undefined;
     return site !== undefined && distance(buildingCentre(site), at) < 0.01;
   });
-  write(w, 'building', kind, lines.building(kind, crew.map((u) => u.person), at), { people: crew, at });
+  write(w, 'building', kind, lines.building(kind, crew.map((u) => u.person), at), { people: crew, at, major: kind === 'hearth' });
 }
 
 function tellRestOfBuilding(w: World) {
@@ -219,10 +316,10 @@ function tellOutcome(w: World) {
   const everyone = [...[...units.values()].map(({ id, person }) => ({ id, person })), ...fallen.slice(raid.fallen)];
   const tallies = everyone.map((p) => ({ ...p, kills: p.person.kills - (before.get(p.id) ?? 0) })).sort((a, b) => b.kills - a.kills || a.id - b.id);
   const hero = tallies[0] && tallies[0].kills >= 2 && tallies[0].kills > (tallies[1]?.kills ?? 0) ? tallies[0] : null;
-  const lost = fallen.slice(raid.fallen);
+  const lost = fallen.slice(raid.fallen).filter((f) => f.cause !== 'age');
   const saved = [...new Set(raid.saved)].filter((id) => units.has(id));
   write(w, 'raidWon', lost.length > 0 ? 'costly raid' : raid.downed.length > 0 ? 'hard raid' : raid.razed.length > 0 ? 'rough raid' : 'clean raid', lines.outcome({
-    number: raid.number, enemies: Object.values(waveComposition(raid.number)).reduce((a, b) => a + b, 0),
+    number: raid.number, enemies: Object.values(w.waves.horde).reduce((a, b) => a + b, 0),
     lost: lost.map((f) => f.person), saved: saved.map((id) => units.get(id)!.person), razed: raid.razed,
     hero: hero && { person: hero.person, kills: hero.kills, isAlive: units.has(hero.id) }, isLight: !weather.isNight,
   }), { people: [...(hero ? [hero] : []), ...lost, ...saved.map((id) => ({ id })).filter((p) => p.id !== hero?.id)], at: CENTRE });
@@ -234,7 +331,7 @@ function end(w: World) {
   const { units, fallen, weather } = state;
   const living = [...units.values()];
   write(w, 'ending', state.status, lines.ending({
-    isWon: state.status === 'won', isCoreLost: living.some(isAdult), day: weather.day, isNight: weather.isNight,
-    people: living.map((u) => u.person), born: living.filter((u) => u.person.parentIds.length > 0).length, fallen: fallen.map((f) => f.person),
+    isCoreLost: living.some(isAdult), day: weather.day, isNight: weather.isNight,
+    people: living.map((u) => u.person), fallen: fallen.map((f) => f.person),
   }), { people: living, at: CENTRE, major: true });
 }

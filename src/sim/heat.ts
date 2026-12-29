@@ -1,8 +1,9 @@
-import { BUILDINGS, CLIMATE, DAY_LENGTH, EMBERS, MAP_SIZE, OVERDRIVE, TICK_RATE, TIERS, WILDS } from '../shared/config';
+import { BUILDINGS, CLIMATE, DAY_LENGTH, EMBERS, HEARTH, MAP_SIZE, OVERDRIVE, SPRING, TICK_RATE, TIERS, WILDS } from '../shared/config';
 import type { Building, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, CENTRE, distance, eachTile, tileCentre, tileIndex } from './geometry';
+import { nextDeepWinter, winterDepth } from './seasons';
 import { isRelit } from './sites';
-import { MIN_RELIGHT_COAL, RELIGHT_SECONDS } from './tuning';
+import { MIN_RELIGHT_COAL, RELIGHT_SECONDS, WINTER } from './tuning';
 import { DT, temperatureAt, type World } from './world';
 
 /** The bed of embers takes this many times longer to build up than to burn down. */
@@ -74,7 +75,19 @@ export function updateHeat(w: World) {
   for (const b of w.state.buildings.values()) b.operational = isOperational(w, b);
 }
 
+/** Spring takes the bite of the wilds away and gives some warmth back. */
+function warmThawed({ state: { heat, thaw } }: World) {
+  for (let t = 0; t < thaw.length; t++) {
+    if (thaw[t] === 0) continue;
+    const share = thaw[t] / 255;
+    heat[t] = WILD_COLD[t] * (1 - share) + SPRING.warmth * share;
+  }
+}
+
 export function emitterOutput(w: World, b: Building): { output: number; radius: number } | null {
+  // The Great Hearth burns by itself, whatever becomes of the Core.
+  const { stage } = w.state.hearth;
+  if (b.kind === 'hearth') return b.progress < 1 || stage === 0 ? null : { output: HEARTH.heat[stage], radius: HEARTH.radius[stage] };
   const heat = BUILDINGS[b.kind].heat;
   const glow = b.kind === 'core' ? w.hearth.core : w.hearth.pylon;
   if (!heat || b.progress < 1 || glow === 0) return null;
@@ -88,7 +101,18 @@ export function emitterOutput(w: World, b: Building): { output: number; radius: 
 export function coalDemand(w: World) {
   let total = 0;
   for (const b of w.state.buildings.values()) if (b.progress >= 1) total += BUILDINGS[b.kind].heat?.coalPerSecond ?? 0;
-  return total * (w.state.powers.overdrive.active > 0 ? OVERDRIVE.coalMultiplier : 1);
+  return total * (1 + WINTER.fuel * w.winter) * (w.state.powers.overdrive.active > 0 ? OVERDRIVE.coalMultiplier : 1);
+}
+
+/** What the present fires will burn through the next Deep Winter, or what is left of this one. */
+export function coalForWinter(w: World) {
+  const now = w.state.time / DAY_LENGTH, { from, to } = nextDeepWinter(now);
+  const overdrive = w.state.powers.overdrive.active > 0 ? OVERDRIVE.coalMultiplier : 1;
+  const mild = coalDemand(w) / overdrive / (1 + WINTER.fuel * w.winter);
+  const steps = 12, step = (to - from) / steps;
+  let days = 0;
+  for (let i = 0; i < steps; i++) days += (1 + WINTER.fuel * winterDepth(from + (i + 0.5) * step)) * step;
+  return Math.round(mild * days * DAY_LENGTH);
 }
 
 /** What the land itself takes away: nothing near the hold, more the deeper into the wilds. */
@@ -103,6 +127,7 @@ function rebuildHeatMap(w: World) {
 
 export function recomputeHeat(w: World) {
   w.state.heat.set(WILD_COLD);
+  if (w.state.thawVersion > 0) warmThawed(w);
   w.hottest = 0;
   for (const b of w.state.buildings.values()) {
     const emitter = emitterOutput(w, b);

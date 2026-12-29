@@ -27,6 +27,9 @@ import { Plans } from './plans';
 import { Pod, podParts } from './pod';
 import { Sites } from './sites';
 import { View } from './view';
+import { dressing } from './models/ages';
+import { Celebrations, celebrationParts } from './celebrations';
+import { Wildlife, wildlifeParts } from './wildlife';
 
 /**
  * Everything that stands on the terrain. Models are redrawn from state each frame through
@@ -41,6 +44,9 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   batch.register(podParts);
   batch.register(pavingParts);
   batch.register(burrowParts);
+  batch.register(wildlifeParts);
+  batch.register(dressing);
+  batch.register(celebrationParts);
 
   const pen = new Pen(batch);
   const fx = new Fx(scene);
@@ -56,6 +62,8 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const paving = new Paving(pen, fx, upgrade);
   const sites = new Sites(pen, fx, labels, effects);
   const burrows = new Burrows(pen, fx, effects);
+  const wildlife = new Wildlife(pen, fx);
+  const celebrations = new Celebrations(pen, fx);
   const plans = new Plans(pen, fx);
   const overlay = new Overlay(fx, labels, actors, buildings, plans);
 
@@ -77,7 +85,9 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   return {
     update(realFrame: Frame, camera: Camera) {
       const { state } = game;
-      const dt = session.paused || session.frozen || session.planning ? 0 : realFrame.dt;
+      // Exactly when the simulation stands still, and no other time: plan mode can be up while the fight goes on, and
+      // with a clock of its own at zero every flash of that fight would stay and pile onto the last.
+      const dt = session.paused || session.frozen ? 0 : realFrame.dt;
       clock += dt;
       const frame: Frame = { ...realFrame, dt, elapsed: clock };
       uniforms.uTime.value = clock;
@@ -94,6 +104,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
         effects.handle(event, recoil(event), (id) => actors.locate(id));
         sites.handle(event, state);
         burrows.handle(event, state);
+        celebrations.handle(event, state);
       }
       nodes.update(state, frame, view);
       paving.update(state, frame, view);
@@ -103,9 +114,11 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       buildings.update(state, frame, session, view);
       actors.update(state, frame, view);
       pod.update(state, frame);
+      wildlife.update(state, frame, view);
+      celebrations.update(state, frame, view, (id) => actors.locate(id));
       debris.update(frame.dt);
       overlay.update(game, session, view, realFrame.elapsed, frame.dt);
-      fx.end(frame.dt);
+      fx.end(frame.dt, realFrame.dt);
       labels.end();
       batch.end();
     },

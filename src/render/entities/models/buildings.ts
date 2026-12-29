@@ -1,18 +1,21 @@
+import type { BuildingKind, GameState } from '../../../shared/types';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
+import { aged, wear } from './ages';
 import { armouryModel } from './armoury';
 import { coreModel } from './core';
 import { barrierModel, pylonModel, turretModel } from './defences';
 import { greenhouseModel } from './greenhouse';
 import { habitatModel } from './habitat';
+import { hearthHeight, hearthModel } from './hearth';
 import { chimneySmoke, foundation, lampPost, lantern, part, snowdrift, window, type BuildingModel, type BuildingModels } from './model';
 import { parkModel, treeModel } from './park';
 
 const depot: BuildingModel = {
   height: 1.7,
   parts: {
-    depot: part((s) => {
+    ...aged('depot', (s) => {
       foundation(s, 2, C.timberDark);
       // Quonset shelter: ribbed half-barrel open at the front.
       s.group({ x: -0.26, z: -0.12 }, () => {
@@ -41,8 +44,8 @@ const depot: BuildingModel = {
       snowdrift(s, 0.3, { x: 0.3, y: 0.1, z: -0.84 });
     }),
   },
-  draw(pen, { on }, fx) {
-    pen.draw('depot');
+  draw(pen, { on, tier }, fx) {
+    wear(pen, 'depot', tier).draw(`depot.dress${tier}`);
     if (!fx) return;
     const p = pen.at(-0.26, 0.9, 0.35);
     fx.glow(p.x, p.y, p.z, 1.1, LIGHT.amber, 0.154 * on);
@@ -118,7 +121,10 @@ const workshop: BuildingModel = {
   },
 };
 
+/** How tall it stands now: only the Great Hearth grows after it is built. */
+export const heightOf = (kind: BuildingKind, { hearth }: Readonly<GameState>): number => (kind === 'hearth' ? hearthHeight(hearth.stage) : buildingModels[kind].height);
+
 export const buildingModels: BuildingModels = {
   core: coreModel, habitat: habitatModel, depot, greenhouse: greenhouseModel, barracks: armouryModel, workshop,
-  pylon: pylonModel, turret: turretModel, barrier: barrierModel, park: parkModel, tree: treeModel,
+  pylon: pylonModel, turret: turretModel, barrier: barrierModel, park: parkModel, tree: treeModel, hearth: hearthModel,
 };

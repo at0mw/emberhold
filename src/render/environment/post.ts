@@ -28,6 +28,12 @@ const AIR_FRAGMENT = /* glsl */ `
   uniform vec3 uSun;
   varying vec2 vUv;
 
+  /** Light adds up only so far: untouched while modest, then ever closer to a ceiling, however many lamps and flashes overlap. */
+  vec3 saturate(vec3 light, float knee, float most) {
+    float peak = max(light.r, max(light.g, light.b)), over = max(peak - knee, 0.0), room = most - knee;
+    return light * (min(peak, knee) + over * room / (over + room)) / max(peak, 1e-4);
+  }
+
   /** Light scattered towards the eye along a ray of given length by a point source (closed form). */
   float scatter(vec3 origin, vec3 dir, float len, vec3 source) {
     vec3 q = origin - source;
@@ -112,7 +118,7 @@ const AIR_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 colour = texture2D(uScene, vUv).rgb;
+    vec3 colour = saturate(texture2D(uScene, vUv).rgb, 1.6, 3.4);
     float depth = texture2D(uDepth, vUv).r;
     vec4 unprojected = uUnproject * vec4(vec3(vUv, depth) * 2.0 - 1.0, 1.0);
     vec3 world = unprojected.xyz / unprojected.w;
@@ -134,7 +140,11 @@ const AIR_FRAGMENT = /* glsl */ `
     float aurora = smoothstep(0.55, 1.0, curtain) * uNight * (1.0 - uStorm) * (1.0 - shelter) * (1.0 - uOverlayOn);
     colour += mix(vec3(0.0, 0.085, 0.07), vec3(0.03, 0.03, 0.12), texture2D(uNoise, world.xz / 190.0).r) * aurora * (0.25 + dot(colour, vec3(1.6)));
 
-    float wild = wildAt(world.xz) * (1.0 - uOverlayOn);
+    float spring = smoothstep(0.1, 0.6, thawAt(world.xz));
+    float wild = wildAt(world.xz) * (1.0 - uOverlayOn) * (1.0 - spring);
+    // Deep winter drains whatever no fire reaches; the mild and the green land keep their colours.
+    float bitter = uSeason.y * (1.0 - shelter) * (1.0 - spring) * (1.0 - uOverlayOn);
+    colour = mix(colour, dot(colour, vec3(0.3, 0.55, 0.15)) * vec3(0.72, 0.94, 1.3), bitter * 0.34);
     colour = mix(colour, dot(colour, vec3(0.3, 0.55, 0.15)) * vec3(0.55, 0.82, 1.22), wild * 0.42) * (1.0 - wild * 0.16);
 
     vec4 bank = stormBank(uEye, dir, len, world);
@@ -144,7 +154,7 @@ const AIR_FRAGMENT = /* glsl */ `
     float away = distance(world.xz, uTarget);
     float clear = mix(50.0, 25.0, uStorm) + max(uDistance - 30.0, 0.0) * mix(0.75, 0.55, uStorm);
     float fog = 1.0 - exp(-pow(away / clear, 2.4));
-    fog = max(fog, mix(0.06, 0.34, uStorm) * (1.0 - shelter * 0.75) + wild * 0.1);
+    fog = max(fog, (mix(0.06, 0.34, uStorm) + uSeason.y * 0.2 - uSeason.x * 0.04) * (1.0 - shelter * 0.75) * (1.0 - spring * 0.4) + wild * 0.1);
     fog = max(fog, smoothstep(10.0, 70.0, outsideMap(world.xz)) * 0.8);
     float mist = exp(-max(world.y, 0.0) / 5.0) * smoothstep(0.0, 18.0, outsideMap(world.xz)) * 0.45;
     fog = clamp(fog + mist * (1.0 - fog), 0.0, 1.0);
@@ -153,16 +163,23 @@ const AIR_FRAGMENT = /* glsl */ `
     vec2 lowVeil = world.xz - dir.xz / min(dir.y, -0.05) * -max(1.2 - world.y, 0.0);
     vec2 highVeil = world.xz - dir.xz / min(dir.y, -0.05) * -max(5.0 - world.y, 0.0);
     float drift = spindrift(lowVeil, 1.0, 0.9) * mix(0.34, 0.75, uStorm) + spindrift(highVeil, 0.62, 1.25) * mix(0.1, 0.6, uStorm);
-    drift *= (1.0 + wild * 1.1) * (1.0 - bank.a * 0.45) * (1.0 - shelter * 0.8) * (1.0 - uOverlayOn * 0.7);
+    drift *= (1.0 + wild * 1.1) * (1.0 - bank.a * 0.45) * (1.0 - shelter * 0.8) * (1.0 - uOverlayOn * 0.7) * (1.0 - spring * mix(0.95, 0.6, uStorm)) * (1.0 + uSeason.y * 0.7 - uSeason.x * 0.5);
 
     vec3 air = uFog * (0.92 + 0.16 * texture2D(uNoise, world.xz / 130.0 - WIND * uWindTravel * 0.004).r);
     colour = mix(colour, air, fog);
     colour = mix(colour, uFog * mix(1.6, 1.45, uStorm) + 0.014, clamp(drift, 0.0, 0.85));
 
+    // Soft mist lying in the hollows of the green land, warm by day.
+    if (spring > 0.0) {
+      vec2 drifting = lowVeil / 53.0 - WIND * uTime * 0.012;
+      float lying = smoothstep(0.42, 0.78, texture2D(uNoise, drifting).r * 0.65 + texture2D(uNoise, drifting * 2.7 + 0.2).g * 0.4) * exp(-max(world.y, 0.0) / 1.6);
+      colour = mix(colour, uFog * vec3(1.25, 1.2, 1.02) + 0.01, lying * spring * 0.2 * (1.0 - uOverlayOn) * (1.0 - bank.a));
+    }
+
     float haze = mix(0.0022, 0.0055, uStorm) * mix(0.45, 1.0, uNight) * (1.0 + uSurge * 0.5);
     vec3 halo = vec3(0.0);
     for (int i = 0; i < ${GLOW_COUNT}; i++) halo += uGlowColour[i] * scatter(uEye, dir, len, uGlowPosition[i].xyz);
-    colour += halo * haze * (1.0 - uOverlayOn * 0.7);
+    colour += saturate(halo * haze, 0.18, 0.5) * (1.0 - uOverlayOn * 0.7);
 
     gl_FragColor = vec4(max(colour, 0.0), 1.0);
   }
@@ -233,11 +250,21 @@ interface Shot {
   overlay: boolean;
 }
 
+/** Bloom that is the usual sum while small but never more than a veil, so whatever burns there can still be seen through it. */
+function tamed(bloom: UnrealBloomPass): UnrealBloomPass {
+  const { compositeMaterial } = bloom, end = compositeMaterial.fragmentShader.lastIndexOf('}');
+  compositeMaterial.fragmentShader = `${compositeMaterial.fragmentShader.slice(0, end)}
+    float peak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) / 0.55;
+    gl_FragColor.rgb /= sqrt(1.0 + peak * peak);
+  }`;
+  return bloom;
+}
+
 /** Scene (multisampled HDR) -> air -> snowfall -> bloom -> finish. */
 export class PostPipeline {
   private readonly scene: WebGLRenderTarget;
   private readonly air: WebGLRenderTarget;
-  private readonly bloom = new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.55, 0.95);
+  private readonly bloom = tamed(new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.55, 0.95));
   private readonly airQuad: FullScreenQuad;
   private readonly finishQuad: FullScreenQuad;
   private readonly airUniforms;
@@ -281,7 +308,7 @@ export class PostPipeline {
     air.uSun.value.copy(mood.sunDirection);
     air.uOverlayOn.value += ((overlay ? 1 : 0) - air.uOverlayOn.value) * (1 - Math.exp(-dt * 10));
     // The lens clears a little for a close look.
-    this.finishUniforms.uFrost.value = Math.max(mood.storm, wild * 0.45) * MathUtils.lerp(0.5, 1, MathUtils.smoothstep(distance, 5, 15));
+    this.finishUniforms.uFrost.value = Math.max(mood.storm, wild * 0.45, mood.season.deep * 0.3 * (1 - mood.spring)) * MathUtils.lerp(0.5, 1, MathUtils.smoothstep(distance, 5, 15));
     this.finishUniforms.uStill.value = stillness;
     this.finishUniforms.toneMappingExposure.value = mood.exposure;
     this.bloom.strength = 0.42 + mood.night * 0.12 + mood.surge * 0.2;

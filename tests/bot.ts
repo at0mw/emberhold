@@ -1,4 +1,4 @@
-import { BUILDINGS, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, TIERS, UNITS } from '../src/shared/config';
+import { BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, TIERS, UNITS } from '../src/shared/config';
 import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
 import { CENTRE, findSpot, type Harness } from './helpers';
 
@@ -28,15 +28,41 @@ export interface BotStyle {
   handsOff?: boolean;
   /** Whether armed people help with the work by day. */
   dayWork?: boolean;
+  /** Endless games: keeps building and arming with the hold's size, raises the Great Hearth and answers what comes up. */
+  settled?: boolean;
+  /** Half the guns and half the guards, and never mind the coal. */
+  careless?: boolean;
+  /** A few people in the first age behind boxed-in autocannons close to the Core, with a rifle or two. */
+  bunker?: boolean;
+  /** Takes in nobody once there are this many. */
+  most?: number;
 }
 
 /** Plays through the public command interface only, thinking once per second like a steady human. */
-export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true }: BotStyle = {}) {
+export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION }: BotStyle = {}) {
   const { sim, state } = h;
 
   const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
   const affordable = (cost: Cost) => (Object.keys(cost) as ResourceKind[]).every((k) => state.stock[k] >= cost[k]!);
   const planned = <T>(list: T[]) => list[Math.min(list.length, state.weather.day) - 1];
+  const guards = () => {
+    if (bunker) return state.weather.day < 4 ? 1 : 2;
+    const usual = settled && state.weather.day > GUARDS.length ? Math.max(10, Math.round(state.population * 0.45)) : planned(GUARDS);
+    return careless ? Math.ceil(usual / 3) : usual;
+  };
+  function wantedBuildings(): Partial<Record<BuildingKind, number>> {
+    const { day } = state.weather, { population } = state;
+    const goals = { ...planned(PLAN) };
+    if (settled && day > 5) {
+      goals.habitat = Math.max(goals.habitat ?? 0, Math.min(16, Math.ceil((population + 3) / 4)));
+      goals.greenhouse = Math.ceil(population / 15);
+    }
+    if (settled && day > PLAN.length) {
+      Object.assign(goals, { turret: Math.min(22, 10 + Math.floor((day - 9) * 0.6)), barrier: Math.min(44, 24 + (day - 9) * 2), park: 1 + Math.floor(population / 20), tree: 6 });
+    }
+    if (careless) { goals.turret = Math.ceil((goals.turret ?? 0) / 3); goals.barrier = 0; }
+    return goals;
+  }
   const fromHold = (n: Vec2) => distance(n, { x: CENTRE, z: CENTRE });
   const isAble = (u: Unit) => u.downed === null && u.kind !== 'child';
   /** Away on an expedition, and so spared other duties. */
@@ -54,6 +80,10 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     return u.activity === 'idle' ? 'idle' : 'build';
   }
 
+  /** Put by for the next stage of the Hearth. */
+  let saving: Cost = { wood: 0, steel: 0, coal: 0, food: 0 };
+  const coalWanted = () => (settled ? Math.max(400, state.coalBurn * (state.season.kind === 'cold' ? 600 : 330)) + saving.coal! : 400);
+
   function assignIdle() {
     const people = workers();
     const count: Record<string, number> = {};
@@ -62,16 +92,18 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
       if (u.activity !== 'idle') continue;
       const site = [...state.buildings.values()].find((b) => b.progress < 1 || b.hp < BUILDINGS[b.kind].hp * 0.7);
       if (site) { sim.dispatch({ type: 'interact', unitIds: [u.id], targetId: site.id }); continue; }
-      const hungry = state.stock.food < 220 || (state.stock.food < 500 && u.person.skills.farming > 5);
-      const farmers = Math.ceil(state.population / 6);
+      // Stores for some days, and more of them before the winter.
+      const larder = settled ? Math.max(220, state.population * (state.season.kind === 'mild' && state.season.day < 4 ? 16 : 26)) : 220;
+      const hungry = state.stock.food < larder + saving.food! || (state.stock.food < larder * 1.8 + saving.food! && u.person.skills.farming > 5);
+      const farmers = Math.ceil(state.population / (settled ? (state.season.kind === 'mild' ? 5 : 3.6) : 6));
       const dome = hungry && h.buildings('greenhouse').find((b) => b.operational && b.workerIds.length < BUILDINGS.greenhouse.farmSlots!);
       if (dome && (count.farm ?? 0) < farmers && sim.dispatch({ type: 'interact', unitIds: [u.id], targetId: dome.id }).ok) {
         count.farm = (count.farm ?? 0) + 1;
         continue;
       }
       const share: [ResourceKind, number][] = [
-        ['wood', state.stock.wood > 150 ? 0.4 : 0.9], ['steel', state.stock.steel > 400 ? 0.3 : 2],
-        ['coal', state.stock.coal > 400 ? 0.2 : state.stock.coal < 200 ? 1.6 : 0.9],
+        ['wood', state.stock.wood > 150 + saving.wood! ? 0.4 : 0.9], ['steel', state.stock.steel > 400 + saving.steel! ? 0.3 : bunker ? 4 : 2],
+        ['coal', state.stock.coal > coalWanted() ? 0.2 : state.stock.coal < coalWanted() / 2 ? 1.6 : 0.9],
       ];
       share.sort((a, b) => (count[a[0]] ?? 0) / a[1] - (count[b[0]] ?? 0) / b[1]);
       for (const [resource] of share) {
@@ -85,18 +117,20 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   /** Moves one worker from whatever is plentiful to whatever is holding the hold back. */
   function rebalance() {
     const { stock } = state;
-    const scarce = (['coal', 'steel', 'wood'] as const).filter((k) => stock[k] < (k === 'coal' ? 150 : 80)).sort((a, b) => stock[a] - stock[b])[0];
+    // The fire before anything else.
+    const isDim = settled && stock.coal < Math.max(120, state.coalBurn * 130);
+    const scarce = isDim ? 'coal' : (['coal', 'steel', 'wood'] as const).filter((k) => stock[k] < (k === 'coal' ? 150 : 80)).sort((a, b) => stock[a] - stock[b])[0];
     const people = workers();
-    if (stock.food < 60 && !people.some((u) => jobOf(u) === 'farm')) {
-      const dome = h.buildings('greenhouse').find((b) => b.operational);
-      const farmer = people.sort((a, b) => b.person.skills.farming - a.person.skills.farming)[0];
+    if (stock.food < (settled ? 40 + state.population * 5 : 60) && people.filter((u) => jobOf(u) === 'farm').length < Math.max(1, settled ? state.population / 4.5 : 1)) {
+      const dome = h.buildings('greenhouse').find((b) => b.operational && b.workerIds.length < BUILDINGS.greenhouse.farmSlots!);
+      const farmer = people.filter((u) => jobOf(u) !== 'farm').sort((a, b) => b.person.skills.farming - a.person.skills.farming)[0];
       if (dome && farmer) sim.dispatch({ type: 'interact', unitIds: [farmer.id], targetId: dome.id });
       return;
     }
     if (!scarce || people.filter((u) => jobOf(u) === scarce).length >= people.length * 0.45) return;
     const spare = people.find((u) => {
       const job = jobOf(u);
-      return job === 'farm' ? stock.food > 400 : (job === 'wood' || job === 'steel' || job === 'coal') && job !== scarce && stock[job] > 220;
+      return job === 'farm' ? stock.food > 400 : (job === 'wood' || job === 'steel' || job === 'coal') && job !== scarce && (isDim || stock[job] > 220);
     });
     if (spare) sendToGather(spare, NODE_FOR[scarce]!);
   }
@@ -133,8 +167,9 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   }
 
   const isWorthwhile = (s: Site, bold: boolean) => s.found && s.progress < 1
+    && (s.kind !== 'tower' || (settled && party.size >= 3 && s.needsHearth <= state.hearth.stage && affordable({ coal: 320, steel: 120 })))
     && (s.kind !== 'den' || (!bold && party.size >= 3)) && (s.kind !== 'survivor' || state.population < MAX_POPULATION)
-    && fromHold(s) < (bold ? 95 : 40 + state.weather.day * 6);
+    && fromHold(s) < (bold ? 95 : 40 + state.weather.day * (settled ? 3.5 : 6));
 
   /** Sends the party from site to site and into the dark in between, and brings it home in good time. */
   function expedition() {
@@ -148,7 +183,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
       return;
     }
     if (day < 2) return;
-    const size = bold ? 2 : day < 5 ? 2 : 3;
+    const size = bold ? 2 : day < 5 ? 2 : settled ? Math.max(3, Math.min(7, Math.floor(soldiers().length / 2))) : 3;
     if (party.size === 0 && (bold || (timeOfDay < 0.15 && threats().length === 0))) {
       const pool = bold ? workers() : soldiers().filter((u) => u.kind === 'rifleman' && u.hp > 60);
       const fit = pool.sort((a, b) => b.person.skills.shooting - a.person.skills.shooting).slice(0, size);
@@ -163,11 +198,11 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const sites = [...state.sites.values()].filter((s) => isWorthwhile(s, bold)).sort((a, b) => distance(a, from) - distance(b, from));
     for (const site of sites) {
       const pack = [...state.enemies.values()].filter((e) => distance(e, site) < 6);
-      if (site.kind === 'den' && pack.length > 0) {
+      if ((site.kind === 'den' || site.kind === 'tower') && pack.length > 0) {
         if (sim.dispatch({ type: 'interact', unitIds, targetId: pack[0].id }).ok) return;
       } else if (sim.dispatch({ type: 'interact', unitIds, targetId: site.id }).ok) return;
     }
-    const dark = around(bold ? 75 : 34 + Math.min(day, 5) * 5).filter((p) => !isSeen(p)).sort((a, b) => distance(a, from) - distance(b, from))[0];
+    const dark = around(bold ? 75 : 34 + (settled ? Math.min(day * 2.5, 48) : Math.min(day, 5) * 5)).filter((p) => !isSeen(p)).sort((a, b) => distance(a, from) - distance(b, from))[0];
     if (dark) sim.dispatch({ type: 'move', unitIds, ...dark, attackMove: false });
   }
 
@@ -191,9 +226,100 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     return { x: CENTRE + ((entry.x - CENTRE) / d) * reach, z: CENTRE + ((entry.z - CENTRE) / d) * reach };
   }
 
+  const ringPoint = (reach: number, i: number): Vec2 => ({ x: CENTRE + Math.sin(i * 2.4) * reach, z: CENTRE + Math.cos(i * 2.4) * reach });
+
+  /** A Depot beside the nearest seam and wreck once there are tools to go deeper, for good. */
+  function digDeep() {
+    if (careless || state.tier < 2) return false;
+    for (const kind of ['coalSeam', 'wreck'] as const) {
+      const nodes = [...state.nodes.values()].filter((n) => n.kind === kind && isSeen(n) && fromHold(n) < 40).sort((a, b) => fromHold(a) - fromHold(b));
+      const isWorked = (n: Vec2) => h.buildings('depot').some((b) => distance({ x: b.tx + 1, z: b.ty + 1 }, n) < 6);
+      const wanted = kind === 'coalSeam' ? 1 + Math.floor(state.population / 18) : 1 + Math.floor(state.population / 30);
+      const next = nodes.find((n) => !isWorked(n));
+      if (next && nodes.filter(isWorked).length < wanted) return place('depot', { x: next.x, z: next.z }, 0, 2, 0);
+    }
+    return false;
+  }
+
+  /** A pylon beside whatever has gone cold, as long as there is coal to spare for it. */
+  function warmUp() {
+    if (careless || state.stock.coal < 260 + state.coalBurn * 60 || state.weather.storm > 0) return false;
+    const cold = [...state.buildings.values()].find((b) => (b.kind === 'habitat' || b.kind === 'greenhouse') && b.progress >= 1 && !b.operational);
+    if (!cold || h.buildings('pylon').length >= 9 || h.buildings('pylon').some((b) => b.progress < 1)) return false;
+    return place('pylon', { x: cold.tx + 1.5, z: cold.ty + 1.5 }, 0, 2, 0);
+  }
+
+  /** Foundations, then stage after stage, each in the morning and never on the heels of a bad night. */
+  function ambition() {
+    const { hearth, weather } = state;
+    saving = { wood: 0, steel: 0, coal: 0, food: 0 };
+    if (careless || state.tier < 3 || weather.day < 13 || hearth.stage >= HEARTH.stages || hearth.raising !== null) return false;
+    const [b] = h.buildings('hearth');
+    if (b && b.progress < 1) return false;
+    const cost = b ? HEARTH.costs[hearth.stage - 1] : BUILDINGS.hearth.cost;
+    saving = { wood: 0, steel: 0, coal: 0, food: 0, ...cost };
+    const isReady = weather.timeOfDay < 0.25 && !state.wave.active && affordable({ ...cost, coal: (cost.coal ?? 0) + 250, food: (cost.food ?? 0) + 100 })
+      && soldiers().length + party.size >= Math.min(14, state.population * 0.25);
+    if (!isReady) return false;
+    if (b) return sim.dispatch({ type: 'raiseHearth' }).ok;
+    return place('hearth', { x: CENTRE, z: CENTRE }, 7, 5, 0);
+  }
+
+  /** Takes in whoever there is room for, looks after the sick, and only swaps what there is plenty of. */
+  function decide() {
+    const happening = state.happening;
+    if (!happening) return;
+    const can = (id: string) => happening.choices.some((c) => c.id === id && c.refusal === null);
+    const isSpare = (id: string) => can(id) && Object.entries(happening.choices.find((c) => c.id === id)!.cost).every(([k, n]) => state.stock[k as ResourceKind] > n * 1.6 + 60 + saving[k as ResourceKind]!);
+    const wishes: Record<string, string[]> = {
+      trader: ['first', 'second', 'chart', 'pass'], refugees: state.population < Math.min(most, MAX_POPULATION - 6) ? ['all', 'one', 'parcel', 'refuse'] : ['parcel', 'refuse'],
+      sickness: ['treat', 'quarantine'], lostExpedition: explore ? ['send', 'leave'] : ['leave'], wedding: ['feast', 'words'],
+    };
+    const wish = careless ? undefined : wishes[happening.kind].find((id) => (isSpare(id)));
+    sim.dispatch({ type: 'choose', happeningId: happening.id, choiceId: wish ?? happening.fallback });
+  }
+
+  /** A wall round the Core with the guns in boxes along it, as one closed line; mended first thing every morning. */
+  function fortify() {
+    const { day } = state.weather;
+    const guns = h.buildings('turret'), walls = h.buildings('barrier').length;
+    if (h.buildings('habitat').length < 1 || h.buildings('greenhouse').length < 1 || (day > 2 && h.buildings('habitat').length < 2)) {
+      const kind = h.buildings('habitat').length < 1 || h.buildings('greenhouse').length > 0 ? 'habitat' : 'greenhouse';
+      return place(kind, { x: CENTRE, z: CENTRE }, 8);
+    }
+    const line = (guns.length > 2 ? [...guns.flatMap(boxAround), ...AROUND_CORE] : guns.flatMap(boxAround)).filter(([x, y]) => sim.canPlace('barrier', x, y).ok);
+    if (guns.length < Math.min(BUNKER_GUNS, day + 1) && (guns.length < 3 || line.length === 0 || walls > guns.length * 14)) {
+      const [dx, dy] = GUN_POSTS[guns.length];
+      return place('turret', { x: CENTRE + dx, z: CENTRE + dy }, 0, 2, 0);
+    }
+    if (line.length === 0 || !affordable(BUILDINGS.barrier.cost)) return false;
+    const [tx, ty] = line[0];
+    return sim.dispatch({ type: 'build', kind: 'barrier', tx, ty, workerIds: crew({ x: tx, z: ty }, 1) }).ok;
+  }
+  /** Two people on whatever has suffered most, in the middle of a fight too: they are behind the wall. */
+  function mend() {
+    const worn = [...state.buildings.values()].filter((b) => b.progress >= 1 && b.hp < BUILDINGS[b.kind].hp * 0.6 && fromHold({ x: b.tx, z: b.ty }) < 11)
+      .sort((a, b) => a.hp / BUILDINGS[a.kind].hp - b.hp / BUILDINGS[b.kind].hp)[0];
+    if (!worn) return;
+    const at = { x: worn.tx, z: worn.ty }, hands = workers().filter((u) => fromHold(u) < 12);
+    const busy = hands.filter((u) => u.targetId !== null && state.buildings.has(u.targetId) && jobOf(u) !== 'farm').length;
+    const free = hands.filter((u) => u.targetId === null || !state.buildings.has(u.targetId)).sort((a, b) => distance(a, at) - distance(b, at))[0];
+    if (busy < 2 && free) sim.dispatch({ type: 'interact', unitIds: [free.id], targetId: worn.id });
+  }
+  const BUNKER_GUNS = 6;
+  const GUN_POSTS = [[6, 6], [-6, -6], [6, -6], [-6, 6], [7, 0], [-7, 0], [0, 7]];
+  const RING = 5;
+  const AROUND_CORE = Array.from({ length: (2 * RING + 1) ** 2 }, (_, i) => [i % (2 * RING + 1) - RING, Math.floor(i / (2 * RING + 1)) - RING])
+    .filter(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) === RING).map(([x, y]) => [Math.floor(CENTRE) + x, Math.floor(CENTRE) + y]);
+  const boxAround = ({ tx, ty }: { tx: number; ty: number }) => Array.from({ length: 16 }, (_, i) => [tx - 1 + (i % 4), ty - 1 + Math.floor(i / 4)])
+    .filter(([x, y]) => x < tx || y < ty || x > tx + 1 || y > ty + 1);
+
   function construct() {
-    if ([...state.buildings.values()].filter((b) => b.progress < 1).length >= 2) return;
-    const goals = planned(PLAN);
+    if ([...state.buildings.values()].filter((b) => b.progress < 1).length >= (bunker ? 4 : 2)) return;
+    if (bunker) { if (!state.wave.active) fortify(); return; }
+    const goals = wantedBuildings();
+    if (settled && (warmUp() || digDeep())) return;
+    if (settled && ambition()) return;
     for (const kind of PRIORITY) {
       const have = h.buildings(kind).length;
       if (have >= (goals[kind] ?? 0) || state.tier < BUILDINGS[kind].tier) continue;
@@ -201,8 +327,8 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
       const saving = state.tier === 1 && state.tierProgress === null && h.buildings('turret').length >= 4 ? TIERS[2].cost.steel! : 0;
       if (have > 0 && state.stock.steel < saving + (BUILDINGS[kind].cost.steel ?? 0)) continue;
       if (kind === 'pylon' && state.stock.coal < 300) continue;
-      if (kind === 'turret') place(kind, guardPoint(7.5, have), 0);
-      else if (kind === 'barrier') place(kind, guardPoint(12, have), 0, 2, 0);
+      if (kind === 'turret') place(kind, settled && have >= 10 ? ringPoint(9.5, have) : guardPoint(7.5, have), 0);
+      else if (kind === 'barrier') place(kind, settled && have >= 24 ? ringPoint(13, have) : guardPoint(12, have), 0, 2, 0);
       else if (kind !== 'park' && kind !== 'tree') place(kind, { x: CENTRE, z: CENTRE }, kind === 'pylon' ? 14 : 4);
       // Out of the way of homes still to come, but near enough to be enjoyed from them.
       else if (comfort && state.stock.wood > 250) place(kind, { x: CENTRE, z: CENTRE }, 11, 1);
@@ -214,6 +340,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
 
   function welcomePassengers() {
     const { pod } = state;
+    if (state.population >= (bunker ? 7 : most) && !pod.offer) return;
     if (pod.offer) {
       const women = [...state.units.values()].filter((u) => u.person.sex === 'female').length;
       const wanted = women * 2 < state.units.size ? 'female' : 'male';
@@ -225,6 +352,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   }
 
   function advance() {
+    if (bunker) return;
     if (state.tier === 1 && state.weather.day >= 4) sim.dispatch({ type: 'upgradeTier' });
     if (state.tier === 2 && state.weather.day >= 7) sim.dispatch({ type: 'upgradeTier' });
   }
@@ -238,12 +366,12 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const equip = (u: Unit, outfit: Outfit) => sim.dispatch({ type: 'equip', unitIds: [u.id], outfit });
     if (state.wave.active || threats().length > 0 || timeOfDay > 0.48) {
       const pending = workers().filter((u) => u.activity === 'arming').length;
-      const wanted = Math.min(planned(GUARDS), Math.ceil(workers().length + armed.length) - 1) - armed.length - pending;
+      const wanted = Math.min(guards(), Math.ceil(workers().length + armed.length) - 1) - armed.length - pending;
       const shots = workers().filter((u) => u.activity !== 'arming' && u.hp > 25)
         .sort((a, b) => b.person.skills.shooting - a.person.skills.shooting).slice(0, Math.max(0, wanted));
       for (const u of shots) equip(u, 'rifleman');
       const pilot = armed.filter((u) => u.kind === 'rifleman').sort((a, b) => b.person.skills.shooting - a.person.skills.shooting)[0];
-      if (pilot && threats().length === 0 && h.buildings('workshop').some((b) => b.operational) && affordable(UNITS.walker.cost) && h.units('walker').length < 2) equip(pilot, 'walker');
+      if (pilot && threats().length === 0 && h.buildings('workshop').some((b) => b.operational) && affordable(UNITS.walker.cost) && h.units('walker').length < (settled ? 2 + Math.floor(state.weather.day / 8) : 2) && state.stock.steel > 180 + saving.steel! * 0.6) equip(pilot, 'walker');
     } else if (timeOfDay < 0.4) {
       // The best shots stay under arms for good once there are enough hands.
       const standing = Math.max(explore === 'carefully' && state.population > 6 ? (state.weather.day < 5 ? 2 : 3) - party.size : 0, state.weather.day === 1 ? 1 : 0, Math.floor(state.population / (state.weather.day < 6 ? 6 : 4)));
@@ -256,9 +384,10 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   function defend() {
     const enemies = threats();
     const threat = enemies.sort((a, b) => fromHold(a) - fromHold(b))[0];
-    const post = threat && fromHold(threat) < 11 ? threat : guardPoint(6);
+    // Behind the wall and staying there.
+    const post = bunker ? guardPoint(3.5) : threat && fromHold(threat) < 11 ? threat : guardPoint(6);
     const away = soldiers().filter((u) => u.activity === 'idle' && distance(u, post) > 6).map((u) => u.id);
-    if (away.length > 0) sim.dispatch({ type: 'move', unitIds: away, x: post.x, z: post.z, attackMove: true });
+    if (away.length > 0) sim.dispatch({ type: 'move', unitIds: away, x: post.x, z: post.z, attackMove: !bunker });
     if (threat && state.tier > 1 && state.powers.flare.cooldown === 0) {
       const packed = enemies.map((e) => ({ e, n: enemies.filter((o) => distance(e, o) < 5).length })).sort((a, b) => b.n - a.n)[0];
       if (packed.n >= 4) sim.dispatch({ type: 'power', power: 'flare', x: packed.e.x, z: packed.e.z });
@@ -268,6 +397,8 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   return () => {
     if (explore) expedition();
     muster();
+    if (bunker) mend();
+    if (settled) decide();
     construct();
     if (comfort) layRoads();
     if (!handsOff) {

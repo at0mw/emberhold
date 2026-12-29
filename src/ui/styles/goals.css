@@ -1,0 +1,163 @@
+/* ---- Left-hand rail: what wants an answer, the guide, what to hope for ---- */
+.rail { position: absolute; left: 0.8em; top: 5em; max-height: calc(100% - 7em - var(--dock, 0px)); display: flex; flex-direction: column; align-items: flex-start; gap: 0.6em; }
+.goal-chip { display: flex; align-items: center; gap: 0.55em; padding: 0.3em 0.8em 0.3em 0.35em; color: var(--muted); background: linear-gradient(90deg, rgb(8 17 28 / 0.82), rgb(8 17 28 / 0.5)); }
+.goal-chip:hover, .goal-chip.is-on { color: var(--amber-soft); }
+.goal-mark { position: relative; display: grid; place-items: center; width: 2em; height: 2em; }
+.goal-mark i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--amber) calc(var(--level, 0) * 360deg), rgb(159 214 255 / 0.2) 0); mask: radial-gradient(circle, transparent 0.82em, #000 0.86em); }
+.goal-mark .icon { width: 1.15em; height: 1.15em; }
+.goal-mark.is-reached { color: var(--amber); }
+.is-planning .goal-chip { display: none; }
+
+.goals { position: absolute; left: 0.8em; top: 5em; z-index: 3; width: 35em; max-width: calc(100vw - 1.6em); max-height: calc(100% - 5.8em); display: flex; flex-direction: column; padding: 0.9em 1.1em 1em; background: linear-gradient(175deg, #1a2c3f, #0b1725 45%, #08121e); animation: appear 0.2s; }
+.goals > header { display: flex; align-items: center; gap: 0.6em; }
+.goals > header .icon { color: var(--amber); }
+.goals h2 { flex: 1; font: 700 1.45em/1.2 var(--display); }
+.goals .close { align-self: center; }
+.goals-word { color: var(--muted); margin-bottom: 0.5em !important; }
+.goals-list { overflow-y: auto; min-height: 0; }
+.goal { display: grid; grid-template-columns: 3.6em 1fr; gap: 0.9em; padding: 0.8em 0.4em 0.8em 0; border-top: 1px solid rgb(159 214 255 / 0.14); }
+.goal-crest { display: grid; place-items: center; width: 3.6em; height: 3.6em; border-radius: 50%; color: #dceffd; background: radial-gradient(circle at 50% 78%, #467ba6, #1f4160 55%, #0d1b2a); }
+.goal-crest .icon { width: 2.1em; height: 2.1em; }
+.goal--spring .goal-crest { background: radial-gradient(circle at 50% 78%, #6d9c5a, #2c5140 55%, #10241d); }
+.goal--hearth .goal-crest, .goal.is-reached .goal-crest { color: #ffe9c6; background: radial-gradient(circle at 50% 78%, #d97a25, #6d3a14 55%, #24190f); }
+.goal header { display: flex; justify-content: space-between; align-items: baseline; }
+.goal h3 { font: 700 1.25em/1.2 var(--display); }
+.goal header small { color: var(--amber-soft); }
+.goal-about { color: var(--muted); }
+.goal-pips { display: flex; gap: 0.25em; margin: 0.45em 0; }
+.goal-pips i { flex: 1; height: 0.4em; background: rgb(159 214 255 / 0.16); }
+.goal-pips .is-done { background: linear-gradient(#ffc668, #d98a36); }
+.goal-pips .is-now { background: repeating-linear-gradient(115deg, #d98a36 0 0.4em, #8a5421 0.4em 0.8em); }
+.goal--spring .goal-pips .is-done { background: linear-gradient(#a9dc72, #5f9a4e); }
+.goal--spring .goal-pips .is-now { background: repeating-linear-gradient(115deg, #7cb55f 0 0.4em, #44703c 0.4em 0.8em); }
+.goal-warning { color: #ff9b80; font-weight: 600; }
+.goal footer { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-top: 0.4em; }
+.goal footer:not(:has(.cost)):has(button[hidden]) { display: none; }
+.goal .ghost { padding: 0.35em 0.9em; margin-left: auto; }
+.goal .costs, .hearth-next .costs { display: flex; flex-wrap: wrap; gap: 0.2em 0.9em; }
+.goal .cost, .choice .cost, .hearth-next .cost { display: flex; align-items: center; gap: 0.25em; font-weight: 700; }
+.goal .cost .icon, .choice .cost .icon, .hearth-next .cost .icon { width: 1.2em; height: 1.2em; }
+.hud .cost.is-missing { color: #ff9b80; }
+
+/* ---- Happenings ---- */
+.happenings { display: contents; }
+.happening-tab { display: flex; align-items: center; gap: 0.6em; padding: 0.45em 0.8em; background: linear-gradient(90deg, rgb(94 56 22 / 0.95), rgb(30 24 22 / 0.88)); border-left: 2px solid var(--amber); animation: slide-in-left 0.3s; }
+.happening-tab:hover { filter: brightness(1.2); }
+.happening-tab .icon { color: var(--amber); }
+.happening { width: 25em; min-height: 0; display: flex; flex-direction: column; padding: 0.8em 0.4em 0.8em 1em; animation: slide-in-left 0.35s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes slide-in-left { from { transform: translateX(-2em); opacity: 0; } }
+.happening header { flex: none; display: flex; align-items: center; gap: 0.55em; padding-right: 0.4em; }
+.happening header > .icon { color: var(--amber); }
+.happening h2 { flex: 1; font: 700 1.3em/1.15 var(--display); }
+.happening .close { align-self: center; }
+.happening-time { font: 700 1.1em/1 var(--display); color: var(--muted); }
+.is-pressing .happening-time { color: #ff9b80; }
+.happening-body { overflow-y: auto; min-height: 0; padding-right: 0.6em; }
+.happening-body > p { margin-top: 0.4em; color: #dbe4eb; }
+.happening-people { display: flex; flex-wrap: wrap; gap: 0.35em; margin-top: 0.6em; }
+.happening-people .person-link { pointer-events: auto; }
+.happening-stranger { background: rgb(255 179 71 / 0.13); }
+.choices { display: grid; gap: 0.35em; margin-top: 0.7em; }
+.choice { display: grid; gap: 0.1em; padding: 0.45em 0.75em; text-align: left; background: linear-gradient(165deg, #2b3f54, #14222f); box-shadow: inset 0 0 0 1px rgb(255 214 150 / 0.2); }
+.choice:hover, .choice:focus-visible { background: linear-gradient(165deg, #6b4a24, #2b2117); }
+.choice-head { display: flex; align-items: center; gap: 0.7em; }
+.choice-head b { flex: 1; font: 700 1.1em/1.25 var(--display); color: var(--amber-soft); }
+.choice-detail { color: #c5d2dc; font-size: 0.92em; line-height: 1.3; }
+.choice-refusal { color: #ff9b80; font-weight: 600; }
+.choice-refusal:empty { display: none; }
+.choice.is-refused { background: #0d1823; }
+.choice.is-refused b, .choice.is-refused .choice-detail { color: #8b9cab; }
+.happening footer { display: flex; justify-content: space-between; align-items: center; gap: 1em; margin-top: 0.55em; color: var(--muted); }
+/* One thing at a time in a narrow column. */
+.rail:has(.happening:not([hidden])) > :is(.objective, .goal-chip) { display: none; }
+
+/* ---- The Great Hearth ---- */
+.hearth-stages { display: grid; gap: 0.5em; align-content: start; min-width: 22em; }
+.hearth-stages ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.25em; margin: 0; padding: 0; list-style: none; }
+.hearth-stages li { display: grid; justify-items: center; padding: 0.35em 0.2em; line-height: 1.15; pointer-events: auto; color: #8397a8; background: rgb(159 214 255 / 0.07); }
+.hearth-stages li small { color: inherit; }
+.hearth-stages .is-done { color: #ffe4b8; background: linear-gradient(165deg, #a4601f, #3c2414); }
+.hearth-stages .is-now { color: var(--amber-soft); box-shadow: inset 0 0 0 1.5px var(--amber); }
+.hearth-next { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; }
+.hearth-raise { display: flex; align-items: center; gap: 0.4em; padding: 0.4em 0.8em; white-space: nowrap; }
+.hearth-raise.is-poor { filter: grayscale(0.7) brightness(0.7); }
+.hearth-stages .site-danger { color: #ff9b80; font-weight: 600; }
+
+/* ---- A goal reached ---- */
+.celebration { position: absolute; left: 0; right: 0; top: 24%; z-index: 4; display: grid; justify-items: center; gap: 0.35em; padding: 1.8em 2em 1.6em; text-align: center; animation: appear 1.2s;
+  background: linear-gradient(90deg, transparent, rgb(42 20 8 / 0.9) 22%, rgb(52 24 8 / 0.94) 50%, rgb(42 20 8 / 0.9) 78%, transparent); }
+.celebration::before, .celebration::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent 8%, var(--amber), transparent 92%); }
+.celebration::before { top: 0; } .celebration::after { bottom: 0; }
+.celebration-glow { position: absolute; inset: -40% 0; pointer-events: none; background: radial-gradient(ellipse 45% 50% at 50% 50%, rgb(255 150 50 / 0.3), transparent); }
+.celebration > :not(.celebration-glow) { position: relative; }
+.celebration-crest { display: grid; place-items: center; width: 4.6em; height: 4.6em; border-radius: 50%; color: #fff0cf; background: radial-gradient(circle at 50% 78%, #ff9a35, #a8460f 58%, #3a1607); box-shadow: 0 0 2.4em rgb(255 130 40 / 0.7); }
+.celebration-crest .icon { width: 2.8em; height: 2.8em; }
+.celebration small { color: var(--amber-soft); }
+.celebration h2 { font: 600 3.6em/1.05 var(--display); color: #ffe6bd; text-shadow: 0 0 0.5em rgb(255 130 40 / 0.6); }
+.celebration p { max-width: 38em; font-size: 1.25em; line-height: 1.4; }
+.celebration .cta { margin-top: 0.7em; font-size: 1.25em; }
+
+/* It says enough by itself. */
+.play:has(.celebration:not([hidden])) .banner { visibility: hidden; }
+
+/* ---- Years and fever ---- */
+.person-age { margin-left: 0.5em; font: 600 0.72em/1 var(--text-face); color: var(--muted); pointer-events: auto; }
+.bar--fever > i { background: linear-gradient(#8fae5a, #55702f); }
+.bar--fever.is-low > i { background: linear-gradient(#c79a3c, #7c5a1c); }
+.bar--fever { pointer-events: auto; }
+.is-sick .trouble { color: #b9d06a; }
+.is-sick.is-cold .trouble { color: var(--ice); }
+.roster h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.35em 0.2em 0.2em 0; background: #0a1623; }
+.roster.is-dense .roster-row { margin-bottom: 0.12em; }
+.roster.is-dense .roster-row .face { width: 1.8em; height: 1.8em; }
+.roster.is-dense .roster-row > .mate-hp, .roster.is-dense .roster-row > .mate-warmth { left: 1.8em; width: calc(100% - 1.8em); }
+.memorial-card.is-peaceful { border-color: var(--amber); }
+.memorial-card.is-peaceful .face--mourned { filter: sepia(0.35) brightness(0.95); }
+.memorial-card > div > span { display: block; max-width: 26em; }
+
+@media (max-width: 1100px) {
+  .happening { width: 23em; }
+  .hearth-stages { min-width: 18em; }
+  .celebration { top: 18%; padding: 1.2em 1.5em; }
+}
+@media (max-height: 620px) {
+  .celebration-crest { width: 3.4em; height: 3.4em; }
+  .celebration-crest .icon { width: 2em; height: 2em; }
+  .celebration h2 { font-size: 2.6em; }
+}
+
+/* ---- Reasons to grow ---- */
+.hud .goal-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2em 1.4em; margin: 0.5em 0 0.3em; padding: 0; list-style: none; }
+.hud .goal-checks[hidden], .hud .goal.is-reached .goal-checks, .goal-pips:empty { display: none; }
+.goal-checks li { display: flex; align-items: center; gap: 0.45em; color: var(--muted); }
+.goal-checks b { margin-left: auto; font-weight: 600; }
+.goal-checks .icon { width: 1.05em; height: 1.05em; opacity: 0.45; }
+.goal-checks .is-met { color: #dbe4eb; }
+.goal-checks .is-met .icon { color: #a9dc72; opacity: 1; }
+.goal--winter .goal-crest { background: radial-gradient(circle at 50% 78%, #6fa9cf, #274d70 55%, #0d1b2a); }
+.goal--thriving .goal-crest { background: radial-gradient(circle at 50% 78%, #b9646a, #5b2b3a 55%, #1d1420); }
+
+.age-gifts { align-self: center; flex: none; }
+.hud .age-gifts h3 { font: 700 1.1em/1.2 var(--display); color: var(--amber-soft); margin: 0 0 0.35em; }
+.hud .age-gifts ul { display: grid; grid-template-columns: auto auto; gap: 0.25em 1.4em; margin: 0 0 0.6em; padding: 0; list-style: none; }
+.age-gifts li { white-space: nowrap; }
+.age-gifts li { display: flex; align-items: center; gap: 0.45em; }
+.age-gifts .icon { width: 1.25em; height: 1.25em; color: var(--amber); }
+
+.suggestion { width: 22em; display: flex; align-items: flex-start; gap: 0.7em; padding: 0.6em 0.4em 0.6em 0.8em; pointer-events: auto; animation: appear 0.8s;
+  background: linear-gradient(90deg, rgb(8 17 28 / 0.85), rgb(8 17 28 / 0.6)); border-left: 2px solid rgb(159 214 255 / 0.35); }
+.suggestion > div { flex: 1; }
+.suggestion p { color: #d3dee7; margin: 0; }
+.suggestion .link { margin-top: 0.3em; }
+.advice-mark { flex: none; display: grid; margin-top: 0.1em; color: var(--amber); }
+.advice-mark .icon { width: 1.4em; height: 1.4em; }
+.is-planning .suggestion { display: none; }
+
+/* ---- When the fire is out: what was made here ---- */
+.hud .ending-goals { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5em 0.8em; margin: 0 0 1.2em; padding: 0; list-style: none; }
+.ending-goals li { display: flex; align-items: center; gap: 0.5em; padding: 0.4em 0.9em 0.4em 0.6em; color: #ffe9c6; background: rgb(94 56 22 / 0.6); border-bottom: 1px solid var(--amber); }
+.ending-goals .icon { width: 1.4em; height: 1.4em; }
+.ending-goals small { color: var(--amber-soft); }
+.roll--story { max-width: 28em; text-align: left; }
+.hud .roll--story p { margin: 0 0 0.6em; }
+.roll--story small { display: block; color: var(--muted); }

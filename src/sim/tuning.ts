@@ -35,7 +35,8 @@ export const FREEZING_THROTTLE = 4;
 export const PRACTICE_PER_SECOND = 0.014;
 /** A minute under fire teaches more than a minute at the coal face. */
 export const SHOOTING_PRACTICE = 4;
-export const FOOD_PER_PERSON_PER_DAY = 8;
+/** What the depth of winter changes: fires eat more, people eat more, and domes give less in the dark. */
+export const WINTER = { fuel: 0.6, appetite: 0.3, harvest: 0.3 };
 /** Points of morale regained or lost per second on the way to what circumstances call for. */
 export const MORALE_DRIFT = 1.5;
 

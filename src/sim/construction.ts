@@ -1,6 +1,8 @@
 import { BUILDINGS, TIERS } from '../shared/config';
 import type { BuildingKind } from '../shared/types';
 import { burrowRefusal } from './burrows';
+import { hearthRefusal } from './greatHearth';
+import { provoke } from './waves';
 import { buildingCentre, eachTile, footprint, inBounds, type TileRect } from './geometry';
 import { addBuilding, credit, type SimBuilding, type World } from './world';
 
@@ -24,7 +26,7 @@ export function placeRefusal(w: World, kind: BuildingKind, tx: number, ty: numbe
   const def = Object.hasOwn(BUILDINGS, kind) ? BUILDINGS[kind] : undefined;
   if (!def || kind === 'core') return 'Cannot build that';
   if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as 2 | 3].name}`;
-  return groundRefusal(w, footprint(kind, tx, ty));
+  return (kind === 'hearth' ? hearthRefusal(w) : null) ?? groundRefusal(w, footprint(kind, tx, ty));
 }
 
 /** Pays for a building and marks out its site; the caller has checked that both are possible. */
@@ -32,5 +34,6 @@ export function breakGround(w: World, kind: BuildingKind, tx: number, ty: number
   credit(w, BUILDINGS[kind].cost, -1);
   const site = addBuilding(w, kind, tx, ty);
   w.events.push({ type: 'buildingPlaced', kind, at: buildingCentre(site) });
+  if (kind === 'hearth') provoke(w);
   return site;
 }

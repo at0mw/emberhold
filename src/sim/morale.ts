@@ -50,6 +50,18 @@ export function mourn(w: World, lost: SimUnit) {
   }
 }
 
+/** For someone who died old and in bed: sad, but not a wound. */
+export function sayGoodbye(w: World, gone: SimUnit) {
+  const { first } = gone.person;
+  for (const u of w.state.units.values()) {
+    if (u === gone) continue;
+    const { person: p } = u;
+    if (p.partnerId === gone.id) remember(w, u, `${first} went in the night, holding my hand. We had all that time.`, -16, 1.5);
+    else if (p.parentIds.includes(gone.id)) remember(w, u, `I have ${first}'s old scarf on today.`, -11, 1.5);
+    else remember(w, u, voice(u, [`Old ${first} would have had something to say about this.`, `${first} got to be old. Imagine that.`, `We told stories about ${first} until late.`]), -3, 1);
+  }
+}
+
 export function updateMorale(w: World, u: SimUnit) {
   const thoughts = [...circumstances(w, u), ...memories(w, u)];
   const target = Math.max(0, Math.min(100, thoughts.reduce((sum, t) => sum + t.effect, MORALE.base)));
@@ -98,6 +110,7 @@ function circumstances(w: World, u: SimUnit): Thought[] {
   if (u.kind === 'child') feel(10, 'I made a snow husk. He is friendly.', 'I found a very good stick.', 'I am nearly as tall as the door handle.');
   if (u.warmth < WARMTH.retreatAt) feel(-14, 'I cannot feel my hands.', 'My eyelashes froze together.', 'Even my thoughts are cold.');
   else if (u.warmth < 50) feel(-4, 'It is a two-scarf sort of day.', 'My nose left some time ago.');
+  if (u.sick !== null) feel(-6 - u.sick * 8, 'My head is full of hot sand.', 'I coughed so hard I saw the summer.', 'I am fine. Stop looking at me.');
   if (w.hungry) feel(-14, 'Supper was hot water with ambitions.', 'I dreamt about toast again.', 'My stomach is writing letters of complaint.');
   if (!w.fuelled) feel(-15, 'The Core has gone quiet. I hate the quiet.', 'We are burning nothing, and it shows.');
   return thoughts;

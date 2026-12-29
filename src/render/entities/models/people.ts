@@ -29,13 +29,20 @@ export const coatColour = coats;
 /** Work coats: bright hi-vis yellows, so villagers never pass for the dark-armoured soldiers. */
 const PARKAS: readonly RGB[] = [[0.95, 0.62, 0.05], [0.98, 0.68, 0.08], [0.9, 0.55, 0.04], [1, 0.73, 0.14]];
 
-export function lookOf(person: Person, id: number): Who {
+const mixed = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+/** Just on the warm side of grey. */
+const GREY: RGB = [0.56, 0.54, 0.51], ASHEN: RGB = [0.5, 0.58, 0.46];
+
+/** `sick` drains the colour from their face. */
+export function lookOf(person: Person, id: number, sick = 0): Who {
   const female = person.sex === 'female', { look } = person;
   const own = look.hairStyle % HAIR_STYLES;
   // Boys wear the same cut as they will when grown, minus the whiskers; nobody is born bald.
   const style = female || person.growth >= 1 ? own : ['0', '1.boy', '2.boy', '3', '0'][own];
   return {
-    female, skin: skins(look.skin), hair: hairs(look.hair), coat: coats(look.coat),
+    female, skin: mixed(skins(look.skin), ASHEN, sick * 0.5),
+    // Everyone greys in their own time.
+    hair: mixed(hairs(look.hair), GREY, Math.min(1, Math.max(0, (person.age - 46 - hash(id + 23) * 8) / 18))), coat: coats(look.coat),
     parka: PARKAS[Math.floor(hash(id) * PARKAS.length)],
     hairPart: `hair.${female ? 'f' : 'm'}${style}`,
     hat: hash(id + 17) < 0.4,
@@ -217,6 +224,8 @@ export const peopleParts: Record<string, Part> = {
     s.rod([0.17, 0.2, -0.27], [0.29, 0.88, -0.27], 0.018, C.timberDark).rod([0.29, 0.88, -0.27], [0.35, 0.9, -0.07], 0.015, C.timberDark);
     s.cyl(0.055, 0.065, 0.12, 6, C.lamp, { x: 0.35, y: 0.77, z: -0.07, glow: 3 }).cone(0.09, 0.06, 6, C.iron, { x: 0.35, y: 0.86, z: -0.07 });
   }),
+  // Held at the top, in a fist.
+  stick: part((s) => s.rod([0, -0.5, 0], [0, 0.07, 0], 0.02, C.timber).rod([0, 0.07, -0.05], [0, 0.07, 0.07], 0.026, C.timberDark)),
   mug: part((s) => s.cyl(0.04, 0.036, 0.075, 8, C.rust).torus(0.026, 0.009, C.rust, { x: 0.045, sx: 0.8 }, 8).cyl(0.034, 0.034, 0.01, 8, 0x5a3018, { y: 0.036 })),
   // Origins at the handle, spout forward.
   can: part((s) => {

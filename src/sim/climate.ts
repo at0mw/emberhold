@@ -1,5 +1,6 @@
 import { CLIMATE, DAY_LENGTH, NIGHT_START } from '../shared/config';
 import { smoothstep } from './geometry';
+import { seasonAt, seasonalChill, stormsAround, winterDepth } from './seasons';
 import { STORM_RAMP } from './tuning';
 import type { World } from './world';
 
@@ -14,8 +15,12 @@ export function updateClimate(w: World) {
   if (day !== weather.day) events.push({ type: 'dawn', day });
   if (isNight && !weather.isNight) events.push({ type: 'nightfall', day });
 
-  const storm = stormAt(time);
-  const untilStorm = secondsUntilStorm(time);
+  const days = time / DAY_LENGTH;
+  const { since, until } = seasonalStorms(w, days);
+  const storm = stormAt(since);
+  w.winter = winterDepth(days);
+  const untilStorm = since < CLIMATE.stormDuration ? 0 : until;
+  if (day !== weather.day) turnSeason(w, days);
   const wasUntil = weather.timeUntilStorm;
   if (time > 0) {
     if (untilStorm === 0 && wasUntil > 0) events.push({ type: 'stormStart' });
@@ -32,21 +37,23 @@ export function updateClimate(w: World) {
   weather.storm = storm;
   weather.timeUntilStorm = untilStorm;
   weather.ambient = CLIMATE.day + (CLIMATE.night - CLIMATE.day) * nightness
-    - (time / DAY_LENGTH) * CLIMATE.dailyDrop - storm * CLIMATE.stormDrop;
+    + seasonalChill(days) - storm * CLIMATE.stormDrop;
 }
 
-/** Seconds since the most recent storm began, or negative before the first. */
-const sinceStorm = (time: number) =>
-  time < CLIMATE.firstStorm ? time - CLIMATE.firstStorm : (time - CLIMATE.firstStorm) % CLIMATE.stormInterval;
-
-function stormAt(time: number) {
-  const t = sinceStorm(time);
-  if (t < 0 || t >= CLIMATE.stormDuration) return 0;
-  return smoothstep(0, STORM_RAMP, t) * (1 - smoothstep(CLIMATE.stormDuration - STORM_RAMP, CLIMATE.stormDuration, t));
+function turnSeason(w: World, days: number) {
+  const { state, events } = w;
+  const before = state.season.kind;
+  state.season = seasonAt(days);
+  if (state.season.kind !== before) events.push({ type: 'seasonChanged', season: state.season.kind });
 }
 
-function secondsUntilStorm(time: number) {
-  const t = sinceStorm(time);
-  if (t < 0) return -t;
-  return t < CLIMATE.stormDuration ? 0 : CLIMATE.stormInterval - t;
+/** Seconds since the most recent storm began and until the next one does. */
+function seasonalStorms(w: World, days: number) {
+  const { since, until } = stormsAround(days, w.seed);
+  return { since: since * DAY_LENGTH, until: until * DAY_LENGTH };
+}
+
+function stormAt(since: number) {
+  if (since >= CLIMATE.stormDuration) return 0;
+  return smoothstep(0, STORM_RAMP, since) * (1 - smoothstep(CLIMATE.stormDuration - STORM_RAMP, CLIMATE.stormDuration, since));
 }

@@ -4,10 +4,10 @@ import { costEntries } from '../input/entities';
 import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { distance } from '../input/wilds';
-import { BUILDINGS, BURROWS, CLIMATE, EMBERS, FINAL_WAVE, SITES, TIERS } from '../shared/config';
-import type { GameEvent, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
+import { BUILDINGS, BURROWS, CLIMATE, EMBERS, HEARTH, SEASONS, SITES, TIERS } from '../shared/config';
+import type { GameEvent, SeasonKind, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
-import { load, save } from './storage';
+import { hasPlayed, load, save } from './storage';
 import { fuelLeft, knownSeams } from '../input/fuel';
 import type { Beacon, Component, HudContext } from './context';
 import { button, degrees, h, setText } from './dom';
@@ -15,6 +15,8 @@ import { icon } from './icons';
 import { MILESTONES } from './milestones';
 import { describeEntries } from './minimap';
 import { bestShot } from './people';
+import { isOmen } from './times';
+import { HAPPENING_ICON } from './happenings';
 import { face } from './portrait';
 
 type Tone = 'warm' | 'cold' | 'danger';
@@ -35,6 +37,9 @@ const RESCUE_REACH = 6;
 const CRAFT: Record<SkillKind, string> = { labour: 'labourer', building: 'builder', farming: 'farmer', shooting: 'shot' };
 
 /** What stops time by itself, for those who asked for it. */
+const TURNING: Record<SeasonKind, string> = {
+  mild: 'The worst is over for a while. Time to build', cold: 'The air sharpens. Lay in coal and food', deepWinter: 'Short days and long storms. Keep everyone close to the fire',
+};
 const ALARMING: ReadonlySet<GameEvent['type']> = new Set(['downed', 'waveIncoming', 'packWoken', 'burrowStirring', 'outOfCoal']);
 
 export function createToasts({ stage }: HudContext) {
@@ -153,7 +158,7 @@ function createEdgeMarkers({ beacons, stage, state, controller }: HudContext) {
     update() {
       for (const [beacon, { node }] of nodes) if (!beacons.includes(beacon)) { node.remove(); nodes.delete(beacon); }
       if (!beacons.length) return;
-      obstacles = [...element.closest('.play')!.querySelectorAll<HTMLElement>('.objective, .plan-bar, .fire, .roster, .toasts, .dock, .compass')].map((panel) => panel.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
+      obstacles = [...element.closest('.play')!.querySelectorAll<HTMLElement>('.objective, .goal-chip, .goals, .happening, .happening-tab, .plan-bar, .fire, .roster, .toasts, .dock, .compass')].map((panel) => panel.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
       for (const beacon of beacons) {
         const person = state.units.get(beacon.unitId ?? -1);
         let marker = nodes.get(beacon);
@@ -185,6 +190,8 @@ export function createAlerts(context: HudContext): Component {
   let podBeacon: Beacon | null = null;
   let warnings = 0;
   let settled = false;
+  let scale: typeof state.wave.scale | null = null;
+  let asked: string = 'visitor';
 
   const peopleOf = (...ids: number[]) => ids.map((id) => state.units.get(id)).filter((unit) => unit !== undefined);
 
@@ -198,7 +205,7 @@ export function createAlerts(context: HudContext): Component {
   /** On the first day, well before dusk: where the attack comes from and who will meet it. Louder if nobody will. */
   function forewarn() {
     const { wave } = state;
-    if (wave.number !== 1 || wave.active || wave.timeUntil > (warnings ? LAST_WARNING : FIRST_WARNING) || warnings > 1) return;
+    if (wave.number !== 1 || wave.active || !wave.entries.length || wave.timeUntil > (warnings ? LAST_WARNING : FIRST_WARNING) || warnings > 1) return;
     const guards = [...state.units.values()].filter(isSoldier);
     const first = !warnings;
     warnings = wave.timeUntil <= LAST_WARNING ? 2 : 1;
@@ -215,6 +222,15 @@ export function createAlerts(context: HudContext): Component {
       icon: 'attack', text: `${first ? 'The first raiders climb out at dusk' : `Attack in ${Math.ceil(wave.timeUntil)} seconds`}, in ${from}, and nobody is armed`, tone: 'danger', key: 'dusk', urgent: true, seconds: 16,
       action: 'Pick your best shot', onclick: () => { const best = bestShot(able); if (best && state.units.has(best.id)) controller.visit(best.id); },
     });
+  }
+
+  /** A great raid is called out the moment it is certain: at dawn, or when a raised hearth has woken them. */
+  function foresee() {
+    const { wave, weather } = state;
+    const before = scale;
+    scale = wave.scale;
+    if (before === null || before === scale || scale !== 'great' || wave.active || weather.isNight) return;
+    toasts.show({ icon: 'warn', text: `A great raid comes tonight, in ${describeEntries(wave.entries)}. Arm whoever can hold a rifle`, tone: 'danger', key: 'great', urgent: true, seconds: 16, point: wave.entries[0], replaces: true });
   }
 
   /** The person found in a wreck, who arrives in the same breath as it is opened. */
@@ -257,14 +273,25 @@ export function createAlerts(context: HudContext): Component {
     const { name } = SITES[site.kind];
     if (site.kind === 'survivor' && rescued) return tell([rescued.id], ([first]) => `${first} was still alive in the wreck, and is one of us now`);
     const loot = costEntries(site.loot ?? {}).filter(([, amount]) => amount > 0).map(([kind, amount]) => `+${Math.round(amount)} ${kind}`).join(', ');
-    const text = site.kind === 'shelter' ? 'The old stove is lit. A warm stop, for good' : site.kind === 'mast' ? 'From the mast the land lies open for miles' : `${name} emptied`;
+    const text = site.kind === 'shelter' ? 'The old stove is lit. A warm stop, for good' : site.kind === 'tower' ? 'The tower burns again. Spring is coming to the land around it' : site.kind === 'mast' ? 'From the mast the land lies open for miles' : `${name} emptied`;
     toasts.show({ icon: site.kind, text: loot ? `${text}: ${loot}` : text, tone: 'warm', key: `done-${site.id}`, point: site, seconds: 9 });
+  }
+
+  /** Fever goes round, so all who fell ill together are one line, and what helps with it. */
+  function ail(ids: number[]) {
+    const people = peopleOf(...ids);
+    if (!people.length) return;
+    toasts.show({ icon: 'sick', text: `${nameList(people.map(({ person }) => person))} ${people.length > 1 ? 'have' : 'has'} the fever. A warm bed is what helps`, tone: 'cold', key: 'sick', people: people.slice(0, 3), seconds: 10, onclick: () => controller.visit(people[0].id) });
   }
 
   /** Beacons tied to something that moves or may end early. */
   function track() {
     if (!settled) {
       settled = true;
+      if (load('speedKeys') === null) {
+        save('speedKeys', '1');
+        if (hasPlayed) toasts.show({ icon: 'keys', text: 'New keys: 1, 2 and 3 now set the speed. To build, press Shift and the number. Alt and a number calls up a group', tone: 'warm', key: 'keys', seconds: 20 });
+      }
       // A game may be loaded with someone already on the ground.
       for (const unit of state.units.values()) if (unit.activity === 'downed' && !beacons.some(({ unitId }) => unitId === unit.id)) beacons.push({ point: { x: unit.x, z: unit.z }, kind: 'downed', label: `${unit.person.first} is down`, expires: clockSeconds + 1, unitId: unit.id });
     }
@@ -295,16 +322,41 @@ export function createAlerts(context: HudContext): Component {
         return banners.show({ key: 'night', title: 'Night falls', subtitle: 'Keep the fire fed', tone: 'cold' });
       case 'waveIncoming': {
         const from = describeEntries(event.entries);
-        banners.show({ key: 'night', title: event.number === FINAL_WAVE ? 'The last night' : 'Night falls', subtitle: `Wave ${event.number} climbs out in ${from}`, tone: 'danger' });
-        for (const entry of event.entries) raise(entry, 'wave', `Wave ${event.number}`, 16);
+        const great = state.wave.scale === 'great';
+        banners.show({
+          key: 'night', title: great ? 'A great raid' : 'Night falls', tone: 'danger',
+          subtitle: `${great ? 'All of them climb' : state.wave.scale === 'small' ? 'A few of them climb' : 'They climb'} out in ${from}`,
+        });
+        for (const entry of event.entries) raise(entry, 'wave', 'They climb out here', 16);
         if (event.entries[0]) controller.lastAlert = { point: event.entries[0], at: performance.now() };
         return;
       }
       case 'waveCleared':
         for (const beacon of beacons) if (beacon.kind === 'wave') beacon.expires = 0;
-        return banners.show({ key: 'cleared', title: 'The hold stands', subtitle: `Wave ${event.number} broken`, tone: 'warm' });
+        return banners.show({ key: 'cleared', title: 'The hold stands', subtitle: 'The raid is broken', tone: 'warm' });
       case 'dawn':
-        return banners.show({ key: 'dawn', title: `Day ${event.day}`, subtitle: `${degrees(state.weather.ambient)} outside, and falling`, tone: 'warm', seconds: 3 });
+        if (event.day > 1 && state.season.day === 1) return banners.show({ key: 'dawn', title: SEASONS[state.season.kind].name, subtitle: TURNING[state.season.kind], tone: state.season.kind === 'mild' ? 'warm' : 'cold', seconds: 4.5 });
+        return banners.show({ key: 'dawn', title: `Day ${event.day}`, subtitle: `${degrees(state.weather.ambient)} outside`, tone: 'warm', seconds: 3 });
+      case 'quietNight':
+        return banners.show({ key: 'night', title: 'A quiet night', subtitle: 'Nothing stirs in the burrows', tone: 'cold' });
+      case 'hearthRaised':
+        // The last stage is a celebration of its own.
+        if (event.stage < HEARTH.stages) banners.show({ key: 'hearth', title: event.stage === 1 ? 'The Great Hearth is lit' : 'The Great Hearth rises', subtitle: `Stage ${event.stage} of ${HEARTH.stages}. Its warmth reaches ${HEARTH.radius[event.stage]} tiles`, tone: 'warm' });
+        return;
+      case 'happening': {
+        const { happening } = state;
+        if (happening) asked = HAPPENING_ICON[happening.kind];
+        return;
+      }
+      case 'happeningOver':
+        return toasts.show({ icon: asked, text: event.outcome, tone: 'warm', key: 'happening', seconds: 12 });
+      case 'recovered': return tell([event.unitId], ([name]) => `${name} is well again`);
+      case 'storyWritten': {
+        const entry = state.story.find(({ id }) => id === event.entryId);
+        // Signs of a great raid tomorrow are written the morning before.
+        if (entry && isOmen(entry) && state.mode === 'endless') toasts.show({ icon: 'warn', text: entry.text, tone: 'danger', key: 'omen', seconds: 16, action: 'Great raid tomorrow', onclick: () => controller.setBook(true) });
+        return;
+      }
       case 'stormWarning':
         return toasts.show({ icon: 'snow', text: `Blizzard in ${CLIMATE.stormWarning} seconds. Bring your people in`, tone: 'cold', key: 'storm' });
       case 'stormStart':
@@ -352,6 +404,7 @@ export function createAlerts(context: HudContext): Component {
         return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} lost`, tone: 'danger', point: event.at, key: `lost-${event.kind}`, quietFor: event.kind === 'barrier' || event.kind === 'tree' ? 10 : 0 });
       case 'buildingComplete':
         if (event.kind === 'barrier' || event.kind === 'tree') return;
+        if (event.kind === 'hearth') return;
         return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} complete`, tone: 'warm', point: event.at, key: `built-${event.kind}`, quietFor: 3 });
       case 'tierUp':
         if (event.tier > 1) {
@@ -375,9 +428,12 @@ export function createAlerts(context: HudContext): Component {
       for (const done of finished) finish(done.site, done.rescued);
       discover(events.flatMap((event) => (event.type === 'siteFound' ? state.sites.get(event.siteId) ?? [] : [])));
       stir(events.flatMap((event) => (event.type === 'burrowStirring' ? [event.at] : [])));
+      ail(events.flatMap((event) => (event.type === 'fellSick' ? [event.unitId] : [])));
       forewarn();
+      foresee();
       for (const { icon: glyph, text } of controller.notices.splice(0)) toasts.show({ icon: glyph, text, tone: 'danger', key: text, seconds: 10, replaces: true });
       if (preferences.autoFreeze && !session.frozen && events.some(({ type }) => ALARMING.has(type))) controller.toggleFreeze();
+      if (preferences.askFreeze && !session.frozen && events.some(({ type }) => type === 'happening')) controller.toggleFreeze();
       track();
       for (let i = beacons.length - 1; i >= 0; i--) if (beacons[i].expires <= clockSeconds) beacons.splice(i, 1);
       toasts.update(dt);

@@ -3,6 +3,7 @@ import { FARM_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
+import { aged, wear } from './ages';
 import { foundation, lantern, melted, part, snowdrift, type BuildingModel } from './model';
 
 /** Height of the flagstones inside. */
@@ -137,7 +138,7 @@ const greenhouseParts: BuildingModel['parts'] = (() => {
     }
   };
   return {
-    'greenhouse.base': part((s) => {
+    ...aged('greenhouse.base', (s) => {
       foundation(s, 4);
       s.cyl(R + 0.04, R + 0.1, 0.14, PANES, C.cream, { y: 0.22 }).cyl(R + 0.06, R + 0.06, 0.05, PANES, C.orange, { y: 0.3 });
       // Low glazed kerb: posts and rail, panes in between.
@@ -158,7 +159,7 @@ const greenhouseParts: BuildingModel['parts'] = (() => {
     'greenhouse.inside': part(interior),
     'greenhouse.lamps': part(lamps),
     ...Object.fromEntries(BEDS.map((crop, i) => [`greenhouse.crop${i}`, part(crop)])),
-    'greenhouse.frame': part((s) => {
+    ...aged('greenhouse.frame', (s) => {
       rods(s, true);
       s.cyl(0.22, 0.32, 0.12, 10, C.orange, { y: RIM + R + 0.01 }).cyl(0.14, 0.14, 0.1, 8, C.snow, { y: RIM + R + 0.1 });
       // Snow that has not slid off yet, on the weather side.
@@ -176,11 +177,11 @@ const greenhouseParts: BuildingModel['parts'] = (() => {
 export const greenhouseModel: BuildingModel = {
   height: 2.5,
   parts: greenhouseParts,
-  draw(pen, { t, dt, on, open, seed }, fx) {
+  draw(pen, { t, dt, on, open, seed, tier }, fx) {
     const { look } = pen, { warm } = look;
-    pen.draw('greenhouse.base');
+    wear(pen, 'greenhouse.base', tier).draw(`greenhouse.dress${tier}`);
     // An outline needs only its shell, and there may be dozens of them.
-    if (pen.ghost) { pen.draw('greenhouse.frame').draw('greenhouse.glass'); return; }
+    if (pen.ghost) { wear(pen, 'greenhouse.frame', tier).draw('greenhouse.glass'); return; }
     // Under the lamps it is always summer.
     look.warm = Math.max(warm, 0.13 * on + 0.05 * open * on);
     pen.draw('greenhouse.inside');
@@ -195,7 +196,7 @@ export const greenhouseModel: BuildingModel = {
     look.warm = warm;
     melted(pen, open * 0.82, () => pen.draw('greenhouse.lamps'));
     pen.draw('greenhouse.kerb');
-    melted(pen, open, () => pen.draw('greenhouse.frame').draw('greenhouse.glass'));
+    melted(pen, open, () => wear(pen, 'greenhouse.frame', tier).draw('greenhouse.glass'));
     if (!fx || on < 0.05) return;
     const shut = 1 - open, p = { ...pen.at(0, 1, 0) };
     fx.glow(p.x, p.y, p.z, 2.7, LIGHT.amber, (0.13 + Math.sin(t * 1.3) * 0.015) * on * shut);

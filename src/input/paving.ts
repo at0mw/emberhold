@@ -95,7 +95,7 @@ export function createPaving(controller: Controller) {
 
     track(ground: Vec2 | null, held: { shift: boolean; alt: boolean }) {
       const { paving, planning } = session;
-      if (!paving) { anchor = null; drawn = ''; return; }
+      if (!paving) { anchor = null; drawn = ''; lastAlt = false; return; }
       if (held.alt !== lastAlt) paving.lift = lastAlt = held.alt;
       if (!ground) { if (!anchor) { paving.tiles = []; drawn = ''; } return; }
       const here = { tx: Math.floor(ground.x), ty: Math.floor(ground.z) };

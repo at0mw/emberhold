@@ -3,6 +3,7 @@ import { bedside, startTending } from './casualties';
 import { isExplored, UNSEEN } from './exploration';
 import { buildingCentre, buildingRect, nodeRect, tileAt } from './geometry';
 import { assignHome, fitsIndoors, freeBeds, homeOf, isHome } from './homes';
+import { isUnfinished } from './greatHearth';
 import { orderSearch } from './sites';
 import { release } from './work';
 import { freeFarmSlots, gatherOrder, goIdle, setOrder } from './workers';
@@ -49,7 +50,7 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
 
 function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
   const def = BUILDINGS[b.kind];
-  if (b.progress < 1 || b.hp < def.hp) {
+  if (isUnfinished(w, b) || b.hp < def.hp) {
     setOrder(u, { type: 'build', buildingId: b.id });
     return null;
   }

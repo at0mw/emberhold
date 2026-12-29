@@ -92,7 +92,23 @@ button.book-face:hover .face { box-shadow: 0 0 0 0.13em #fff6df, 0 0 0 0.24em va
 .book-days button { flex: 0 1 2.3em; min-height: 1.2em; width: 2.3em; padding-left: 0.2em; font: 600 1.05em/1 var(--serif); color: #573619; background: linear-gradient(90deg, #a5804b, #d8bd89 45%); border-radius: 0 0.35em 0.35em 0; box-shadow: 0 0.15em 0.4em rgb(0 0 0 / 0.45); transition: width 0.15s; }
 .book-days button:hover { width: 2.7em; }
 .book-days button.is-on { width: 2.9em; color: #fff1d6; background: linear-gradient(90deg, #6e270c, #b84f20 50%); }
+.book-days .book-part { display: grid; place-items: center; padding-left: 0; color: #f0d6a4; background: linear-gradient(90deg, #3d1c0c, #7a451f 50%); }
+.book-days .book-part .icon { width: 1.2em; height: 1.2em; }
+.book-days .book-part:disabled { opacity: 0.35; }
 .is-single .book-days { display: none; }
+.book-page--contents { display: flex; flex-direction: column; }
+.book-years { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 0.7em; }
+.book-years h4 { margin: 0 0 0.2em; font: italic 500 1.05em/1.3 var(--serif); color: var(--faded); }
+.book-years section > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3em; }
+.book-season { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 0.5em; padding: 0.3em 0.4em; text-align: left; border-bottom: 1px solid rgb(135 84 40 / 0.4); }
+.book-season .icon { grid-row: span 2; width: 1.4em; height: 1.4em; color: var(--rust); }
+.book-room .book-season .k { fill: var(--paper); }
+.book-season b { font: 600 1.05em/1.2 var(--serif); white-space: nowrap; }
+.book-season small { color: var(--faded); font-size: 0.85em; }
+.book-season:hover { background: rgb(162 67 28 / 0.14); }
+.is-season .book-mark, .is-goal .book-mark, .is-wedding .book-mark { color: var(--rust); }
+.is-sickness .book-mark { color: #6d7a35; }
+.is-quietNight .book-mark { color: #4b6a80; }
 
 .book-turn { position: relative; grid-row: 1; padding: 0.7em; border-radius: 50%; color: #ffdca3; background: rgb(48 22 10 / 0.8); box-shadow: 0 0 0 1px rgb(214 156 78 / 0.5); transition: opacity 0.2s, background 0.15s; }
 .book-turn .icon { visibility: hidden; }

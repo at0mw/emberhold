@@ -7,6 +7,7 @@ export const SITE_PATHS: Record<SiteKind, string> = {
   survivor: 'M12 2C16 5 17.500 8 17.500 12V15L22 19V22L15 19.500H9L2 22V19L6.500 15V12C6.500 8 8 5 12 2zM12 7.500A2.500 2.500 0 1 0 12 12.500A2.500 2.500 0 1 0 12 7.500z',
   mast: 'M11 9H13L17.500 22H15L14 19H10L9 22H6.500zM12 3.500A2.500 2.500 0 1 1 12 8.500A2.500 2.500 0 1 1 12 3.500zM5 1.500L6.500 3A5 5 0 0 0 6.500 9L5 10.500A7 7 0 0 1 5 1.500zM19 1.500L17.500 3A5 5 0 0 1 17.500 9L19 10.500A7 7 0 0 0 19 1.500z',
   den: 'M12 3C17 3 21 7 21 12V21H16.500L15 15.500L12.800 21H11.200L9 15.500L7.500 21H3V12C3 7 7 3 12 3zM7 10L10.500 13V10.500zM17 10L13.500 10.500V13z',
+  tower: 'M9.500 8H14.500L15.500 13H8.500zM8.200 14.500H15.800L17.500 22H6.500zM12 1C14 3 15 4.200 15 5.500A3 2 0 0 1 9 5.500C9 4.200 10 3 12 1zM6.500 3.500L7.500 5A5 5 0 0 0 7 9.500L5.500 10A7 7 0 0 1 6.500 3.500zM17.500 3.500L16.500 5A5 5 0 0 1 17 9.500L18.500 10A7 7 0 0 0 17.500 3.500z',
 };
 const sitePath = (kind: SiteKind) => `<path class="d" fill-rule="evenodd" d="${SITE_PATHS[kind]}"/>`;
 
@@ -35,6 +36,18 @@ const GLYPHS = {
   turret: '<path class="s" d="M5 21l2-6h10l2 6z"/><path class="d" d="M5 9h9a3.500 3.500 0 0 1 0 6H6a3 3 0 0 1-1-6z"/><path class="d" d="M12 7.500h10.500V10H12zM12 11h10.500v2.500H12z"/>',
   barrier: '<path class="s" d="M5 6h14v13H5z"/><path class="d" d="M2 3h3.500v18H2zM18.500 3H22v18h-3.500z"/><path class="l" d="M6 8.500h12M6 12.500h12M6 16.500h12"/>',
   workshop: '<path class="s" d="M2 21V10l6 3v-3l6 3v-3l8 4v7z"/><path class="d" d="M16.500 2l.9 1.600 1.800-.2.3 1.800 1.700.8-.8 1.700.8 1.600-1.700.8-.3 1.800-1.800-.2-.9 1.300-.9-1.300-1.800.2-.3-1.800-1.700-.8.8-1.600-.8-1.700 1.700-.8.300-1.800 1.800.2z"/><circle class="k" cx="16.500" cy="7.500" r="1.800"/><path class="d" d="M5 16h3v2.500H5zM11 16h3v2.500h-3z"/>',
+  hearth: '<path class="s" d="M2 21.500l2.500-5h15l2.500 5zM5.500 15l1.500-4h10l1.500 4z"/><path class="d" d="M12 1c3.600 3 4.600 5 4.600 6.800a4.600 4.600 0 0 1-9.200 0c0-1.700.9-2.900 2-3.900.2 1.100.7 1.800 1.400 2.200C10.600 4.300 11 2.700 12 1z"/><path class="d" d="M10 11.500h4v10h-4z"/><path class="k" d="M11 14h2v7.500h-2z"/>',
+  // Seasons, goals and happenings
+  mild: '<circle class="d" cx="12" cy="12" r="5"/><path class="l" d="M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3M4.600 4.600l2.100 2.100M17.300 17.300l2.100 2.100M19.400 4.600l-2.100 2.100M6.700 17.300l-2.100 2.100"/>',
+  cold: '<path class="s" d="M7 16a4.500 4.500 0 0 1 .4-9A5.500 5.500 0 0 1 18 8.500 3.800 3.800 0 0 1 17.500 16z"/><path class="d" d="M7 18.500h2V21H7zM11 19.500h2V22h-2zM15 18.500h2V21h-2z"/>',
+  deepWinter: '<path class="d" d="M5 3h14l-1.500 8-1.500-3-1.500 7-1.500-4L12 22l-1.200-10-1.500 3.500L8 8l-1.500 4z"/><path class="s" d="M2 1.500h20V5H2z"/>',
+  spring: '<path class="l" d="M12 22V10"/><path class="d" d="M12 13c-5 0-8-2.800-8-8 5 0 8 2.800 8 8z"/><path class="s" d="M12 10c0-4.500 2.800-7.500 8-7.500 0 5-2.800 7.500-8 7.500z"/>',
+  goal: '<path class="d" d="M12 1.500l3 6.600 7.200.8-5.400 4.800 1.500 7.100L12 17.200l-6.300 3.600 1.500-7.100L1.800 8.900 9 8.100z"/><circle class="k" cx="12" cy="12" r="2.200"/>',
+  rings: '<circle class="l" cx="8.500" cy="14.500" r="5.500"/><circle class="l" cx="15.500" cy="14.500" r="5.500"/><path class="d" d="M12 2l2.200 2.600L12 7.500 9.800 4.600z"/>',
+  visitor: '<circle class="d" cx="9" cy="5" r="3"/><path class="d" d="M4 21c0-7 1-11.500 5-11.500S14 14 14 21z"/><path class="s" d="M16 8h5.500v6H16zM18 3.500h1.800V22H18z"/>',
+  trader: '<path class="s" d="M3 9h18l-1.500 12.500h-15z"/><path class="l" d="M7.500 9a4.500 4.500 0 0 1 9 0"/><circle class="k" cx="12" cy="15" r="2.500"/>',
+  sick: '<path class="s" d="M9 2h6v12.500a5 5 0 1 1-6 0z"/><path class="d" d="M11 6h2v9.500a3 3 0 1 1-2 0z"/><path class="l" d="M18 4h3M18 8h2M18 12h3"/>',
+  calm: '<path class="d" d="M13 3a9 9 0 1 0 8 13A7.500 7.500 0 0 1 13 3z"/><path class="l" d="M16 5h5l-5 5h5"/>',
   // People and home
   home: '<path class="s" d="M4 11.500h16V21H4z"/><path class="d" d="M12 2.500l10.500 9-1.600 1.700L12 5.700 3.100 13.200 1.500 11.500z"/><path class="k" d="M12 19c-3-2-4-3.200-4-4.600a2 2 0 0 1 4-.4 2 2 0 0 1 4 .4c0 1.400-1 2.600-4 4.600z"/>',
   homeless: '<path class="s" d="M4 11.500h16V21H4z"/><path class="d" d="M12 2.500l10.500 9-1.600 1.700L12 5.700 3.100 13.200 1.500 11.500z"/><path class="k" d="M8.500 13l7 7-1.500 1.500-7-7zM15.500 13l1.500 1.500-7 7L8.500 20z"/>',
@@ -61,7 +74,7 @@ const GLYPHS = {
   coalSeam: '<path class="s" d="M1 20l5-9 5 3 4-8 8 14z"/><path class="d" d="M6 11l3 5-3 4H1zM15 6l1 8 4 2z"/>',
   wreck: '<path class="s" d="M2 18l3-8 8-3 9 5-2 6z"/><path class="d" d="M5 10l8-3 1 5-9 3zM16 4l5-2-1.500 6zM4 18h16l1 2.500H3z"/>',
   cache: '<path class="s" d="M3 9h18v11H3z"/><path class="d" d="M3 5h18v4.500H3zM10 9h4v5h-4z"/>',
-  shelter: sitePath('shelter'), supplies: sitePath('supplies'), survivor: sitePath('survivor'), mast: sitePath('mast'), den: sitePath('den'),
+  shelter: sitePath('shelter'), supplies: sitePath('supplies'), survivor: sitePath('survivor'), mast: sitePath('mast'), den: sitePath('den'), tower: sitePath('tower'),
   wilds: '<circle class="l" cx="12" cy="12" r="9.500"/><path class="d" d="M17.500 6.500L14 14l-7.500 3.500L10 10z"/><circle class="k" cx="12" cy="12" r="1.500"/>',
   // A nicer hold
   park: '<path class="s" d="M2 18.500h20V22H2z"/><path class="d" d="M8.500 2.500a5.500 5.500 0 0 1 1.500 10.700V19H7v-5.800A5.500 5.500 0 0 1 8.500 2.500zM13.500 13.500h8v2h-1V19H19v-3.500h-3V19h-1.500v-3.500h-1z"/>',
@@ -95,6 +108,7 @@ const GLYPHS = {
   warn: '<path class="s" d="M12 2l11 19H1z"/><path class="d" d="M10.800 8.500h2.500l-.4 6.500h-1.700zM10.800 16.500h2.500V19h-2.500z"/>',
   close: '<path class="l" d="M5 5l14 14M19 5L5 19"/>',
   check: '<path class="l" d="M4 12.500l5.500 5.500L20 6"/>',
+  keys: '<path class="s" d="M1.500 5h21v14h-21z"/><path class="k" d="M4 8h2.500v2.500H4zM8.500 8H11v2.500H8.500zM13 8h2.500v2.500H13zM17.500 8H20v2.500h-2.500zM6 13.500h12V16H6z"/>',
   sound: '<path class="d" d="M3 9h4l6-5v16l-6-5H3z"/><path class="l" d="M16 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
   muted: '<path class="d" d="M3 9h4l6-5v16l-6-5H3z"/><path class="l" d="M16 9l6 6M22 9l-6 6"/>',
   eye: '<path class="l" d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle class="d" cx="12" cy="12" r="3.200"/>',

@@ -1,4 +1,4 @@
-.play { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.9s 0.5s; }
+.play { position: absolute; inset: 0; isolation: isolate; opacity: 0; visibility: hidden; transition: opacity 0.9s 0.5s; }
 .is-started .play { opacity: 1; visibility: visible; }
 .is-over .play { opacity: 0; }
 
@@ -25,6 +25,10 @@
 .stat--button { transition: background 0.12s; }
 .stat--button:hover { background: rgb(255 196 107 / 0.16); }
 .stat--button:active { background: rgb(255 196 107 / 0.3); }
+.speed-keys { display: flex; height: 2.7em; }
+.speed-key { min-width: 1.75em; padding: 0 0.2em; font: 700 1.12em/1 var(--display); color: var(--muted); transition: background 0.12s; }
+.speed-key:hover { background: rgb(255 196 107 / 0.16); }
+.speed-key.is-on { color: var(--amber); box-shadow: inset 0 -2px var(--amber); }
 .stat.is-calling { color: var(--amber); }
 .stat.is-calling > .icon, .stat.is-on, .stat.is-on > .icon { color: var(--amber); }
 
@@ -48,21 +52,27 @@
 .dial-storm.is-shown { opacity: 1; }
 .dial-storm .icon { position: absolute; left: 50%; top: 0.18em; width: 1em; height: 1em; margin-left: -0.5em; color: #fff; background: #1d466b; border-radius: 50%; }
 
-.forecast { position: relative; margin-top: 0.7em; height: 3.7em; width: 10.2em; padding: 0.5em 1em; pointer-events: auto; line-height: 1.1; background: linear-gradient(175deg, rgb(24 40 58 / 0.9), var(--glass-deep)); }
+.forecast { position: relative; margin-top: 0.7em; height: 5em; width: 12.5em; padding: 0.5em 1em; pointer-events: auto; line-height: 1.1; background: linear-gradient(175deg, rgb(24 40 58 / 0.9), var(--glass-deep)); }
 .forecast small { display: block; color: var(--muted); white-space: nowrap; }
 .forecast b { font: 700 1.6em/1.1 var(--display); white-space: nowrap; }
 .forecast--wave { margin-right: -1.4em; padding-right: 2.2em; text-align: right; clip-path: polygon(0.8em 0, 100% 0, 100% 100%, 0 100%, 0 0.8em); border-bottom: 2px solid rgb(255 91 66 / 0.5); }
-.forecast--cold { margin-left: -1.4em; padding-left: 2.2em; display: flex; justify-content: space-between; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8em), calc(100% - 0.8em) 100%, 0 100%); border-bottom: 2px solid rgb(159 214 255 / 0.5); }
+.forecast--cold { margin-left: -1.4em; padding-left: 2.2em; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.8em), calc(100% - 0.8em) 100%, 0 100%); border-bottom: 2px solid rgb(159 214 255 / 0.5); }
+.forecast-next { display: flex; align-items: center; gap: 0.35em; margin-top: 0.22em; font-size: 0.84em; white-space: nowrap; color: #c3d1dc; }
+.forecast-next .icon { width: 1.15em; height: 1.15em; color: var(--ice); }
+.forecast--wave .forecast-next { justify-content: flex-end; }
+.forecast-next.is-near { color: #cfeaff; font-weight: 700; }
+.forecast--wave.is-great .forecast-next, .forecast--wave.is-great .forecast-next .icon { color: #ff9b80; font-weight: 700; }
+.dial .dial-phase { font: 600 0.82em/1.05 var(--display); color: #dbe7ef; }
 .forecast.is-urgent small, .forecast.is-urgent b { color: #ff9b80; }
 .forecast--cold.is-urgent small, .forecast--cold.is-storm small, .forecast--cold.is-storm b { color: var(--ice); }
 .forecast.is-active { background: linear-gradient(175deg, rgb(120 34 24 / 0.9), rgb(44 12 12 / 0.94)); }
 .forecast.is-active small, .forecast.is-active b { color: #ffd9cd; }
-.thermometer { position: relative; align-self: center; width: 0.5em; height: 2.2em; margin: 0 0.3em 0.55em 0; border-radius: 1em; background: rgb(159 214 255 / 0.18); }
+.thermometer { position: absolute; right: 1.4em; top: 0.55em; width: 0.5em; height: 1.7em; border-radius: 1em; background: rgb(159 214 255 / 0.18); }
 .thermometer::after { content: ""; position: absolute; left: 50%; bottom: -0.5em; width: 1em; height: 1em; margin-left: -0.5em; border-radius: 50%; background: var(--ice); }
 .thermometer i { position: absolute; left: 0.1em; right: 0.1em; bottom: 0; height: calc(var(--level, 0.5) * 100%); border-radius: 1em; background: var(--ice); transition: height 0.8s; }
 
 /* ---- Guide ---- */
-.objective { position: absolute; left: 0.8em; top: 5em; width: 22em; display: flex; gap: 0.8em; padding: 0.8em 1em 0.7em 0.9em; pointer-events: auto;
+.objective { width: 22em; display: flex; gap: 0.8em; padding: 0.8em 1em 0.7em 0.9em; pointer-events: auto;
   background: linear-gradient(90deg, rgb(8 17 28 / 0.9), rgb(8 17 28 / 0.66) 75%, transparent); border-left: 2px solid var(--amber); }
 .objective small { color: var(--amber-soft); }
 .objective h2 { font: 700 1.32em/1.2 var(--display); }
@@ -219,7 +229,7 @@
 .saved.is-bad { padding: 0.4em 0.7em; color: #ffc3a8; background: rgb(30 12 12 / 0.92); }
 
 /* ---- Alerts ---- */
-.toasts { position: absolute; right: 0.8em; top: 5em; max-width: calc(50vw - 8.6em); display: flex; flex-direction: column; align-items: flex-end; gap: 0.35em; }
+.toasts { position: absolute; right: 0.8em; top: 6.7em; max-width: calc(50vw - 12.6em); display: flex; flex-direction: column; align-items: flex-end; gap: 0.35em; }
 .toast { text-align: left; display: flex; align-items: center; gap: 0.6em; padding: 0.5em 0.9em; background: linear-gradient(270deg, rgb(8 17 28 / 0.93), rgb(8 17 28 / 0.74)); border-right: 2px solid var(--tone); --tone: var(--amber); animation: slide-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1); transition: opacity 0.25s; }
 .toast .icon { color: var(--tone); }
 .toast small { color: var(--muted); }

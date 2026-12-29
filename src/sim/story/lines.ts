@@ -1,6 +1,7 @@
-import { FINAL_WAVE, TIERS } from '../../shared/config';
+import { TIERS } from '../../shared/config';
 import type { BuildingKind, EnemyKind, Fallen, Person, SiteKind, SkillKind, Stockpile, Vec2 } from '../../shared/types';
 import { CENTRE, distance } from '../geometry';
+import { sicknessDeath } from './later';
 import { bearing, buildings, capital, child, count, full, horde, list, names, number, ordinal, past, pronouns, sides } from './words';
 
 /**
@@ -9,7 +10,6 @@ import { bearing, buildings, capital, child, count, full, horde, list, names, nu
  */
 
 const isAre = (n: number) => (n === 1 ? 'is' : 'are');
-const wasWere = (n: number) => (n === 1 ? 'was' : 'were');
 
 const bestSkill = ({ skills }: Person) => (Object.keys(skills) as SkillKind[]).reduce((a, b) => (skills[b] > skills[a] ? b : a));
 const TRADE: Record<SkillKind, { does: string; noun: string }> = {
@@ -87,6 +87,12 @@ export const discovery: Record<Exclude<SiteKind, 'survivor'>, (find: Find) => st
     `From the top of the mast to the ${bearing(at)}, ${finder.first} could see for miles. There was no other light.`,
     `The mast to the ${bearing(at)} no longer sends anything, but it holds a person's weight. ${finder.first} came down with half a new map.`,
   ],
+  tower: ({ finder, at }) => [
+    `${finder.first} got the old heat tower to the ${bearing(at)} turning over. By nightfall there was water running somewhere under the snow.`,
+    `The tower to the ${bearing(at)} had been dead for a hundred years. ${finder.first} fed it our coal, and it took a breath.`,
+    `There is a sound to the ${bearing(at)} like a long breath out. The heat tower is lit, and ${finder.first} came home with wet boots.`,
+    `${finder.first} relit the heat tower to the ${bearing(at)} and stayed until the first bare stones showed.`,
+  ],
   den: ({ finder, at, loot }) => [
     `The den to the ${bearing(at)} is empty now. ${finder.first} brought out ${haul(loot)} and did not stay to look around.`,
     `With the pack to the ${bearing(at)} dead, ${finder.first} went into its den and found ${haul(loot)}.`,
@@ -150,6 +156,7 @@ interface Death {
 
 export const death = (d: Death) => {
   const { person: p } = d;
+  if (d.cause === 'sickness') return sicknessDeath(p, remembrance(d, 1));
   const when = d.night === null ? '' : ` on the ${ordinal(d.night)} night`;
   const where = whereabouts(d.at);
   const openings = d.cause === 'frozen' ? [
@@ -199,6 +206,12 @@ export const rescue = ({ patient, helper, cause, isFamily, at }: { patient: Pers
   const { him, his } = pronouns(patient);
   const where = whereabouts(at);
   const after = isFamily ? ` Nobody could have held ${pronouns(helper).him} back.` : '';
+  if (cause === 'sickness') {
+    return [
+      `${patient.first} collapsed with the fever ${where}. ${helper.first} carried ${him} in and would not leave.${after}`,
+      `The fever nearly had ${patient.first}. ${helper.first} sat with ${him} until it let go.${after}`,
+    ];
+  }
   return cause === 'frozen' ? [
     `${patient.first} went down in the cold ${where}, and ${helper.first} got to ${him} in time.${after}`,
     `${helper.first} found ${patient.first} face down in the snow ${where} and rubbed the life back into ${his} hands.${after}`,
@@ -221,12 +234,6 @@ export const raid = (night: number, enemies: Record<EnemyKind, number>, entries:
     return [
       `At nightfall the ground opened to ${from}, and ${horde(enemies)} climbed out. So that is what the holes are for.`,
       `The first night. ${capital(horde(enemies))} came up out of a burrow to ${from} and made straight for the light.`,
-    ];
-  }
-  if (night === FINAL_WAVE) {
-    return [
-      `The tenth night, and everything the cold has left came with it: ${horde(enemies)}, from ${from}.`,
-      `${many} of them came up on the last night, out of the ground to ${from}. Nobody expected to sleep.`,
     ];
   }
   if (enemies.stalker > 0 && night === 3) {
@@ -379,6 +386,10 @@ const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> =
     `${who ? `${who} finished a park today` : 'There is a park now'}: a few benches, some lanterns and living green. People sat down in it and did nothing at all.`,
     `The hold has a park. It is three benches and some ferns, and nobody wants to be the first to leave.`,
   ],
+  hearth: (_at, who) => [
+    `The foundations of the Great Hearth are laid${who ? `, and ${who} set the last stone` : ''}. It is warm already, and nobody has put any coal in it.`,
+    `${who ? `${who} closed the first ring` : 'The first ring is closed'} of the Great Hearth. It is only knee high, and people have begun to lower their voices near it.`,
+  ],
   tree: (at) => [
     `A little evergreen was planted to the ${bearing(at)} and hung with lanterns. It does nothing useful, and everyone approves of it.`,
     `The first lantern tree is lit. Several people walked home the long way round to see it.`,
@@ -394,26 +405,19 @@ export const moreBuilding = (kinds: BuildingKind[]) => [
   `Also finished today: ${buildings(kinds)}.`,
 ];
 
-interface Ending { isWon: boolean; isCoreLost: boolean; day: number; isNight: boolean; people: Person[]; born: number; fallen: Person[] }
+interface Ending { isCoreLost: boolean; day: number; isNight: boolean; people: Person[]; fallen: Person[] }
 
-export const ending = ({ isWon, isCoreLost, day, isNight, people, born, fallen }: Ending) => {
-  const lost = fallen.length === 0 ? 'Not one person was lost.' : fallen.length <= 6 ? `We remember ${list(fallen.map((p) => p.first))}.` : `We remember all ${number(fallen.length)} who did not see it.`;
-  if (isWon) {
-    const here = `${count(people.length, 'person', 'people')} ${wasWere(people.length)} here to see it${born > 0 ? `, ${born === people.length ? 'all' : number(born)} of them born in the hold` : ''}.`;
-    return [
-      `The tenth night is over and the Core is still burning. ${capital(here)} ${lost}`,
-      `Ten nights, and nothing more is coming up out of the ground. ${capital(here)} ${lost}`,
-    ];
-  }
+export const ending = ({ isCoreLost, day, isNight, people, fallen }: Ending) => {
+  const lost = fallen.length === 0 ? 'Until then not one person had been lost.' : fallen.length <= 6 ? `We remember ${list(fallen.map((p) => p.first))}.` : `We remember all ${number(fallen.length)} we lost on the way.`;
   const when = isNight ? `on the ${ordinal(day)} night` : `on the ${ordinal(day)} day`;
   if (!isCoreLost) {
     return [
-      `There was nobody left to tend the Core ${when}. It burned on for a while by itself.`,
-      `The last of us fell ${when}. The Core was still warm.`,
+      `There was nobody left to tend the Core ${when}. It burned on for a while by itself. ${lost}`,
+      `The last of us fell ${when}. The Core was still warm. ${lost}`,
     ];
   }
   return [
-    `The Core went out ${when}, and the hold with it. ${capital(count(people.length, 'person', 'people'))} walked away from it into the snow, carrying what they could.`,
-    `The frozen put out the Core ${when}. ${capital(count(people.length, 'person', 'people'))} got out, and took this book with them.`,
+    `The Core went out ${when}, and the hold with it. ${capital(count(people.length, 'person', 'people'))} walked away from it into the snow, carrying what they could. ${lost}`,
+    `The frozen put out the Core ${when}. ${capital(count(people.length, 'person', 'people'))} got out, and took this book with them. ${lost}`,
   ];
 };

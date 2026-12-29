@@ -45,8 +45,10 @@ interface Particle extends Required<ParticleOptions> { age: number }
 export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc, Arc, Tile }
 
 const MAX_PARTICLES = 3500;
+/** Particles of light bigger than this are flashes and flames, which finish when time stops; sparks hang in the air. */
+const FLASH = 0.1;
 
-/** Pooled particles, billboard glows, ground decals and beams: four draw calls in total. */
+/** Pooled particles, billboard glows, flames, ground decals and beams: five draw calls in total. */
 export class Fx {
   /** Ground wind, set each frame from the storm. */
   wind = 0.4;
@@ -59,16 +61,20 @@ export class Fx {
   private decals: QuadBatch;
   private beams: QuadBatch;
   private bars: QuadBatch;
+  private flames: QuadBatch;
+  private readonly batches: QuadBatch[];
 
   constructor(scene: Scene) {
     this.decals = new QuadBatch(scene, 4000, { aPos: 3, aSize: 2, aColor: 4, aStyle: 3 }, DECAL, { renderOrder: 1, offset: -1 });
     this.beams = new QuadBatch(scene, 400, { aFrom: 3, aTo: 3, aWidth: 1, aColor: 4 }, BEAM, { renderOrder: 5 });
     this.sprites = new QuadBatch(scene, 6000, { aPos: 3, aSize: 1, aColor: 4, aStyle: 3 }, SPRITE, { renderOrder: 6 });
+    this.flames = new QuadBatch(scene, 160, { aPos: 3, aSize: 2, aColor: 4, aStyle: 2 }, FLAME, { renderOrder: 4, solid: true });
     this.bars = new QuadBatch(scene, 500, { aPos: 3, aSize: 2, aColor: 3, aFill: 1 }, BAR, { renderOrder: 20, depthTest: false });
+    this.batches = [this.sprites, this.decals, this.beams, this.bars, this.flames];
   }
 
   begin(): void {
-    for (const batch of [this.sprites, this.decals, this.beams, this.bars]) batch.begin();
+    for (const batch of this.batches) batch.begin();
   }
 
   spawn(o: ParticleOptions): void {
@@ -120,14 +126,20 @@ export class Fx {
     this.beams.push(ax, ay, az, bx, by, bz, width, c[0], c[1], c[2], alpha);
   }
 
+  /** A living flame standing at a point. `seed` keeps neighbours from dancing in step; `speed` below 1 suits great fires. */
+  flame(x: number, y: number, z: number, width: number, height: number, seed: number, alpha = 1, speed = 1, c: RGB = FIRE): void {
+    if (alpha > 0.01) this.flames.push(x, y, z, width, height, c[0], c[1], c[2], alpha, seed, speed);
+  }
+
   bar(x: number, y: number, z: number, width: number, height: number, c: RGB, fill: number): void {
     this.bars.push(x, y, z, width, height, c[0], c[1], c[2], fill);
   }
 
-  end(dt: number): void {
+  /** `real` is what the player's clock says: light that was struck before time stopped still goes out. */
+  end(dt: number, real = dt): void {
     for (let i = this.transients.length - 1; i >= 0; i--) {
       const t = this.transients[i];
-      t.age += dt;
+      t.age += dt || real;
       if (t.age < 0) continue;
       const done = t.age >= t.life;
       if (done) { this.transients[i] = this.transients[this.transients.length - 1]; this.transients.pop(); }
@@ -136,7 +148,8 @@ export class Fx {
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
-      p.age += dt;
+      const step = dt || (p.matter < 0.5 && p.size > FLASH ? real : 0);
+      p.age += step;
       if (p.age >= p.life) {
         this.particles[i] = this.particles[this.particles.length - 1];
         this.particles.pop();
@@ -157,9 +170,12 @@ export class Fx {
         c[0] + (f[0] - c[0]) * k, c[1] + (f[1] - c[1]) * k, c[2] + (f[2] - c[2]) * k, a,
         p.shape, p.matter, p.angle + p.spin * p.age);
     }
-    for (const batch of [this.sprites, this.decals, this.beams, this.bars]) batch.end();
+    for (const batch of this.batches) batch.end();
   }
 }
+
+/** What a flame's edges are made of; the heart is always near white. */
+const FIRE: RGB = [2.5, 0.62, 0.09];
 
 /** Whole number of particles to emit this frame for an average `rate` per second. */
 export const emitCount = (rate: number, dt: number): number => Math.floor(rate * dt + Math.random());
@@ -180,7 +196,9 @@ const SPRITE = {
   fragment: /* glsl */ `
     varying vec2 vP; varying vec4 vC; varying vec3 vS;
     void main() {
-      float d = length(vP), a = 0.0;
+      float d = length(vP), a = 0.0, cover = vS.y;
+      // Stars and flames hide a little of what is behind them, so that a heap of them is no brighter than one.
+      if (vS.x > 2.5 && (vS.x < 3.5 || abs(vS.x - 5.0) < 0.5)) cover = max(cover, 0.5);
       if (vS.x < 0.5) { a = max(0.0, 1.0 - d); a = a * a * (0.6 + 0.4 * a * 2.0); }
       else if (vS.x < 1.5) {
         float ang = atan(vP.y, vP.x);
@@ -210,7 +228,7 @@ const SPRITE = {
       a *= vC.a;
       vec3 col = vC.rgb;
       if (vS.x > 0.5 && vS.x < 1.5) col *= 0.82 + 0.22 * vP.y;
-      gl_FragColor = vec4(col * a, a * vS.y);
+      gl_FragColor = vec4(col * a, min(a, 1.0) * cover);
       #output
     }`,
 };
@@ -280,6 +298,45 @@ const BEAM = {
       float tip = smoothstep(0.0, 0.12, 1.0 - abs(vP.y));
       vec3 col = vC.rgb * halo + mix(vC.rgb, vec3(2.4), 0.45) * core;
       gl_FragColor = vec4(col * tip * vC.a, 0.0);
+      #output
+    }`,
+};
+
+/** Upright billboards of licking fire: two layers of rising noise eat away a teardrop. */
+const FLAME = {
+  vertex: /* glsl */ `
+    varying vec2 vP; varying vec4 vC; varying vec2 vS; varying float vTall;
+    void main() {
+      vP = position.xy; vC = aColor; vS = aStyle; vTall = aSize.y / aSize.x;
+      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+      // Mostly upright, but never seen quite edge on from above.
+      up = normalize(mix(vec3(0.0, 1.0, 0.0), up, 0.3));
+      vec3 at = aPos + right * position.x * aSize.x + up * (position.y * 0.5 + 0.44) * aSize.y;
+      gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+    }`,
+  fragment: /* glsl */ `
+    varying vec2 vP; varying vec4 vC; varying vec2 vS; varying float vTall;
+    float fhash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+    float fnoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(fhash(i), fhash(i + vec2(1, 0)), f.x), mix(fhash(i + vec2(0, 1)), fhash(i + 1.0), f.x), f.y);
+    }
+    void main() {
+      float h = vP.y * 0.5 + 0.5, t = uTime * vS.y, s = vS.x * 37.0;
+      vec2 q = vec2(vP.x * 1.7, h * vTall * 1.5);
+      float broad = fnoise(q * 1.1 + vec2(s, -t * 2.1)), fine = fnoise(q * 2.9 + vec2(s * 1.7, -t * 4.3));
+      float x = vP.x + (broad - 0.5) * 0.85 * h + sin(t * 1.7 + s + h * 3.0) * 0.1 * h;
+      // Broad at the coals, drawn to a point that splits into tongues.
+      float body = 0.74 * pow(max(1.0 - h, 0.0), 0.62) * smoothstep(-0.02, 0.16, h);
+      float inside = (body - abs(x)) / 0.74 + (fine - 0.55) * 0.55 * smoothstep(0.08, 0.7, h) + (broad - 0.5) * 0.3 * h;
+      float a = smoothstep(0.0, 0.2, inside);
+      if (a < 0.01) discard;
+      float core = smoothstep(0.14, 0.66, inside * (1.18 - h * 0.62));
+      vec3 col = mix(vC.rgb * 0.62, vC.rgb, smoothstep(0.02, 0.24, inside));
+      col = mix(col, vec3(2.5, 1.18, 0.22), smoothstep(0.2, 0.85, core + 0.12 * (1.0 - h)));
+      col = mix(col, vec3(2.6, 1.9, 0.8), core * core * (0.8 - 0.55 * h));
+      a *= vC.a * (1.0 - smoothstep(0.75, 1.0, h));
+      gl_FragColor = vec4(col * a, a * 0.62);
       #output
     }`,
 };

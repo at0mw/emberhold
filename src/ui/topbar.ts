@@ -1,11 +1,14 @@
 import { fuelLeft, isDying } from '../input/fuel';
 import { EMBERS } from '../shared/config';
 import { isWaiting } from '../input/jobs';
+import { nearby, RUNS_DEEP } from '../input/supplies';
 import type { ResourceKind } from '../shared/types';
 import { idleWorkers } from '../input/entities';
 import type { Component, HudContext } from './context';
 import { button, clock, h, setClass, setHidden, setText } from './dom';
+import { moreHands } from './growth';
 import { icon } from './icons';
+import { count } from './times';
 import { createIncomeMeter } from './income';
 import { createTargetSheet } from './target';
 
@@ -16,9 +19,20 @@ const RESOURCES: { kind: ResourceKind; name: string; source: string }[] = [
   { kind: 'steel', name: 'Steel', source: 'Salvaged from crashed haulers.' },
 ];
 
+const PLACE: Record<ResourceKind, string> = { food: 'supply cache', wood: 'tree', coal: 'seam', steel: 'wreck' };
+const VERB: Record<ResourceKind, string> = { food: 'gathering', wood: 'felling', coal: 'digging', steel: 'salvage' };
+
 export function createResources(context: HudContext): Component {
-  const { state, controller, tooltips } = context;
+  const { state, controller, tooltips, supplies } = context;
   const income = createIncomeMeter(state);
+  /** What is still in the ground near home, and for how long at the present pace. */
+  function groundFacts(kind: ResourceKind): string[] {
+    const { left, places, lasting } = nearby(state, kind);
+    const days = supplies.daysLeft(kind);
+    return [`${places ? `About ${Math.round(left / 10) * 10} left in ${count(places, PLACE[kind])} known near home` : `No ${PLACE[kind]}s known near home`}`,
+      ...(days !== null ? [`At this pace, ${days < 1 ? 'less than a day' : days > 20 ? 'more than 20 days' : `about ${count(Math.round(days), 'day')}`} of ${VERB[kind]} there`] : []),
+      ...(lasting > 0 ? [`${lasting === 1 ? 'One has' : `${lasting} have`} a Depot close by, and will never run out`] : RUNS_DEEP[kind] && places > 0 ? [`${state.tier > 1 ? 'A' : 'From the Furnace Age, a'} Depot beside one keeps it going for good`] : [])];
+  }
   const cells = RESOURCES.map(({ kind, name, source }) => {
     const amount = h('b');
     const rate = h('small');
@@ -39,6 +53,7 @@ export function createResources(context: HudContext): Component {
       facts: [
         `${signed(income.perMinute(kind))} per minute`,
         ...(kind === 'coal' ? [`Burning ${Math.round(state.coalBurn * 60)}/min`, `Lasts ${Number.isFinite(fuelLeft(state)) ? clock(fuelLeft(state)) : 'indefinitely'}`] : []),
+        ...groundFacts(kind),
         ...(state.targets[kind] !== null ? [`Keeping at least ${state.targets[kind]}`] : []), 'Click to set how much to keep',
       ],
       warning: shortBy() > 0 ? `${shortBy()} short of the target. Suitable villagers are on it` : null,
@@ -47,7 +62,7 @@ export function createResources(context: HudContext): Component {
     let described = '';
     const update = () => {
       const goal = state.targets[kind];
-      setTarget(goal ?? '');
+      setTarget(goal === null ? '' : goal < 1000 ? goal : `${Math.floor(goal / 100) / 10}k`);
       aimed(goal !== null);
       short(shortBy() > 0);
       setting(controller.settingTarget === kind);
@@ -85,19 +100,31 @@ export function createStatus({ state, session, controller, tooltips, chronicle }
   const held = h('span', { class: 'stat-held' }, icon('waiting'), heldCount);
   const idle = button({ class: 'stat stat--button', label: 'Next idle villager', onclick: (event) => controller.cycleIdle(event.shiftKey) }, icon('idle'), idleCount, held);
   const book = button({ class: 'stat stat--button stat--book', onclick: () => controller.setBook(true) }, icon('book'), h('i'));
-  const speedText = h('b');
-  const speed = button({
-    class: 'stat stat--button', label: 'Game speed',
-    onclick: () => { session.speed = (session.speed % 3 + 1) as 1 | 2 | 3; },
-  }, speedText);
+  const speeds = ([1, 2, 3] as const).map((speed) => {
+    const node = button({ class: 'speed-key', label: `Speed ${speed}`, onclick: () => controller.setSpeed(speed) }, `${speed}×`);
+    tooltips.attach(node, () => ({
+      title: speed === 1 ? 'Normal speed' : `${speed} times as fast`, hotkey: String(speed), body: session.frozen ? 'Starts time again.' : undefined,
+      facts: ['1, 2 and 3 set the speed', '+ and − step through them', 'Space stops time'],
+    }));
+    let pressed: boolean | null = null;
+    const lit = setClass(node, 'is-on');
+    return { node, update() {
+      const on = session.speed === speed && !session.frozen;
+      lit(on);
+      if (on !== pressed) node.setAttribute('aria-pressed', String(pressed = on));
+    } };
+  });
+  const speed = h('div', { class: 'speed-keys', role: 'group', label: 'Game speed' }, ...speeds.map(({ node }) => node));
   const freeze = button({ class: 'stat stat--button', role: 'switch', label: 'Stop time', onclick: () => controller.toggleFreeze() }, icon('freeze'));
   const plan = button({ class: 'stat stat--button', role: 'switch', label: 'Plan mode', onclick: () => controller.setPlanning(!session.planning) }, icon('plan'));
   const heat = button({ class: 'stat stat--button', label: 'Heat overlay', onclick: () => { session.heatOverlay = !session.heatOverlay; } }, icon('heat'));
   const curfew = button({ class: 'stat stat--button', role: 'switch', label: 'Curfew', onclick: () => controller.toggleCurfew() }, icon('moon'));
   const menu = button({ class: 'stat stat--button', label: 'Menu', onclick: () => { session.paused = true; } }, icon('menu'));
 
+  const allows = () => { const more = moreHands(state.population); return more ? [`With ${more.people} people, ${more.allows}`] : []; };
   tooltips.attach(population, () => ({
     title: 'People and beds', hotkey: 'N', body: 'Opens the roster. Habitats in the warm zone give everyone a bed, and couples room for children.',
+    facts: allows(),
     warning: homeless() ? `${homeless()} without a home` : null,
   }));
   tooltips.attach(idle, () => {
@@ -110,7 +137,6 @@ export function createStatus({ state, session, controller, tooltips, chronicle }
     };
   });
   tooltips.attach(book, () => ({ title: 'The story so far', hotkey: 'Shift J', body: 'Births, losses, raids and discoveries, written down as they happen. Time waits while you read.', facts: fresh() ? ['Something new since you last looked'] : [] }));
-  tooltips.attach(speed, () => ({ title: 'Game speed', hotkey: '+ / −', body: 'Click to cycle.' }));
   tooltips.attach(freeze, () => ({ title: session.frozen ? 'Let time run' : 'Stop time', hotkey: 'Space', body: 'Look around, give orders and build while everything stands still.' }));
   tooltips.attach(plan, () => ({ title: 'Plan', hotkey: 'F', body: 'Sketch buildings and roads as outlines, with time stopped. They cost nothing until you say build.', facts: state.plans.size ? [`${state.plans.size} outlined`] : [] }));
   tooltips.attach(heat, () => ({ title: 'Heat overlay', hotkey: 'Tab', body: 'See exactly where it is warm enough to live.' }));
@@ -126,7 +152,6 @@ export function createStatus({ state, session, controller, tooltips, chronicle }
   const setPeople = setText(people);
   const setBeds = setText(beds);
   const setIdle = setText(idleCount);
-  const setSpeed = setText(speedText);
   const full = setClass(population, 'is-low');
   const anyIdle = setClass(idle, 'is-calling');
   const setHeld = setText(heldCount);
@@ -143,7 +168,6 @@ export function createStatus({ state, session, controller, tooltips, chronicle }
   let bookLabel = '';
   const still = setClass(freeze, 'is-on');
   const sketching = setClass(plan, 'is-on');
-  const fast = setClass(speed, 'is-on');
   const overlay = setClass(heat, 'is-on');
   const nightly = setClass(curfew, 'is-on');
   const roster = setClass(population, 'is-on');
@@ -166,10 +190,9 @@ export function createStatus({ state, session, controller, tooltips, chronicle }
       nightly(state.curfew);
       roster(controller.rosterOpen);
       setIdle(waiting);
-      setSpeed(`${session.speed}×`);
       full(state.population > state.beds);
       anyIdle(waiting > 0);
-      fast(session.speed > 1);
+      for (const { update } of speeds) update();
       still(session.frozen);
       sketching(session.planning);
       if (session.frozen !== frozen) freeze.setAttribute('aria-checked', String(frozen = session.frozen));

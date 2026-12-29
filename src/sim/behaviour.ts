@@ -1,4 +1,4 @@
-import { DAY_LENGTH, NIGHT_START } from '../shared/config';
+import { DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, NIGHT_START } from '../shared/config';
 import { sendHelp, tend, updateDowned } from './casualties';
 import { answerAlarm, updateTroop } from './combat';
 import { updateChild, updateFamilies } from './family';
@@ -8,7 +8,7 @@ import { MORALE_INTERVAL, updateMorale } from './morale';
 import { queueForOutfit, updateOutfitters } from './outfits';
 import { updateCourtship } from './romance';
 import { search, shelterCloser } from './sites';
-import { FOOD_PER_PERSON_PER_DAY } from './tuning';
+import { WINTER } from './tuning';
 import { retreatToWarmth } from './warmth';
 import { updateWatch } from './watch';
 import { isOwnMaster, seekWork, updateWork } from './work';
@@ -47,7 +47,7 @@ function eat(w: World) {
   const { state } = w;
   let mouths = 0;
   for (const u of state.units.values()) mouths += isAdult(u) ? 1 : 0.5;
-  state.stock.food = Math.max(0, state.stock.food - (mouths * FOOD_PER_PERSON_PER_DAY * DT) / DAY_LENGTH);
+  state.stock.food = Math.max(0, state.stock.food - (mouths * FOOD_PER_PERSON_PER_DAY * (1 + WINTER.appetite * w.winter) * DT) / DAY_LENGTH);
   w.hungry = state.stock.food <= 0;
 }
 

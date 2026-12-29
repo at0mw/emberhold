@@ -2,6 +2,7 @@ import { BUILDINGS, PAVING, WORK_RADIUS } from '../shared/config';
 import type { BuildingKind, Cost, Plan, ResourceKind } from '../shared/types';
 import { breakGround, groundRefusal } from './construction';
 import { buildingCentre, CENTRE, distance, eachTile, footprint, planRect, tileIndex } from './geometry';
+import { hearthRefusal, isUnfinished } from './greatHearth';
 import { orderInteract } from './orders';
 import { paveRefusal, type Tile } from './paving';
 import { findRoad } from './roads';
@@ -17,6 +18,10 @@ const CHECK_TICKS = 10;
 
 export function planRefusal(w: World, kind: Plan['kind'], tx: number, ty: number): string | null {
   if (kind === 'core' || (kind !== 'paving' && !Object.hasOwn(BUILDINGS, kind))) return 'Cannot plan that';
+  if (kind === 'hearth') {
+    const refusal = hearthRefusal(w) ?? ([...w.state.plans.values()].some((p) => p.kind === 'hearth') ? 'The Great Hearth is planned already' : null);
+    if (refusal) return refusal;
+  }
   const refusal = kind === 'paving' ? paveRefusal(w, tx, ty) : groundRefusal(w, footprint(kind, tx, ty));
   if (refusal) return refusal;
   let taken = false;
@@ -111,6 +116,7 @@ function startPlans(w: World, crewFor: (plan: SimPlan) => SimUnit[], ordered: bo
   for (const plan of [...w.state.plans.values()].filter((p) => p.approved).sort((a, b) => a.queued - b.queued)) {
     const { kind, tx, ty } = plan;
     if (kind !== 'paving' && w.state.tier < BUILDINGS[kind].tier) continue;
+    if (kind === 'hearth' && hearthRefusal(w)) continue;
     const cost = costOf(kind);
     const covered = isCovered(w, cost, aside);
     if (kind === 'paving') plan.funded = covered;
@@ -140,7 +146,7 @@ function startBuilding(w: World, kind: BuildingKind, tx: number, ty: number, cre
 
 function isBuildingSite(w: World, u: SimUnit) {
   const site = u.order.type === 'build' ? w.state.buildings.get(u.order.buildingId) : undefined;
-  return site !== undefined && site.progress < 1;
+  return site !== undefined && isUnfinished(w, site);
 }
 
 function volunteers(w: World, { kind, tx, ty }: SimPlan): SimUnit[] {

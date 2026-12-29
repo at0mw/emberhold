@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, BURROWS, EMBERS, ENEMIES, FINAL_WAVE, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
+import { BUILDINGS, BURROWS, EMBERS, ENEMIES, MAP_SIZE, OVERDRIVE, START_STOCK, UNITS } from '../src/shared/config';
 import type { Command, Enemy, Outfit, Unit } from '../src/shared/types';
 import { createSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
@@ -300,7 +300,7 @@ describe('movement', () => {
     expect(husk.hp).toBeLessThanOrEqual(0);
   });
 
-  it('burns whatever strikes a barrier, and recharges it once left alone', () => {
+  it('burns whatever strikes a barrier, which recharges most of the way once left alone', () => {
     const h = harness();
     bystander(h);
     h.run(waveTime(1) + 5, () => raiders(h.state).length > 0);
@@ -320,11 +320,15 @@ describe('movement', () => {
     h.run(30, () => worn() !== undefined);
     const wall = worn()!;
     expect(husk.hp).toBeLessThan(ENEMIES.husk.hp);
-    const before = wall.hp;
+    // The rest is for people to mend.
+    onlyDo(h);
+    const before = (wall.hp = BUILDINGS.barrier.hp * 0.5);
     h.state.enemies.clear();
     // Later arrivals may wander by, so keep the field clear while it recovers.
     h.run(8, () => { h.state.enemies.clear(); return false; });
     expect(wall.hp).toBeGreaterThan(before + 10);
+    h.run(20, () => { h.state.enemies.clear(); return false; });
+    expect(wall.hp).toBeCloseTo(BUILDINGS.barrier.hp * 0.6, 0);
   });
 });
 
@@ -341,18 +345,19 @@ describe('waves', () => {
     }
   });
 
-  it('is won when the last wave falls', () => {
+  it('come and go for good, with quiet nights in between, and are never won', () => {
     const h = harness();
-    h.run(waveTime(FINAL_WAVE) + 60, () => {
-      h.state.stock.coal = 500;
+    h.run(waveTime(16) + 60, () => {
+      h.state.stock.coal = h.state.stock.food = 500;
       h.state.enemies.clear();
       return h.state.status !== 'playing';
     });
-    expect(h.state.status).toBe('won');
-    expect(h.events.filter((e) => e.type === 'waveIncoming')).toHaveLength(FINAL_WAVE);
-    expect(h.events.filter((e) => e.type === 'waveCleared')).toHaveLength(FINAL_WAVE);
-    // Only the story has a last word after that.
-    expect(h.events.filter((e) => e.type !== 'storyWritten').at(-1)).toEqual({ type: 'gameOver', won: true });
+    const of = (type: string) => h.events.filter((e) => e.type === type).length;
+    expect(h.state.status).toBe('playing');
+    expect(of('waveIncoming') + of('quietNight')).toBe(16);
+    expect(of('quietNight')).toBeGreaterThan(1);
+    expect(of('waveCleared')).toBe(of('waveIncoming'));
+    expect(h.events.filter((e) => e.type === 'goalReached' && e.goal === 'winter')).toHaveLength(1);
   });
 
   it('is lost when the core falls, after which nothing moves', () => {

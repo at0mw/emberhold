@@ -17,7 +17,7 @@ export class QuadBatch {
   private count = 0;
 
   constructor(scene: Scene, private capacity: number, layout: Record<string, number>, shader: { vertex: string; fragment: string },
-    options: { depthTest?: boolean; renderOrder: number; offset?: number; uniforms?: Record<string, { value: unknown }> }) {
+    options: { depthTest?: boolean; renderOrder: number; offset?: number; solid?: boolean; uniforms?: Record<string, { value: unknown }> }) {
     this.stride = Object.values(layout).reduce((a, b) => a + b, 0);
     this.buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * this.stride), this.stride);
     this.buffer.setUsage(DynamicDrawUsage);
@@ -41,6 +41,17 @@ export class QuadBatch {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = options.renderOrder;
     scene.add(this.mesh);
+    if (!options.solid) return;
+    // Leaves its depth behind last of all, so the air treats it as standing there and not on the ground far beyond.
+    const depth = material.clone();
+    depth.uniforms = material.uniforms;
+    depth.fragmentShader = depth.fragmentShader.replace('#include <tonemapping_fragment>', 'if (gl_FragColor.a < 0.14) discard;');
+    depth.depthWrite = true;
+    depth.colorWrite = false;
+    const mask = new Mesh(this.geometry, depth);
+    mask.frustumCulled = false;
+    mask.renderOrder = 7;
+    scene.add(mask);
   }
 
   begin(): void { this.count = 0; }

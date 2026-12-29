@@ -12,7 +12,7 @@ import { coatColour } from './models/people';
 import { siteModels } from './models/sites';
 import type { View } from './view';
 
-interface SiteView { progress: number; done: number; sinceWork: number; veil: number }
+interface SiteView { progress: number; done: number; sinceDone: number; sinceWork: number; veil: number }
 
 const MARK: RGB = [1.5, 1.05, 0.42], WORK: RGB = [1.6, 0.75, 0.16], RIM: RGB = [0.35, 0.85, 1.2], NAME: RGB = [0.88, 0.84, 0.74];
 
@@ -27,25 +27,28 @@ export class Sites {
 
   handle(event: GameEvent, state: Readonly<GameState>): void {
     if (event.type === 'siteFound') this.effects.siteFound(event.at);
-    else if (event.type === 'siteDone') this.effects.siteDone(event.at, state.sites.get(event.siteId)?.kind ?? 'supplies');
+    else if (event.type === 'towerRelit') { if (isExplored(state, event.at.x, event.at.z)) this.effects.towerRelit(event.at); }
+    else if (event.type === 'siteDone' && state.sites.get(event.siteId)?.kind !== 'tower') this.effects.siteDone(event.at, state.sites.get(event.siteId)?.kind ?? 'supplies');
   }
 
   update(state: Readonly<GameState>, frame: Frame, session: Session, view: View, t: number): void {
     for (const site of state.sites.values()) {
       if (!isKnown(state, site)) continue;
       let v = this.views.get(site.id);
-      if (!v) this.views.set(site.id, v = { progress: site.progress, done: site.progress >= 1 ? 1 : 0, sinceWork: 9, veil: 0 });
+      if (!v) this.views.set(site.id, v = { progress: site.progress, done: site.progress >= 1 ? 1 : 0, sinceDone: 999, sinceWork: 9, veil: 0 });
+      if (site.progress >= 1 && v.progress < 1) v.sinceDone = 0;
+      v.sinceDone += frame.dt;
       v.sinceWork = site.progress > v.progress ? 0 : v.sinceWork + frame.dt;
       v.progress = site.progress;
-      v.done = damp(v.done, site.progress >= 1 ? 1 : 0, 2.2, frame.dt);
+      v.done = damp(v.done, site.progress >= 1 ? 1 : 0, site.kind === 'tower' ? 1.1 : 2.2, frame.dt);
       const model = siteModels[site.kind];
       if (!view.sees(site.x, site.z, model.height + 2)) continue;
       const blocking = view.blockedBy(site.x, site.z, model.radius, model.height);
       v.veil = Math.min(1, Math.max(0, v.veil + (blocking ? 2.5 : -2.5) * view.dt));
-      this.pen.look = { ...defaultLook(), melt: v.veil, warm: site.kind === 'shelter' ? v.done * 0.14 : 0 };
+      this.pen.look = { ...defaultLook(), melt: v.veil, warm: site.kind === 'shelter' || site.kind === 'tower' ? v.done * 0.14 : 0 };
       this.pen.start(site.x, site.z);
       model.draw(this.pen, {
-        t: frame.elapsed, dt: frame.dt, seed: hash(site.id), done: v.done, busy: v.sinceWork < 0.4 && site.progress < 1,
+        t: frame.elapsed, dt: frame.dt, seed: hash(site.id), done: v.done, sinceLit: v.sinceDone, busy: v.sinceWork < 0.4 && site.progress < 1,
         coat: site.person ? coatColour(site.person.look.coat) : [1, 1, 1],
       }, v.veil > 0.5 ? null : this.fx);
       this.mark(site, v, session, view, model.radius, model.height, t);

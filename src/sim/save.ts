@@ -2,23 +2,24 @@ import { MAP_SIZE, NODES } from '../shared/config';
 import type { Burrow, NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, nodeRect, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
+import { spreadAll } from './spring';
 import { updatePavedRoutes } from './paving';
 import { createRng } from './rng';
 import { createWorld, type SimBuilding, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 4;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
 const NODE_KINDS = Object.keys(NODES) as NodeKind[];
 
 /**
- * Everything is written except what follows from the rest: the heat map, occupancy, spatial hashes and
+ * Everything is written except what follows from the rest: the heat map, the thaw, occupancy, spatial hashes and
  * caches. The checksum in front covers the text after it exactly.
  */
 export function writeWorld(w: World): string {
-  const { heat: _, explored, paved, units, enemies, buildings, nodes, sites, plans, burrows, ...state } = w.state;
+  const { heat: _, thaw: __, explored, paved, units, enemies, buildings, nodes, sites, plans, burrows, ...state } = w.state;
   const world = JSON.stringify({
     state,
     units: [...units.values()], enemies: [...enemies.values()], buildings: [...buildings.values()],
@@ -43,12 +44,12 @@ export function readWorld(text: string): World | null {
   }
 }
 
-type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'hearth' | 'fuelled' | 'hungry' | 'short' | 'saga' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
-const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, heatDirty, nextId, lastAttackAlert, lastFreezeAlert }: World): Scalars =>
-  ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
+type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'hearth' | 'fuelled' | 'hungry' | 'short' | 'saga' | 'fate' | 'seed' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
+const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, fate, seed, heatDirty, nextId, lastAttackAlert, lastFreezeAlert }: World): Scalars =>
+  ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, fate, seed, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
 
 interface Saved extends Scalars {
-  state: Omit<World['state'], 'heat' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans' | 'burrows'>;
+  state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'sites' | 'plans' | 'burrows'>;
   units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: Burrow[];
   nodes: number[]; explored: number[]; paved: number[];
   rng: number; peopleRng: number; taken: string[]; closeness: [string, number][];
@@ -82,6 +83,7 @@ function rebuild(saved: Saved): World {
   for (const p of state.plans.values()) eachTile(planRect(p), (t) => { w.planned.set(t, p.id); });
   w.nav.version = saved.navVersion;
   updatePavedRoutes(w);
+  spreadAll(w);
   recomputeHeat(w);
   return w;
 }

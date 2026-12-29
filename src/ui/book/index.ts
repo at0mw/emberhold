@@ -5,7 +5,7 @@ import { button, h, reducedMotion, setText } from '../dom';
 import { icon } from '../icons';
 import { face } from '../portrait';
 import { saveBook } from './file';
-import { CHAPTER_ICON, chapters, composeVolume, founderNames, outcome, partOfDay, type Character, type Volume } from './volume';
+import { CHAPTER_ICON, composeVolume, founderNames, modeName, outcome, partOfDay, parts, type Character, type Part, type Volume } from './volume';
 
 const TURN_MS = 620;
 /** Below this width only one page at a time is shown. */
@@ -13,6 +13,8 @@ const SPREAD_PX = 820;
 /** Faces beside one entry, and on the first page. */
 const MAX_NAMED = 4;
 const MAX_CAST = 24;
+/** Chapters kept laid out; the rest are drawn again when turned to. */
+const MAX_DRAWN = 4;
 
 export interface Book extends Component {
   /** Open a finished story over whatever is on screen. */
@@ -21,11 +23,16 @@ export interface Book extends Component {
 
 interface Page { node: HTMLElement; day: number }
 
-/** The story of the hold as a real book: a page or more a day, faces beside the words, and time standing still while it is read. */
+/** The story of the hold as a real book: a chapter a season, a page or more a day, faces beside the words, and time standing still while it is read. */
 export function createBook(context: HudContext): Book {
   const { state, stage, controller, chronicle } = context;
   let volume: Volume | null = null;
   let live = false;
+  /** The title page comes first, then a chapter for each season. Only those opened are ever drawn. */
+  let seasons: Part[] = [];
+  let people: ReadonlyMap<number, Character> = new Map();
+  const drawn = new Map<number, Page[]>();
+  let part = 0;
   let pages: Page[] = [];
   let at = 0;
   let step = 2;
@@ -38,6 +45,9 @@ export function createBook(context: HudContext): Book {
   const measure = h('div', { class: 'book-page book-measure' });
   measure.setAttribute('aria-hidden', 'true');
   const days = h('nav', { class: 'book-days', label: 'Days' });
+  const contents = button({ class: 'book-part', label: 'Contents', title: 'Contents', onclick: () => goPart(0) }, icon('book'));
+  const earlier = button({ class: 'book-part', onclick: () => goPart(part - 1) });
+  const later = button({ class: 'book-part', onclick: () => goPart(part + 1) });
   const back = button({ class: 'book-turn book-turn--back', label: 'Page back', onclick: () => turn(-1) }, icon('play'));
   const on = button({ class: 'book-turn book-turn--on', label: 'Page on', onclick: () => turn(1) }, icon('play'));
   const where = h('span', { live: 'polite' });
@@ -62,6 +72,7 @@ export function createBook(context: HudContext): Book {
     // To the first thing not read yet, else to where the story has got to; a finished one is read from the start.
     const news = live ? next.story.find((entry) => entry.major && entry.id > chronicle.readTo) : undefined;
     const last = next.story[next.story.length - 1];
+    openAt(live && last ? news?.day ?? last.day : 0);
     show(live && last ? pageOf(news?.day ?? last.day) : 0);
     if (live && last) chronicle.readTo = Math.max(chronicle.readTo, last.id);
     shut.focus({ preventScroll: true });
@@ -73,6 +84,8 @@ export function createBook(context: HudContext): Book {
     element.hidden = true;
     volume = null;
     pages = [];
+    seasons = [];
+    drawn.clear();
     for (const side of [left, right]) side.replaceChildren();
     if (live) controller.setBook(false);
     if (returnTo?.isConnected && returnTo !== document.body) returnTo.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
@@ -93,7 +106,7 @@ export function createBook(context: HudContext): Book {
     const { person, kind, fallen, id } = one;
     const name = `${person.first} ${person.last}`;
     const likeness = face(person, kind, fallen ? 'is-gone' : '');
-    if (!live || !state.units.has(id)) return h('span', { class: 'book-face', title: fallen ? `${name}, lost on day ${fallen.day}` : name }, likeness);
+    if (!live || !state.units.has(id)) return h('span', { class: 'book-face', title: fallen ? `${name}, ${fallen.cause === 'age' ? 'died' : 'lost'} on day ${fallen.day}` : name }, likeness);
     return button({ class: 'book-face', label: `Go to ${name}`, title: name, onclick: visit(() => controller.visit(id)) }, likeness);
   }
 
@@ -113,35 +126,59 @@ export function createBook(context: HudContext): Book {
     const { people } = book;
     const faces = people.slice(0, MAX_CAST).map((one) => h('figure', {}, portraitOf(one), h('figcaption', {}, one.person.first)));
     return h('div', { class: 'book-page book-page--first' },
-      h('div', { class: 'book-crest' }, icon('overdrive')), h('h2', {}, 'The story of the hold'), h('p', {}, founderNames(book)), h('p', { class: 'book-outcome' }, outcome(book)),
+      h('div', { class: 'book-crest' }, icon('overdrive')), h('h2', {}, 'The story of the hold'), h('p', {}, founderNames(book)), h('p', { class: 'book-outcome' }, `${outcome(book)}. ${modeName(book)}`),
       h('div', { class: `book-cast${people.length > 12 ? ' is-many' : ''}` }, ...faces, people.length > MAX_CAST && h('b', {}, `and ${people.length - MAX_CAST} more`)));
   }
 
-  /** Every entry is drawn once and measured in one go, then dealt out over as many pages as each day needs. */
+  /** Every season by year, to go straight to one. */
+  function contentsPage(): HTMLElement {
+    const years = new Map<number, HTMLElement[]>();
+    seasons.forEach(({ short, icon: glyph, year, days: within }, i) => {
+      const [first, last] = [within[0][0], within[within.length - 1][0]];
+      const link = button({ class: 'book-season', label: `${short}, year ${year}`, onclick: () => goPart(i + 1) }, icon(glyph), h('b', {}, short), h('small', {}, first === last ? `day ${first}` : `days ${first} to ${last}`));
+      const list = years.get(year);
+      if (list) list.push(link); else years.set(year, [link]);
+    });
+    return h('div', { class: 'book-page book-page--contents' }, h('h3', {}, 'Contents'),
+      h('div', { class: 'book-years' }, ...[...years].map(([year, links]) => h('section', {}, h('h4', {}, `Year ${year}`), h('div', {}, ...links)))));
+  }
+
+  /** A new book, or a new size of page: nothing drawn before is of use. */
   function layOut() {
     if (!volume) return;
     settle?.();
-    const book = volume;
     step = innerWidth < SPREAD_PX ? 1 : 2;
     covers.classList.toggle('is-single', step === 1);
-    const people = new Map(book.people.map((one) => [one.id, one]));
-    const drawn = chapters(book.story).map(([day, entries]) => ({ day, title: h('h3', {}, `Day ${day}`), entries: entries.map((entry, i) => drawEntry(entry, people, entries[i - 1])) }));
-    measure.replaceChildren(...drawn.flatMap(({ title, entries }) => [title, ...entries]));
+    people = new Map(volume.people.map((one) => [one.id, one]));
+    seasons = parts(volume);
+    drawn.clear();
+    openPart(Math.min(part, seasons.length));
+  }
+
+  /** The entries of one season, drawn, measured in one go and dealt out over as many pages as each day needs. */
+  function layPart(index: number): Page[] {
+    const book = volume!;
+    // One season alone needs no contents: the story starts beside the title.
+    const front: Page[] = index === 0 || seasons.length <= 1 ? [{ node: frontispiece(book), day: 0 }] : [];
+    if (index === 0 && seasons.length > 1) return [...front, { node: contentsPage(), day: 0 }];
+    const { days: within } = seasons[Math.max(0, index - 1)] ?? { days: [] };
+    const chapters = within.map(([day, entries]) => ({ day, title: h('h3', {}, `Day ${day}`), entries: entries.map((entry, i) => drawEntry(entry, people, entries[i - 1])) }));
+    measure.replaceChildren(...chapters.flatMap(({ title, entries }) => [title, ...entries]));
     const style = getComputedStyle(measure);
     const room = left.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     const top = (node: HTMLElement) => node.offsetTop;
-    const sized = drawn.map(({ day, title, entries }) => ({
+    const sized = chapters.map(({ day, title, entries }) => ({
       day, title, heading: (entries[0] ? top(entries[0]) : 0) - top(title),
       entries: entries.map((node, i) => ({ node, height: (entries[i + 1] ? top(entries[i + 1]) - top(node) : node.offsetHeight + 8) })),
     }));
-    pages = [{ node: frontispiece(book), day: 0 }];
+    const laid = [...front];
     for (const { day, title, heading, entries } of sized) {
       let page = h('div', { class: 'book-page' }, title);
       let used = heading;
       let filled = 0;
       for (const { node, height } of entries) {
         if (used + height > room && filled) {
-          pages.push({ node: page, day });
+          laid.push({ node: page, day });
           page = h('div', { class: 'book-page' }, h('h3', { class: 'is-continued' }, `Day ${day}, continued`));
           used = heading;
           filled = 0;
@@ -151,21 +188,48 @@ export function createBook(context: HudContext): Book {
         filled++;
       }
       if (room - used > 90) page.append(h('div', { class: 'book-end' }, icon('overdrive')));
-      pages.push({ node: page, day });
+      laid.push({ node: page, day });
     }
-    if (!sized.length) pages.push({ node: h('div', { class: 'book-page' }, h('p', { class: 'book-blank' }, 'Nothing is written yet. Whatever happens to these people will be set down here.')), day: 1 });
-    pages.forEach(({ node, day }, i) => { if (i) node.append(h('span', { class: 'book-number' }, String(i))); node.setAttribute('aria-label', day ? `Day ${day}` : 'Title page'); });
+    if (!sized.length) laid.push({ node: h('div', { class: 'book-page' }, h('p', { class: 'book-blank' }, 'Nothing is written yet. Whatever happens to these people will be set down here.')), day: 1 });
+    laid.forEach(({ node, day }, i) => { if (day) node.append(h('span', { class: 'book-number' }, String(front.length ? i : i + 1))); node.setAttribute('aria-label', day ? `Day ${day}` : 'Title page'); });
     measure.replaceChildren();
-    days.replaceChildren(...drawn.map(({ day }) => {
+    return laid;
+  }
+
+  const partOf = (day: number) => (seasons.length <= 1 ? 0 : seasons.findIndex(({ days: within }) => within.some(([one]) => one === day)) + 1);
+  /** With a single season everything is in the first part, else the seasons follow the title. */
+  const lastPart = () => (seasons.length <= 1 ? 0 : seasons.length);
+
+  function openPart(index: number) {
+    part = Math.max(0, Math.min(lastPart(), index));
+    pages = drawn.get(part) ?? layPart(part);
+    drawn.delete(part);
+    drawn.set(part, pages);
+    for (const old of drawn.keys()) if (drawn.size > MAX_DRAWN) drawn.delete(old);
+    const many = seasons.length > 1;
+    const within = many ? seasons[part - 1]?.days ?? [] : seasons[0]?.days ?? [];
+    const neighbour = (node: HTMLButtonElement, to: number, word: string) => {
+      const season = seasons[to - 1];
+      node.hidden = to < 1 || !season;
+      node.replaceChildren(...(season && to >= 1 ? [icon(season.icon)] : []));
+      node.setAttribute('aria-label', season && to >= 1 ? `${word}: ${season.name}` : word);
+      node.title = season && to >= 1 ? season.name : '';
+    };
+    neighbour(earlier, part - 1, 'The season before');
+    neighbour(later, part + 1, 'The season after');
+    contents.disabled = part === 0;
+    days.replaceChildren(...(many ? [contents, earlier] : []), ...within.map(([day]) => {
       const tab = button({ label: `Day ${day}`, onclick: () => go(pageOf(day)) }, String(day));
       tab.dataset.day = String(day);
       return tab;
-    }));
+    }), ...(many ? [later] : []));
   }
+  const openAt = (day: number) => openPart(partOf(day));
 
   const pageOf = (day: number) => Math.max(0, pages.findIndex((page) => page.day === day));
   const spreadOf = (page: number) => Math.max(0, page - (page % step));
-  const pageAt = (index: number) => pages[index]?.node ?? h('div', { class: 'book-page book-page--blank' });
+  const blank = () => h('div', { class: 'book-page book-page--blank' });
+  const pageAt = (index: number) => pages[index]?.node ?? blank();
 
   function show(page: number) {
     at = spreadOf(Math.min(page, pages.length - 1));
@@ -175,30 +239,40 @@ export function createBook(context: HudContext): Book {
   }
 
   function label() {
-    back.disabled = at === 0;
-    on.disabled = at + step >= pages.length;
+    back.disabled = part === 0 && at === 0;
+    on.disabled = part === lastPart() && at + step >= pages.length;
     const open = new Set(pages.slice(at, at + step).map(({ day }) => day));
-    for (const tab of days.children) { const now = open.has(Number((tab as HTMLElement).dataset.day)); tab.classList.toggle('is-on', now); if (now) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current'); }
-    setWhere(`${Math.floor(at / step) + 1} of ${Math.ceil(pages.length / step)}`);
+    for (const tab of days.querySelectorAll<HTMLElement>('[data-day]')) { const now = open.has(Number(tab.dataset.day)); tab.classList.toggle('is-on', now); if (now) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current'); }
+    const count = `${Math.floor(at / step) + 1} of ${Math.ceil(pages.length / step)}`;
+    setWhere(seasons.length > 1 ? (part ? `${seasons[part - 1].name}  ·  ${count}` : 'Contents') : count);
   }
 
-  const turn = (by: number) => go(at + by * step);
+  /** On past the end of a season is the next one. */
+  function turn(by: number) {
+    const to = at + by * step;
+    if (to >= 0 && to < pages.length) go(to);
+    else if (part + by >= 0 && part + by <= lastPart()) leap(part + by, by > 0 ? 0 : Infinity);
+  }
+  const go = (page: number) => leap(part, page);
+  const goPart = (index: number) => leap(Math.max(0, Math.min(lastPart(), index)), 0);
 
   /** One leaf lifts, carrying the page before on its face and the page after on its back. */
-  function go(page: number) {
+  function leap(toPart: number, page: number) {
     settle?.();
+    const [fromPart, from, before] = [part, at, pages];
+    if (toPart !== part) openPart(toPart);
     const target = spreadOf(Math.max(0, Math.min(pages.length - 1, page)));
-    if (target === at) return;
+    if (toPart === fromPart && target === from) return;
     playSfx('page');
     if (reducedMotion() || step === 1) return show(target);
-    const forward = target > at;
-    const from = at;
+    const forward = toPart === fromPart ? target > from : toPart > fromPart;
     at = target;
     label();
-    const front = h('div', { class: 'book-leaf-face' }, pageAt(forward ? from + 1 : target + 1));
-    const reverse = h('div', { class: 'book-leaf-face book-leaf-face--back' }, pageAt(forward ? target : from));
-    left.replaceChildren(pageAt(forward ? from : target));
-    right.replaceChildren(pageAt(forward ? target + 1 : from + 1));
+    const old = (index: number) => before[index]?.node ?? blank();
+    const front = h('div', { class: 'book-leaf-face' }, forward ? old(from + 1) : pageAt(target + 1));
+    const reverse = h('div', { class: 'book-leaf-face book-leaf-face--back' }, forward ? pageAt(target) : old(from));
+    left.replaceChildren(forward ? old(from) : pageAt(target));
+    right.replaceChildren(forward ? pageAt(target + 1) : old(from + 1));
     leaf.replaceChildren(front, reverse);
     leaf.hidden = false;
     const motion = leaf.animate([{ transform: `rotateY(${forward ? 0 : -180}deg)` }, { transform: `rotateY(${forward ? -180 : 0}deg)` }], { duration: TURN_MS, easing: 'cubic-bezier(0.4, 0.1, 0.3, 1)' });
@@ -211,9 +285,12 @@ export function createBook(context: HudContext): Book {
     motion.onfinish = () => settle?.();
   }
 
+  /** By chapter where there are any, else by page. */
+  const bySeason = (by: number) => (seasons.length > 1 ? goPart(part + by) : turn(by));
+
   const KEYS: Record<string, () => void> = {
-    ArrowLeft: () => turn(-1), ArrowUp: () => turn(-1), PageUp: () => turn(-1), ArrowRight: () => turn(1), ArrowDown: () => turn(1), PageDown: () => turn(1),
-    Home: () => go(0), End: () => go(pages.length - 1), Escape: close,
+    ArrowLeft: () => turn(-1), ArrowUp: () => turn(-1), PageUp: () => bySeason(-1), ArrowRight: () => turn(1), ArrowDown: () => turn(1), PageDown: () => bySeason(1),
+    Home: () => goPart(0), End: () => leap(lastPart(), Infinity), Escape: close,
   };
   // While it is open the book has the keyboard to itself, before anything else hears of it.
   addEventListener('keydown', (event) => {
@@ -227,7 +304,7 @@ export function createBook(context: HudContext): Book {
     event.preventDefault();
     stops[(now + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
   }, { capture: true });
-  addEventListener('resize', () => { if (!volume) return; const { day } = pages[at] ?? { day: 0 }; layOut(); show(pageOf(day)); });
+  addEventListener('resize', () => { if (!volume) return; const { day } = pages[at] ?? { day: 0 }; layOut(); if (day) openAt(day); show(pageOf(day)); });
 
   return {
     element,

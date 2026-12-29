@@ -1,4 +1,4 @@
-import { FAMILY, NODES, skillFactor, SKILLS, TRAITS } from '../shared/config';
+import { FAMILY, LIFE, NODES, skillFactor, SKILLS, TRAITS } from '../shared/config';
 import type { Controller } from '../input/controller';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
 import { fullHealth, isOnWatch, isSoldier } from '../input/people';
@@ -67,11 +67,17 @@ export function troubleOf(unit: Unit, state: Readonly<GameState>): { icon: strin
   if (unit.activity === 'downed') return { icon: 'warn', text: `Down. ${Math.ceil(unit.downed ?? 0)}s to save them`, urgent: true };
   if (unit.warmth < LOW_WARMTH) return { icon: 'snow', text: unit.warmth <= 0 ? 'Freezing to death' : 'Freezing', urgent: unit.warmth <= 0 };
   if (unit.hp / fullHealth(unit) < LOW_HEALTH) return { icon: 'help', text: 'Badly hurt', urgent: false };
+  if (unit.sick !== null) return { icon: 'sick', text: sickText(unit.sick), urgent: false };
   const exposure = exposureOf(unit, state);
   if (exposure) return { icon: 'wilds', text: exposure, urgent: false };
   if (unit.person.homeId === null) return { icon: 'homeless', text: 'No home', urgent: false };
   return null;
 }
+
+export const sickText = (sick: number) => `${sick > 0.7 ? 'Very ill' : 'Ill with fever'}. A warm bed is what helps`;
+export const ageOf = ({ age }: Person) => String(Math.floor(age));
+/** What the years mean for someone, once they mean anything. */
+export const yearsText = ({ age }: Person) => (age >= LIFE.frail ? 'Very old, and tires easily' : age >= LIFE.old ? 'Getting on, and a little slower' : null);
 
 export function createSkills(person: Person, tooltips: Tooltips) {
   const rows = SKILL_KINDS.map((kind) => {
@@ -104,14 +110,14 @@ export function traitChips(traits: readonly TraitKind[], tooltips: Tooltips): HT
 /** The whole of a stranger on one card, for choosing between them. */
 export function introduction(person: Person, tooltips: Tooltips, likeness: HTMLElement = face(person, 'worker')): HTMLElement[] {
   return [
-    h('div', { class: 'intro' }, likeness, h('div', {}, h('h3', {}, person.first, ' ', h('span', {}, person.last)), h('p', {}, person.story))),
+    h('div', { class: 'intro' }, likeness, h('div', {}, h('h3', {}, person.first, ' ', h('span', {}, `${person.last}, ${ageOf(person)}`)), h('p', {}, person.story))),
     createSkills(person, tooltips).node, traitChips(person.traits, tooltips),
   ];
 }
 
 /** The same card for those who cannot hover or see it. */
 export const describePerson = (person: Person) =>
-  [person.story, ...SKILL_KINDS.map((kind) => `${SKILLS[kind].name} ${Math.floor(person.skills[kind])}`), ...person.traits.map((trait) => `${TRAITS[trait].name}: ${TRAITS[trait].description}`)].join('. ');
+  [`Aged ${ageOf(person)}`, person.story, ...SKILL_KINDS.map((kind) => `${SKILLS[kind].name} ${Math.floor(person.skills[kind])}`), ...person.traits.map((trait) => `${TRAITS[trait].name}: ${TRAITS[trait].description}`)].join('. ');
 
 /** Someone's face as a button that leads to them. */
 export function createPersonLink(label: string, onclick: (event: MouseEvent) => void) {

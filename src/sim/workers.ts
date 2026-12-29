@@ -1,15 +1,17 @@
 import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
+import { dig, paceAt } from './deposits';
+import { finishStage, isUnfinished, raise } from './greatHearth';
 import { isExplored } from './exploration';
 import { reachDoor } from './homes';
 import { idleAway } from './leisure';
 import { approach, clearGoal, faceToward, setGoal } from './movement';
 import { practise, workFactor } from './people/skills';
 import { layRoad } from './roads';
-import { NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED } from './tuning';
+import { NODE_SEARCH_RADIUS, SITE_SEARCH_RADIUS, TURN_SPEED, WINTER } from './tuning';
 import { nextSource } from './work';
-import { DT, leaveShelter, removeNode, type Order, type SimBuilding, type SimUnit, type World } from './world';
+import { DT, leaveShelter, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
 type OrderOf<T extends Order['type']> = Extract<Order, { type: T }>;
 
@@ -119,13 +121,12 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   }
   u.activity = 'gathering';
   faceToward(u, node);
-  const amount = Math.min(GATHER.perSecond * workFactor(u, 'labour') * DT, node.amount, GATHER.carry - (u.carrying?.amount ?? 0));
+  const amount = Math.min(GATHER.perSecond * paceAt(w, node) * workFactor(u, 'labour') * DT, node.amount, GATHER.carry - (u.carrying?.amount ?? 0));
   practise(w, u, 'labour', DT);
   u.carrying ??= { kind: NODES[node.kind].yields, amount: 0 };
   u.carrying.amount += amount;
   if (GATHER.carry - u.carrying.amount < 1e-6) u.carrying.amount = GATHER.carry;
-  node.amount -= amount;
-  if (node.amount <= 1e-6) removeNode(w, node);
+  dig(w, node, amount);
 }
 
 function haul(w: World, u: SimUnit, order: OrderOf<'gather'>) {
@@ -187,7 +188,7 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
     return;
   }
   const def = BUILDINGS[b.kind];
-  if (b.progress >= 1 && b.hp >= def.hp) {
+  if (!isUnfinished(w, b) && b.hp >= def.hp) {
     afterBuilding(w, u);
     return;
   }
@@ -200,6 +201,10 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   faceToward(u, buildingCentre(b));
   const effort = (b.builders++ === 0 ? 1 : EXTRA_BUILDER) * workFactor(u, 'building') * DT;
   practise(w, u, 'building', DT);
+  if (b.progress >= 1 && isUnfinished(w, b)) {
+    raise(w, b, effort);
+    return;
+  }
   if (b.progress >= 1) {
     b.hp = Math.min(def.hp, b.hp + GATHER.repairHpPerSecond * effort);
     return;
@@ -213,6 +218,7 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
   if (def.heat) w.heatDirty = true;
   w.comfort.clear();
   w.events.push({ type: 'buildingComplete', kind: b.kind, at: buildingCentre(b) });
+  if (b.kind === 'hearth') finishStage(w, b);
 }
 
 /** Whoever was told to build goes on to anything else nobody is seeing to; then it is back to finding work. */
@@ -225,7 +231,7 @@ function afterBuilding(w: World, u: SimUnit) {
 
 function nearestSite(w: World, u: SimUnit, accept: (b: SimBuilding) => boolean) {
   const from = tileAt(u.x, u.z);
-  return nearestBuilding(w, u, (b) => b.progress < 1 && accept(b) && w.nav.canReachRect(from, buildingRect(b)), SITE_SEARCH_RADIUS);
+  return nearestBuilding(w, u, (b) => isUnfinished(w, b) && accept(b) && w.nav.canReachRect(from, buildingRect(b)), SITE_SEARCH_RADIUS);
 }
 
 function nextSite(w: World, u: SimUnit, exclude?: number) {
@@ -262,7 +268,7 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   u.activity = 'farming';
   standAtSlot(w, u, b);
   if (!b.operational) return;
-  w.state.stock.food += GATHER.farmFoodPerSecond * workFactor(u, 'farming') * DT;
+  w.state.stock.food += GATHER.farmFoodPerSecond * (1 - WINTER.harvest * w.winter) * workFactor(u, 'farming') * DT;
   practise(w, u, 'farming', DT);
 }
 

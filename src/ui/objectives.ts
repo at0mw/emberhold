@@ -16,8 +16,10 @@ interface Objective {
   title: string;
   how: string | ((state: State) => string);
   done(state: State, controller: Controller): boolean;
-  /** Not needed to win; shown without a number. */
+  /** Not needed to get by; shown without a number. */
   optional?: boolean;
+  /** Left out when it has no place in this kind of game. */
+  only?(state: State): boolean;
   /** Where "Show me" looks. */
   where?(state: State): Vec2 | null;
 }
@@ -26,6 +28,7 @@ const DONE_SECONDS = 1.6;
 /** Tiles from the Core at which a guard does the most good on the first night. */
 const GUARD_DISTANCE = 9;
 
+const hasRaids = ({ mode }: State) => mode !== 'peaceful';
 const built = (state: State, ...kinds: BuildingKind[]) => [...state.buildings.values()].some((b) => kinds.includes(b.kind) && b.progress >= 1);
 const founded = (state: State, ...kinds: BuildingKind[]) => [...state.buildings.values()].some((b) => kinds.includes(b.kind));
 
@@ -80,16 +83,16 @@ const OBJECTIVES: Objective[] = [
   },
   {
     title: 'Grow food under glass',
-    how: (state) => (founded(state, 'greenhouse') ? 'The dome is going up. Its builders will farm it once it is lit.' : 'Select a villager, press 3 and place a dome on ground the Core keeps warm. Tab shows the heat.'),
+    how: (state) => (founded(state, 'greenhouse') ? 'The dome is going up. Its builders will farm it once it is lit.' : 'Select a villager, press Shift 3 and place a dome on ground the Core keeps warm. Tab shows the heat.'),
     done: (state) => built(state, 'greenhouse'), where: coreView,
   },
   {
     title: 'Give them a home',
-    how: (state) => (built(state, 'habitat') ? 'People move in on their own. Select someone and press J to choose who lives where.' : 'Select a villager, press 1 and build a habitat in the warmth. It sleeps four. Not sure where? F lets you sketch the hold first.'),
+    how: (state) => (built(state, 'habitat') ? 'People move in on their own. Select someone and press J to choose who lives where.' : 'Select a villager, press Shift 1 and build a habitat in the warmth. It sleeps four. Not sure where? F lets you sketch the hold first.'),
     done: (state) => [...state.units.values()].some((unit) => unit.person.homeId !== null), where: coreView,
   },
   {
-    title: 'Be ready for dusk',
+    title: 'Be ready for dusk', only: hasRaids,
     how: (state) => {
       const guards = armed(state).map(({ person }) => person.first);
       const from = describeEntries(state.wave.entries);
@@ -99,8 +102,8 @@ const OBJECTIVES: Objective[] = [
     done: isGuarded, where: watchPost,
   },
   {
-    title: 'Survive the first night', how: 'Keep soldiers on warm ground. If someone falls, right-click them with anyone else to save them.',
-    done: (state) => state.wave.number > 1,
+    title: 'Survive the first night', only: hasRaids, how: 'Keep soldiers on warm ground. If someone falls, right-click them with anyone else to save them.',
+    done: (state) => state.wave.number > 1 || state.weather.day > 1,
   },
   {
     title: 'Let it run itself', optional: true,
@@ -121,13 +124,18 @@ const OBJECTIVES: Objective[] = [
     how: 'Press R and drag out a road: villagers lay it in moments, and walk faster on it. A park (9) or lantern trees (0) by the homes lift morale. All of it improves with the age.',
     done: (state) => built(state, 'park', 'tree') || state.paved.includes(1), where: coreView,
   },
+  {
+    title: 'Something to hope for', optional: true,
+    how: 'There is no last day here, only a hold to make your own. Shift G shows what others have hoped for: a first Deep Winter survived, a hold that thrives, and more. Or leave them be.',
+    done: (_, controller) => controller.goalsOpen,
+  },
 ];
 
 /** A short, skippable guide that watches what the player does and never blocks them. */
-export function createObjectives({ state, stage, actions, controller }: HudContext): Component & { setEnabled(on: boolean): void; readonly enabled: boolean } {
+export function createObjectives({ state, stage, actions, controller }: HudContext): Component & { setEnabled(on: boolean): void; readonly enabled: boolean; readonly finished: boolean } {
   /** A loaded game picks up after the last thing already done, however it was reached. */
   let index = actions.resumed ? OBJECTIVES.map((objective) => objective.done(state, controller)).lastIndexOf(true) + 1 : 0;
-  const needed = OBJECTIVES.filter((objective) => !objective.optional).length;
+  const needed = () => OBJECTIVES.filter((objective) => !objective.optional && (objective.only?.(state) ?? true)).length;
   let enabled = load('guide') !== '0';
   let celebrating = 0;
 
@@ -152,7 +160,9 @@ export function createObjectives({ state, stage, actions, controller }: HudConte
   return {
     element, setEnabled,
     get enabled() { return enabled; },
+    get finished() { return index >= OBJECTIVES.length; },
     update({ dt }) {
+      while (OBJECTIVES[index]?.only?.(state) === false) index++;
       const objective = OBJECTIVES[index];
       hide(!enabled || !objective);
       if (!enabled || !objective) return;
@@ -160,7 +170,7 @@ export function createObjectives({ state, stage, actions, controller }: HudConte
         if ((celebrating -= dt) <= 0) { index++; element.classList.remove('is-done'); }
         return;
       }
-      setCount(objective.optional ? 'When you feel ready' : `${index + 1} of ${needed}`);
+      setCount(objective.optional ? 'When you feel ready' : `${index + 1} of ${needed()}`);
       setTitle(objective.title);
       setHow(typeof objective.how === 'string' ? objective.how : objective.how(state));
       hideShow(!objective.where?.(state));

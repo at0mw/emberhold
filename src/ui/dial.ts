@@ -1,7 +1,8 @@
-import { CLIMATE, DAY_LENGTH, FINAL_WAVE, NIGHT_START } from '../shared/config';
+import { CLIMATE, DAY_LENGTH, NIGHT_START, SEASONS } from '../shared/config';
 import type { Component, HudContext } from './context';
-import { clock, degrees, h, setClass, setText, setVar } from './dom';
+import { clock, degrees, h, setClass, setContent, setText, setVar } from './dom';
 import { icon } from './icons';
+import { isOmened, nextSeason, nightsAhead, SCALE, seasonLeft } from './times';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RADIUS = 40;
@@ -32,31 +33,37 @@ export function createDial({ state, tooltips }: HudContext): Component {
   svg.append(arc('dial-night', NIGHT_START + 0.012, 0.988, RADIUS), arc('dial-day', 0.012, NIGHT_START - 0.012, RADIUS));
 
   const day = h('b');
-  const phase = h('small');
+  const dayLabel = h('small', {}, 'Day');
+  const phase = h('small', { class: 'dial-phase' });
   const hand = h('div', { class: 'dial-hand' }, h('i'));
   const stormMark = h('div', { class: 'dial-storm' }, icon('snow'));
   const face = h('div', { class: 'dial' });
-  face.append(svg, stormMark, hand, h('div', { class: 'dial-face' }, h('small', {}, 'Day'), day, phase));
+  face.append(svg, stormMark, hand, h('div', { class: 'dial-face' }, dayLabel, day, phase));
 
   const waveLabel = h('small');
   const waveValue = h('b');
-  const wave = h('div', { class: 'forecast forecast--wave' }, waveLabel, waveValue);
+  const scale = h('span', { class: 'forecast-next' });
+  const wave = h('div', { class: 'forecast forecast--wave' }, waveLabel, waveValue, scale);
   const temperature = h('b');
   const stormLabel = h('small');
   const tube = h('div', { class: 'thermometer' }, h('i'));
-  const cold = h('div', { class: 'forecast forecast--cold' }, h('div', {}, stormLabel, temperature), tube);
+  const turning = h('span', { class: 'forecast-next' });
+  const cold = h('div', { class: 'forecast forecast--cold' }, h('div', {}, stormLabel, temperature, turning), tube);
 
   tooltips.attach(face, () => ({
-    title: `Day ${state.weather.day}`, body: `Survive ${FINAL_WAVE} nights. Each day is colder than the last.`,
-    facts: [state.weather.isNight ? `Dawn in ${clock((1 - state.weather.timeOfDay) * DAY_LENGTH)}` : `Nightfall in ${clock((NIGHT_START - state.weather.timeOfDay) * DAY_LENGTH)}`],
+    title: `Day ${state.weather.day}, ${SEASONS[state.season.kind].name}`, body: nightsAhead(state),
+    facts: [`Day ${state.season.day} of ${state.season.length} in this season`, nextSeason(state.season), `Year ${state.season.year}`,
+      state.weather.isNight ? `Dawn in ${clock((1 - state.weather.timeOfDay) * DAY_LENGTH)}` : `Nightfall in ${clock((NIGHT_START - state.weather.timeOfDay) * DAY_LENGTH)}`],
   }));
   tooltips.attach(wave, () => ({
-    title: `Wave ${state.wave.number} of ${FINAL_WAVE}`,
-    body: 'The frozen climb out of the burrows the arrows on the map point to, and head for your warmest buildings.',
+    title: state.mode === 'peaceful' ? 'No raids' : `${state.wave.active || !state.weather.isNight ? 'Tonight' : 'This night'}: ${SCALE[state.wave.scale].name.toLowerCase()}`,
+    body: state.mode === 'peaceful' ? 'Nothing comes out of the burrows in this hold. Packs still sleep in the wilds.' : SCALE[state.wave.scale].about,
+    facts: state.wave.entries.length ? ['The arrows on the map point to where they climb out'] : [],
+    warning: isOmened(state) ? 'There are signs of a great raid tomorrow night' : null,
   }));
   tooltips.attach(cold, () => ({
     title: 'Outside temperature', body: `People freeze anywhere below ${CLIMATE.comfort}°. Heat sources raise the ground around them.`,
-    facts: [state.weather.timeUntilStorm > 0 ? `Blizzard in ${clock(state.weather.timeUntilStorm)}` : 'Blizzard overhead'],
+    facts: [nextSeason(state.season), state.weather.timeUntilStorm > 0 ? `Blizzard in ${clock(state.weather.timeUntilStorm)}` : 'Blizzard overhead'],
   }));
 
   const setDay = setText(day);
@@ -69,6 +76,10 @@ export function createDial({ state, tooltips }: HudContext): Component {
   const setWaveValue = setText(waveValue);
   const waveUrgent = setClass(wave, 'is-urgent');
   const waveActive = setClass(wave, 'is-active');
+  const setScale = setContent(scale);
+  const greatSoon = setClass(wave, 'is-great');
+  const setTurning = setContent(turning);
+  const turningSoon = setClass(turning, 'is-near');
   const setTemperature = setText(temperature);
   const setLevel = setVar(tube, '--level');
   const setStormLabel = setText(stormLabel);
@@ -80,17 +91,26 @@ export function createDial({ state, tooltips }: HudContext): Component {
     update() {
       const { weather, wave: next } = state;
       setDay(weather.day);
-      setPhase(weather.isNight ? 'Night' : 'Light');
+      setPhase(SEASONS[state.season.kind].name);
+      setTurning(nextSeason(state.season), () => [icon(state.season.next), nextSeason(state.season)]);
+      turningSoon(seasonLeft(state.season) === 1);
       night(weather.isNight);
       setHand(`${angleAt(weather.timeOfDay).toFixed(1)}deg`);
       const stormIn = weather.timeUntilStorm / DAY_LENGTH;
       stormSoon(stormIn > 0 && stormIn < 0.85);
       setStorm(`${angleAt(weather.timeOfDay + stormIn).toFixed(0)}deg`);
 
-      setWaveLabel(next.active ? `Wave ${next.number} · hold` : `Wave ${next.number} in`);
-      setWaveValue(next.active ? `${next.enemiesRemaining} left` : clock(next.timeUntil));
+      const quiet = next.scale === 'none' && !next.active;
+      const untilNight = (NIGHT_START - weather.timeOfDay) * DAY_LENGTH;
+      const omened = !next.active && isOmened(state);
+      setWaveLabel(next.active ? 'Hold the line' : weather.isNight ? 'Dawn in' : 'Nightfall in');
+      setWaveValue(next.active ? `${next.enemiesRemaining} left` : clock(weather.isNight ? (1 - weather.timeOfDay) * DAY_LENGTH : untilNight));
+      const word = state.mode === 'peaceful' ? 'No raids' : omened ? 'Great raid tomorrow' : weather.isNight && !next.active && !quiet ? 'Raid beaten' : SCALE[next.scale].name;
+      const mark = omened ? 'warn' : word === 'Raid beaten' || word === 'No raids' ? 'calm' : SCALE[next.scale].icon;
+      setScale(`${mark}${word}`, () => [icon(mark), word]);
       waveActive(next.active);
-      waveUrgent(!next.active && next.timeUntil < WAVE_WARNING_SECONDS);
+      greatSoon(omened || (next.scale === 'great' && (next.active || !weather.isNight)));
+      waveUrgent(!next.active && !quiet && !weather.isNight && untilNight < WAVE_WARNING_SECONDS);
 
       setTemperature(degrees(weather.ambient));
       setLevel(Math.min(1, Math.max(0.06, (weather.ambient - COLDEST) / (WARMEST - COLDEST))));

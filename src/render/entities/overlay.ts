@@ -7,7 +7,7 @@ import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
 import type { Labels } from './core/labels';
 import { isExplored } from './climate';
 import { FLOOR } from './models/habitat';
-import { buildingModels } from './models/buildings';
+import { heightOf } from './models/buildings';
 import { coatColour } from './models/people';
 import { APPROVED, IDEA, REFUSED, type Plans } from './plans';
 import type { View } from './view';
@@ -145,7 +145,7 @@ export class Overlay {
     }
     const health = b.hp / def.hp, view = this.buildings.views.get(b.id);
     const w = 0.5 + def.size * 0.42;
-    let y = buildingModels[b.kind].height + 0.4 - (view?.pose.open ?? 0) * 0.7;
+    let y = heightOf(b.kind, state) + 0.4 - (view?.pose.open ?? 0) * 0.7;
     if (b.progress < 1) this.fx.bar(x, y, z, w, 0.16, WORK, b.progress);
     else if (selected || hover || (health < 0.999 && (view?.sinceHit ?? 99) < RECENT)) this.fx.bar(x, y, z, w, 0.16, healthColour(health), health);
     if (b.progress >= 1 && b.outfitting.length) this.fx.bar(x, y += 0.2, z, w, 0.12, WORK, b.outfitting[0].progress);

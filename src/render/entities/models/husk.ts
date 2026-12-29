@@ -3,6 +3,7 @@ import { hash } from '../core/sculpt';
 import { part, slight } from './model';
 import type { UnitModel } from './pose';
 import { asleep, haul, icicles, limb, mix, plate, presence, prowl, rags, shard, skinOf, skull, sleeperSnow, swing } from './raiders';
+import { crownRank, menace, veteranParts, wearRank } from './veterans';
 
 const LEGS = { thigh: 'husk.thigh', shin: 'husk.shin', length: 0.24, hip: 0.46, spread: 0.15, swing: 0.6 };
 const WEAPONS = ['husk.cleaver', 'husk.maul', 'husk.cleaver', 'husk.hook'];
@@ -13,6 +14,7 @@ export const husk: UnitModel = {
   height: 1.35, strideLength: 1.15,
   parts: {
     'sleeper.snow': sleeperSnow,
+    ...veteranParts,
     'husk.thigh': slight((s) => s.block(0.21, 0.3, 0.23, C.hide, { y: -0.1, taper: 1.15 }, 0.06)),
     'husk.shin': part((s) => {
       s.block(0.16, 0.24, 0.17, C.ashDark, { y: -0.1, tinted: true }, 0.05).block(0.2, 0.09, 0.3, C.bitten, { y: -0.21, z: 0.05 }, 0.03);
@@ -74,11 +76,13 @@ export const husk: UnitModel = {
     prowl(pen, pose, LEGS);
     const { raise, blow } = swing(pose, 1), breath = Math.sin(t * 2.1 + seed * 6) * 0.03 * (1 - limp), roll = Math.sin(stride);
     pen.rotZ(roll * 0.1 * pace).rotX(0.5 + pace * 0.1 + breath - raise * 0.42 + blow * 0.3 + curl * 0.75 - limp * 0.45).rotY(roll * 0.16 * pace - raise * 0.4 + blow * 0.35).draw('husk.torso');
+    wearRank(pen, 'husk', pose);
     // The head hangs from the front of the shoulders and always looks ahead.
     pen.save().move(0, 0.45, 0.2).rotX(-0.42 - pace * 0.08 + raise * 0.3 - blow * 0.2 + curl * 0.75 - limp * 0.5).rotY(Math.sin(t * 0.7 + seed * 9) * 0.3 * (1 - pace) * (1 - curl)).draw('husk.head');
     const hat = HATS[Math.floor(hash(seed * 17) * HATS.length)];
-    if (hat) pen.draw(hat);
-    if (fx) presence(fx, pen.at(0, 0.02, 0.36), pose, 1);
+    if (hat && pose.rank < 2) pen.draw(hat);
+    crownRank(pen, 'husk', pose.rank);
+    if (fx) { const p = { ...pen.at(0, 0.02, 0.36) }; presence(fx, p, pose, 1); menace(fx, p, pose, 1); }
     pen.restore();
     for (const side of [1, -1]) {
       const armed = side < 0, grab = haul(pose, side);

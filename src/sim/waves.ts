@@ -1,88 +1,131 @@
-import { DAY_LENGTH, ENEMIES, FINAL_WAVE, NIGHT_START } from '../shared/config';
-import type { EnemyKind, Vec2 } from '../shared/types';
+import { DAY_LENGTH, MAX_RAIDERS, NIGHT_START } from '../shared/config';
+import type { Enemy, EnemyKind, GameMode, Vec2 } from '../shared/types';
 import { emerge, updateBurrows } from './burrows';
 import { countRaiders } from './packs';
+import { byKind, foretell, gather, headcount, takeStock, type Horde } from './raids';
+import type { Scale, Spawn } from './schedule';
+import { tellOmen } from './story';
 import type { World } from './world';
 
-/** `entry` is the middle of a burrow. */
-export interface Spawn { at: number; kind: EnemyKind; entry: Vec2 }
-
-/** Plain data, so that it can be saved. */
-export interface WaveSchedule {
-  /** Waves begun so far. */
-  started: number;
-  pending: Spawn[];
-  /** Where the next one will come from. */
-  upcoming: Vec2[];
-}
+export { waveComposition } from './raids';
 
 /** Waves begin at nightfall of the matching day. */
 export const waveTime = (n: number) => (n - 1 + NIGHT_START) * DAY_LENGTH;
 
-export function waveComposition(n: number): Record<EnemyKind, number> {
-  const surge = n === FINAL_WAVE ? 1.5 : 1;
-  const since = (kind: EnemyKind) => n - ENEMIES[kind].firstWave;
-  return {
-    husk: Math.round((3 + 1.3 * (n - 1) + 0.24 * (n - 1) ** 2) * surge),
-    stalker: since('stalker') < 0 ? 0 : Math.round((2 + 1.1 * since('stalker')) * surge),
-    breaker: since('breaker') < 0 ? 0 : Math.round((1 + 0.4 * since('breaker')) * surge),
-  };
-}
-
 const entryCount = (n: number) => (n <= 2 ? 1 : n <= 4 ? 2 : n <= 7 ? 3 : 4);
+const ENTRIES: Record<Scale, number> = { none: 0, small: 2, raid: 3, great: 4 };
+
+/** Whether anything is to come up out of the ground at the next nightfall. */
+export const isRaidDue = ({ state, waves }: World) => waves.tonight !== 'none' && waves.started < state.weather.day;
 
 export function prepareWaves(w: World) {
   w.waves.upcoming = pickEntries(w, 1);
   updateWaves(w);
 }
 
+/** Once it is known what kind of game this is. */
+export function chooseMode(w: World, mode: GameMode) {
+  w.state.mode = mode;
+  if (mode === 'peaceful') {
+    w.waves.tonight = w.waves.tomorrow = 'none';
+    w.waves.upcoming = [];
+  }
+  updateWaves(w);
+}
+
 export function updateWaves(w: World) {
   const { state, waves, events } = w;
-  const { wave } = state;
-  if (waves.started < FINAL_WAVE && state.time >= waveTime(waves.started + 1)) startWave(w);
-  while (waves.pending.length > 0 && waves.pending[0].at <= state.time) emerge(w, waves.pending.shift()!);
+  const { wave, weather } = state;
+  if (weather.day > waves.planned) planNights(w);
+  if (state.time >= waveTime(waves.started + 1)) nightfall(w);
+  while (waves.pending.length > 0 && waves.pending[0].at <= state.time && countRaiders(w) < MAX_RAIDERS) emerge(w, waves.pending.shift()!);
 
   wave.enemiesRemaining = waves.pending.length + countRaiders(w);
   if (wave.active && wave.enemiesRemaining === 0) {
     wave.active = false;
     events.push({ type: 'waveCleared', number: waves.started });
   }
-  wave.number = wave.active ? waves.started : Math.min(FINAL_WAVE, waves.started + 1);
-  wave.timeUntil = waves.started < FINAL_WAVE ? waveTime(waves.started + 1) - state.time : 0;
+  wave.number = wave.active ? waves.started : waves.started + 1;
+  wave.timeUntil = waveTime(waves.started + 1) - state.time;
+  wave.scale = waves.tonight;
   // Scouts report the next approach at dawn.
-  if (!wave.active) wave.entries = state.weather.day > waves.started ? waves.upcoming : [];
+  if (!wave.active) wave.entries = weather.day > waves.started ? waves.upcoming : [];
   updateBurrows(w);
-  if (waves.started === FINAL_WAVE && !wave.active) {
-    state.status = 'won';
-    events.push({ type: 'gameOver', won: true });
+}
+
+/** Every morning: tonight is as was foretold yesterday unless the hold is in no state for it, and tomorrow is foretold. */
+function planNights(w: World) {
+  const { state, waves } = w;
+  const { day } = state.weather;
+  waves.planned = day;
+  if (state.mode === 'peaceful') return;
+  takeStock(w);
+  waves.tonight = waves.tomorrow;
+  if (waves.breather > 0 && waves.certain !== day) {
+    waves.breather--;
+    if (waves.tonight === 'great') waves.greatOn = day + 2;
+    waves.tonight = waves.breather > 0 || waves.tonight !== 'small' ? 'none' : 'small';
+  }
+  waves.tomorrow = waves.certain === day + 1 ? 'great' : foretell(w, day + 1, waves.tonight);
+  waves.upcoming = pickEntries(w, entriesFor(day, waves.tonight));
+  if (waves.tomorrow === 'great') tellOmen(w);
+}
+
+const entriesFor = (night: number, scale: Scale) => Math.min(ENTRIES[scale], entryCount(night));
+
+/** Something so bright was begun that a great raid comes for it, tonight if there is still time. */
+export function provoke(w: World) {
+  const { state, waves } = w;
+  if (state.mode !== 'endless') return;
+  const { day } = state.weather;
+  waves.certain = waves.started < day ? day : day + 1;
+  if (waves.certain > day) waves.tomorrow = 'great';
+  else {
+    waves.tonight = 'great';
+    waves.upcoming = pickEntries(w, entriesFor(Math.max(8, day), 'great'));
   }
 }
 
-function startWave(w: World) {
+function nightfall(w: World) {
+  const { state, waves } = w;
+  if (waves.tonight === 'none') {
+    waves.started++;
+    if (state.mode === 'endless') w.events.push({ type: 'quietNight', day: state.weather.day });
+  } else {
+    const horde = gather(w, waves.tonight, waves.started + 1);
+    startWave(w, horde, Math.min(32, 5 + headcount(horde) * 0.32));
+    waves.upcoming = [];
+  }
+}
+
+function startWave(w: World, horde: Horde, duration: number) {
   const { state, waves } = w;
   waves.started++;
+  waves.horde = byKind(horde);
+  waves.champions = horde.husk[2] + horde.stalker[2] + horde.breaker[2];
+  waves.before = { people: state.population, fallen: state.fallen.length, buildings: state.buildings.size };
+  waves.razed = 0;
   const entries = waves.upcoming;
-  waves.pending = schedule(w, waves.started, entries);
-  waves.upcoming = waves.started < FINAL_WAVE ? pickEntries(w, waves.started + 1) : [];
+  // Whatever of the last raid never made it out comes along with this one.
+  waves.pending = [...waves.pending, ...schedule(w, horde, entries, duration)].sort((a, b) => a.at - b.at);
   state.wave.active = true;
   state.wave.entries = entries;
   w.events.push({ type: 'waveIncoming', number: waves.started, entries: entries.map((e) => ({ ...e })) });
 }
 
-function schedule(w: World, n: number, entries: Vec2[]): Spawn[] {
+function schedule(w: World, horde: Horde, entries: Vec2[], duration: number): Spawn[] {
   const spawns: Spawn[] = [];
-  const duration = 5 + n * 1.6;
-  const counts = waveComposition(n);
-  for (const kind of Object.keys(counts) as EnemyKind[]) {
-    for (let i = 0; i < counts[kind]; i++) {
-      const at = w.state.time + ((i + w.rng.next()) / counts[kind]) * duration;
-      spawns.push({ at, kind, entry: entries[(i + (kind === 'husk' ? 0 : 1)) % entries.length] });
-    }
+  for (const kind of Object.keys(horde) as EnemyKind[]) {
+    const ranks = horde[kind].flatMap((n, rank) => Array<Enemy['rank']>(n).fill(rank as Enemy['rank']));
+    ranks.forEach((rank, i) => {
+      const at = w.state.time + ((i + w.rng.next()) / ranks.length) * duration;
+      spawns.push({ at, kind, rank, entry: entries[(i + (kind === 'husk' ? 0 : 1)) % entries.length] });
+    });
   }
   return spawns.sort((a, b) => a.at - b.at);
 }
 
-function pickEntries(w: World, n: number): Vec2[] {
+function pickEntries(w: World, count: number): Vec2[] {
   const lanes = [...w.lanes];
-  return Array.from({ length: entryCount(n) }, () => lanes.splice(w.rng.int(lanes.length), 1)[0]);
+  return Array.from({ length: count }, () => lanes.splice(w.rng.int(lanes.length), 1)[0]);
 }

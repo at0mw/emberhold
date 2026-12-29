@@ -28,7 +28,8 @@ const SITE_REACH = 9;
 const NODE_COLOUR: Record<ResourceKind, string> = { wood: '#5f8f86', coal: '#11161d', steel: '#c3d3e2', food: '#a8d66a' };
 const UNSEEN = [6, 12, 20];
 const PAVED = [176, 156, 128];
-const SITE_COLOUR: Record<SiteKind, string> = { shelter: '#ffc46b', supplies: '#b9e07c', survivor: '#ffd9e6', mast: '#9fd6ff', den: '#ff8d75' };
+const GREEN = [104, 158, 84];
+const SITE_COLOUR: Record<SiteKind, string> = { shelter: '#ffc46b', supplies: '#b9e07c', survivor: '#ffd9e6', mast: '#9fd6ff', den: '#ff8d75', tower: '#8fe08a' };
 const SITE_MARKS = Object.fromEntries(Object.entries(SITE_PATHS).map(([kind, path]) => [kind, new Path2D(path)])) as Record<SiteKind, Path2D>;
 
 /** A brass compass: the map turns with the camera, so up is always where you are looking. */
@@ -141,14 +142,14 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     if (!hovered) return null;
     const { status, danger } = siteNotes(state, hovered);
     const { name, description } = SITES[hovered.kind];
-    return { title: name, body: hovered.progress < 1 ? description : status, facts: [`${Math.round(distance(hovered, HEARTH))} tiles from the Core`, ...(hovered.progress < 1 ? [status, 'Right-click to send people'] : [])], warning: danger };
+    return { title: name, body: hovered.progress < 1 ? description : status, facts: [`${Math.round(distance(hovered, HEARTH))} tiles from the Core`, ...(hovered.progress < 1 ? [status, ...(hovered.needsHearth > state.hearth.stage ? [] : ['Right-click to send people'])] : [])], warning: danger };
   });
   tooltips.attach(reachButton, () => ({
     title: controller.atlasOpen ? 'Back to the land around' : 'All the land known', hotkey: 'Shift M', body: 'Scrolling over the map does the same.',
   }));
 
   function paintLand() {
-    const signature = `${state.heatVersion}|${state.exploredVersion}|${state.pavedVersion}|${Math.round(state.weather.ambient * 2)}`;
+    const signature = `${state.heatVersion}|${state.exploredVersion}|${state.pavedVersion}|${state.thawVersion}|${Math.round(state.weather.ambient * 2)}`;
     if (signature === drawnLand) return;
     drawnLand = signature;
     const { data } = pixels;
@@ -166,6 +167,8 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
       const inside = temperature >= 0;
       const near = Math.max(0, 1 + temperature / 12);
       const colour = [inside ? 150 + 95 * warm : 36 + 40 * near, inside ? 84 + 74 * warm : 60 + 22 * near, inside ? 40 + 36 * warm : 90 + 4 * near];
+      const thawed = (state.thaw[i] / 255) * 0.78;
+      if (thawed) for (let channel = 0; channel < 3; channel++) colour[channel] += (GREEN[channel] - colour[channel]) * thawed;
       const [r, g, b] = state.paved[i] ? colour.map((value, channel) => value * 0.5 + PAVED[channel] * 0.5) : colour;
       paint(i, r, g, b);
     }
@@ -230,7 +233,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     drawBurrows(unit, now);
     drawSites(unit);
 
-    for (const enemy of state.enemies.values()) if (isExplored(state, enemy)) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * unit, enemy.dormant ? '#7f93b8' : '#ff4b36');
+    for (const enemy of state.enemies.values()) if (isExplored(state, enemy)) dot(enemy.x, enemy.z, (enemy.kind === 'breaker' ? 2.6 : 1.7) * (1 + enemy.rank * 0.25) * unit, enemy.dormant ? '#7f93b8' : '#ff4b36');
 
     for (const beacon of beacons) {
       if (beacon.kind === 'wave' || beacon.kind === 'burrow') continue;
@@ -284,8 +287,9 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
       if (!site.found || distance(site, shown) > shown.reach) continue;
       const [sx, sy] = project(site.x, site.z);
       const done = site.progress >= 1;
-      // A lit shelter goes on being useful; everything else is only history.
-      ctx.globalAlpha = done && site.kind !== 'shelter' ? 0.35 : 1;
+      const lasts = site.kind === 'shelter' || site.kind === 'tower';
+      // A lit shelter or tower goes on being useful; everything else is only history.
+      ctx.globalAlpha = done && !lasts ? 0.35 : 1;
       ctx.fillStyle = 'rgba(5,11,19,0.82)';
       ctx.beginPath();
       ctx.arc(sx, sy, across * 0.72, 0, Math.PI * 2);
@@ -294,7 +298,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
       ctx.save();
       ctx.translate(sx - across / 2, sy - across / 2);
       ctx.scale(across / 24, across / 24);
-      ctx.fillStyle = done && site.kind !== 'shelter' ? '#9fb2c3' : SITE_COLOUR[site.kind];
+      ctx.fillStyle = done && !lasts ? '#9fb2c3' : site.kind === 'tower' && !done ? (site.needsHearth > state.hearth.stage ? '#7f93b8' : '#ffc46b') : SITE_COLOUR[site.kind];
       ctx.fill(SITE_MARKS[site.kind], 'evenodd');
       ctx.restore();
       ctx.globalAlpha = 1;

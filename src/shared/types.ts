@@ -17,11 +17,14 @@ export type EnemyKind = 'husk' | 'stalker' | 'breaker';
 export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache';
 export type PowerKind = 'overdrive' | 'flare';
 export type Tier = 1 | 2 | 3;
-/** endless: only losing ends it. tenNights: the original challenge, won after FINAL_WAVE. peaceful: no raids; packs in the wilds still sleep there. */
-export type GameMode = 'endless' | 'tenNights' | 'peaceful';
+/** Only losing the hold ends a game. peaceful: no raids; packs in the wilds still sleep there. */
+export type GameMode = 'endless' | 'peaceful';
 export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
-/** Reaching one is a celebration and never ends the game, except tenNights in its own mode. */
-export type GoalKind = 'tenNights' | 'hearth' | 'spring';
+/**
+ * Reaching one is a celebration and never ends the game.
+ * winter: the first Deep Winter survived. thriving: a hold that looks after itself, see THRIVING.
+ */
+export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring';
 
 export interface Vec2 { x: number; z: number }
 
@@ -318,8 +321,7 @@ export interface GameState {
   fallen: Fallen[];
   /** While true, workers without orders given that night go home from dusk to dawn. */
   curfew: boolean;
-  /** 'won' only in the tenNights mode. */
-  status: 'playing' | 'won' | 'lost';
+  status: 'playing' | 'lost';
   mode: GameMode;
   /** Whether people grow old. */
   ageing: boolean;
@@ -340,6 +342,10 @@ export interface GameState {
   beds: number;
   /** Net coal burn per second at present. */
   coalBurn: number;
+  /** Coal the present fires will burn through the coming Deep Winter, or through the rest of this one. */
+  winterCoal: number;
+  /** Days of thriving so far, up to THRIVING.days; slips back slowly while something is missing. */
+  thrivingDays: number;
   /** 1 while there is coal; once it runs out, fades to 0 as the Core's fire dies down, see EMBERS. */
   embers: number;
   units: Map<number, Unit>;
@@ -456,7 +462,7 @@ export type GameEvent =
   | { type: 'happeningOver'; id: number; choiceId: string; outcome: string }
   | { type: 'fellSick' | 'recovered'; unitId: number; at: Vec2 }
   | { type: 'power'; power: PowerKind; at: Vec2 }
-  | { type: 'gameOver'; won: boolean };
+  | { type: 'gameOver' };
 
 /** What the renderer and UI may see of the simulation. State is read-only outside src/sim. */
 export interface GamePort {

@@ -39,6 +39,14 @@ export interface UnitPose {
   limp: number;
   /** 0..1 through childhood. */
   growth: number;
+  /** 0 in their prime, rising to 1 a few years into old age. */
+  old: number;
+  /** Walks with a stick. */
+  frail: boolean;
+  /** 0 well .. 1 very ill. */
+  sick: number;
+  /** Raiders: 1 scarred, 2 a champion. */
+  rank: 0 | 1 | 2;
 }
 
 export interface UnitModel {

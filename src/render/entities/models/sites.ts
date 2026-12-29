@@ -2,8 +2,9 @@ import type { SiteKind } from '../../../shared/types';
 import { emitCount, LIGHT, Ring, Shape, type Fx, type RGB } from '../core/fx';
 import { C } from '../core/palette';
 import type { Part, Pen } from '../core/parts';
-import { hash, type Put, type Sculpt } from '../core/sculpt';
-import { chimneySmoke, part, snowdrift, window } from './model';
+import { hash } from '../core/sculpt';
+import { towerModel } from './tower';
+import { chimneySmoke, part, snowdrift, splinter, tremble, window } from './model';
 
 export interface SitePose {
   t: number;
@@ -11,6 +12,8 @@ export interface SitePose {
   seed: number;
   /** Smoothed 0..1: untouched to finished. */
   done: number;
+  /** Seconds since it was finished, as far as anyone watching knows. */
+  sinceLit: number;
   /** Someone is at work here right now. */
   busy: boolean;
   /** Coat colour of whoever is stranded here. */
@@ -24,12 +27,6 @@ export interface SiteModel {
   parts: Record<string, Part>;
   draw(pen: Pen, pose: SitePose, fx: Fx | null): void;
 }
-
-/** Long splinter of old blue ice, growing along +y. */
-const splinter = (s: Sculpt, r: number, h: number, put: Put, c: number = C.iceDeep) =>
-  s.group(put, () => s.cyl(r * 0.72, r, h * 0.6, 5, c, { y: h * 0.3, rough: r * 0.25 }).cone(r * 0.72, h * 0.45, 5, c, { y: h * 0.82 }));
-
-const tremble = (t: number, busy: boolean) => (busy ? Math.sin(t * 31) * 0.008 : 0);
 
 const shelter: SiteModel = {
   height: 1.7, radius: 1.35,
@@ -259,4 +256,4 @@ const den: SiteModel = {
   },
 };
 
-export const siteModels: Record<SiteKind, SiteModel> = { shelter, supplies, survivor, mast, den };
+export const siteModels: Record<SiteKind, SiteModel> = { shelter, supplies, survivor, mast, den, tower: towerModel };

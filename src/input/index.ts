@@ -1,6 +1,6 @@
 import { Vector2 } from 'three';
 import { setListener } from '../audio';
-import { SITES } from '../shared/config';
+import { ENEMIES, SITES } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { GamePort, Vec2 } from '../shared/types';
 import type { EntityLayer, Frame, InputController, Stage } from '../shared/view';
@@ -8,7 +8,7 @@ import { chooseSquad, unitsInRect } from './boxSelect';
 import { createCameraControl, type Pointer } from './camera';
 import { getController } from './controller';
 import { CURSORS } from './cursors';
-import { costEntries, findEntity, isExplored, positionOf } from './entities';
+import { costEntries, enemyName, findEntity, isExplored, positionOf } from './entities';
 import { BURROW_NAME, burrowNear, burrowNotes } from './burrows';
 import { bindHotkeys } from './hotkeys';
 import { attackMove, giveOrder, intentFor } from './orders';
@@ -48,7 +48,8 @@ export function createInput(
   const ndc = new Vector2();
   let gesture: Gesture | null = null;
   let lastClick = { at: 0, id: -1 };
-  let placedWithShift = false;
+  /** What was set down with Shift held, and is put away when Shift is let go. */
+  let keptInHand: Session['placing'] = null;
   let frameCount = 0;
   let cursor = '';
   let hint: Hint | null = null;
@@ -130,7 +131,7 @@ export function createInput(
       if (SPACING[session.placing.kind]) begin('wall');
       else {
         placement.track(groundUnder());
-        placedWithShift = placement.commit(shiftKey) && shiftKey && !session.planning;
+        keptInHand = placement.commit(shiftKey) && shiftKey && !session.planning ? session.placing : null;
       }
     } else if (session.targeting) {
       const ground = groundUnder();
@@ -170,7 +171,7 @@ export function createInput(
       paving.commit();
     } else if (finished.type === 'wall') {
       placement.track(groundUnder());
-      placedWithShift = placement.commit(event.shiftKey) && event.shiftKey && !session.planning;
+      keptInHand = placement.commit(event.shiftKey) && event.shiftKey && !session.planning ? session.placing : null;
     } else if (finished.type === 'box') {
       if (finished.moved) selectBox(finished, event.shiftKey);
       else click(event.shiftKey);
@@ -181,9 +182,10 @@ export function createInput(
   document.documentElement.addEventListener('pointerleave', () => { pointer.inside = false; });
   addEventListener('blur', () => { pointer.inside = false; gesture = null; paving.release(); Object.assign(modifiers, { shift: false, alt: false }); });
   addEventListener('keyup', (event) => {
-    if (event.key !== 'Shift' || !placedWithShift) return;
-    placedWithShift = false;
-    session.placing = null;
+    if (event.key !== 'Shift' || !keptInHand) return;
+    // Something else may have been picked up since with Shift and a number.
+    if (session.placing === keptInHand) session.placing = null;
+    keptInHand = null;
   });
 
   addEventListener('contextmenu', (event) => event.preventDefault());
@@ -247,6 +249,10 @@ export function createInput(
       };
     }
     if (hovered?.type === 'enemy' && hovered.value.dormant) return { text: people.length ? 'Asleep. An attack would wake them all' : 'Asleep. Let it lie', bad: true };
+    if (hovered?.type === 'enemy') {
+      const { rank, kind } = hovered.value;
+      return { title: enemyName(hovered.value), text: rank === 2 ? 'The worst of them. Aim together' : rank ? 'Has seen fire before, and hits harder' : ENEMIES[kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth', bad: rank === 2 };
+    }
     const ground = groundUnder();
     const burrow = hovered ? null : burrowNear(state, ground);
     if (burrow) {

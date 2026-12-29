@@ -20,7 +20,7 @@ const scaffold = (size: number): Part => part((s) => {
 
 /** Shared bits that are neither buildings nor creatures. */
 export const props: Record<string, Part> = {
-  scaffold1: scaffold(1), scaffold2: scaffold(2), scaffold3: scaffold(3), scaffold4: scaffold(4),
+  scaffold1: scaffold(1), scaffold2: scaffold(2), scaffold3: scaffold(3), scaffold4: scaffold(4), scaffold6: scaffold(6),
   // Tumbling debris, tinted by the instance.
   iceChunk: part((s) => s.block(1, 1.3, 0.8, 0xffffff, { rough: 0.35, tinted: true, taper: 0.6 }, 0.2)),
   rubble: part((s) => s.block(1, 0.5, 0.8, 0xffffff, { rough: 0.25, tinted: true, ry: hash(3) }, 0.1)),

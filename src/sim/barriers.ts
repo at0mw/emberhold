@@ -4,11 +4,14 @@ import { CENTRE, distance, tileAt } from './geometry';
 import { DT, type World } from './world';
 
 const STEP = 0.25;
+/** Share of its health a wall gets back by itself. The rest wants hands. */
+export const RECHARGED = 0.6;
 
 export function rechargeBarriers(w: World) {
   for (const b of w.state.buildings.values()) {
     if (b.kind !== 'barrier' || b.progress < 1 || w.state.time - b.lastHurt < BARRIER.rechargeDelay) continue;
-    b.hp = Math.min(BUILDINGS.barrier.hp, b.hp + BARRIER.rechargePerSecond * DT);
+    const most = BUILDINGS.barrier.hp * RECHARGED;
+    if (b.hp < most) b.hp = Math.min(most, b.hp + BARRIER.rechargePerSecond * DT);
   }
 }
 

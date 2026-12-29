@@ -1,4 +1,4 @@
-import { DAY_LENGTH, FAMILY, MAX_POPULATION } from '../shared/config';
+import { DAY_LENGTH, FAMILY } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { buildingCentre, distance, doorstep } from './geometry';
 import { homeOf, makeRoom, rest, wake } from './homes';
@@ -8,7 +8,7 @@ import { setGoal } from './movement';
 import { createChild } from './people/generate';
 import { naturalPriorities } from './people/skills';
 import { goIdle } from './workers';
-import { addPerson, changeKind, DT, isWarmAt, type SimUnit, type World } from './world';
+import { addPerson, changeKind, DT, isWarmAt, room, type SimUnit, type World } from './world';
 
 /** Children keep indoors while anything frozen is this close. */
 const EARSHOT = 18;
@@ -24,7 +24,7 @@ export function updateFamilies(w: World, seconds: number) {
     const father = state.units.get(mother.person.partnerId)!;
     const home = homeOf(w, mother);
     const settled = home?.operational && father.person.homeId === home.id && mother.downed === null && father.downed === null
-      && !w.hungry && state.stock.food >= FAMILY.childFood && state.population < MAX_POPULATION;
+      && !w.hungry && state.stock.food >= FAMILY.childFood && room(w) > 0;
     if (!settled || !makeRoom(w, mother)) continue;
     mother.expecting += seconds;
     // Children arrive while their mother is at home, though not every household keeps such hours.

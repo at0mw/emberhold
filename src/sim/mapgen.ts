@@ -4,7 +4,7 @@ import { digBurrows, isAtBurrow } from './burrows';
 import { reveal } from './exploration';
 import { CENTRE, distance, inBounds, isLargeNode, nodeRect, siteRect, tileAt, tileIndex, type TileRect } from './geometry';
 import type { Rng } from './rng';
-import { placeSites, scatterSleepers, SITE_CLEARING } from './wildgen';
+import { placeSites, placeTowers, scatterSleepers, SITE_CLEARING } from './wildgen';
 import { addBuilding, addNode, removeNode, type World } from './world';
 
 const LANES = 8;
@@ -16,6 +16,7 @@ const CLEARING = 9;
 const WOODS = 16;
 /** Everything a hold needs lies within this; beyond it are the wilds. */
 const HOME_AREA = 50;
+const LEAN = 0.6;
 const STARTING_PINES = 50;
 const WOODS_SHARE = 0.16;
 const FOREST_SHARE = 0.13;
@@ -48,6 +49,7 @@ export function generateMap(w: World) {
   ]);
   digBurrows(w);
   scatterSleepers(w);
+  openWays(w, placeTowers(w).map(siteRect));
   reveal(w, CENTRE, WILDS.homeRadius);
 }
 
@@ -93,8 +95,9 @@ function placeDeposits(w: World): Vec2[] {
   // The next ones along can be made out from the hold; the rest take some looking for.
   place('coalSeam', base + sector * 4, 21, 24.5);
   place('wreck', base + sector * 5.5, 21, 24.5);
-  scatter(w.rng, 6, (angle) => place('coalSeam', angle, 24, 40));
-  scatter(w.rng, 6, (angle) => place('wreck', angle, 24, 42));
+  // Enough to get going on, not to live from: that takes longer walks, or going deeper.
+  scatter(w.rng, 6, (angle) => place('coalSeam', angle, 24, 40, LEAN));
+  scatter(w.rng, 6, (angle) => place('wreck', angle, 24, 42, LEAN));
   scatter(w.rng, 10, (angle) => place('cache', angle, 20, 44));
   return placed;
 }

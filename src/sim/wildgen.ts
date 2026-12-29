@@ -1,12 +1,13 @@
-import { MAP_SIZE, SITES, WAVE_RADIUS, WILDS } from '../shared/config';
+import { MAP_SIZE, SITES, SPRING, WAVE_RADIUS, WILDS } from '../shared/config';
 import type { EnemyKind, SiteKind, Stockpile, Vec2 } from '../shared/types';
 import { isAtBurrow } from './burrows';
 import { CENTRE, distance } from './geometry';
 import { createPassengers } from './people/generate';
-import { addSite, spawnEnemy, type World } from './world';
+import { createRng } from './rng';
+import { addSite, removeNode, spawnEnemy, type World } from './world';
 
 /** Ground kept clear of trees around each site. */
-export const SITE_CLEARING: Record<SiteKind, number> = { shelter: 3.4, supplies: 2.8, survivor: 3.2, mast: 3, den: 6 };
+export const SITE_CLEARING: Record<SiteKind, number> = { shelter: 3.4, supplies: 2.8, survivor: 3.2, mast: 3, den: 6, tower: 5.5 };
 const EDGE = 6;
 const SITE_SPACING = 9;
 /** Nobody should wake a den by warming up at a shelter or walking to a neighbouring site. */
@@ -20,11 +21,11 @@ const LOOSE = { near: 58, far: 90 };
 /** Total worth of what is found, nearest and furthest from the hold. */
 const RICHES: Record<SiteKind, { near: number; far: number }> = {
   shelter: { near: 20, far: 40 }, supplies: { near: 65, far: 170 }, survivor: { near: 30, far: 70 },
-  mast: { near: 20, far: 40 }, den: { near: 200, far: 430 },
+  mast: { near: 20, far: 40 }, den: { near: 200, far: 430 }, tower: { near: 0, far: 0 },
 };
 const FINDS: Record<SiteKind, (keyof Stockpile)[]> = {
   shelter: ['wood', 'food'], supplies: ['food', 'wood', 'coal', 'steel'], survivor: ['steel', 'food'],
-  mast: ['steel'], den: ['steel', 'coal', 'food'],
+  mast: ['steel'], den: ['steel', 'coal', 'food'], tower: [],
 };
 
 interface Spot extends Vec2 { kind: SiteKind; remoteness: number }
@@ -122,4 +123,45 @@ function laneGap(p: Vec2, lane: Vec2) {
 function shuffled<T>(w: World, items: T[]): T[] {
   const left = [...items];
   return items.map(() => left.splice(w.rng.int(left.length), 1)[0]);
+}
+
+/** Towers stand at least this far from one another. */
+const TOWER_SPACING = 30;
+/** From the third nearest on, every other one is guarded. */
+const GUARDED_FROM = 2;
+
+/** Once the land is grown, so that it is the same land as ever; whatever stood in the way is felled. */
+export function placeTowers(w: World): Vec2[] {
+  const rng = createRng(w.seed ^ 0x70e5);
+  const { count, near, far } = SITES.tower;
+  const { sites, nodes, enemies } = w.state;
+  const placed: Vec2[] = [];
+  const isFree = (at: Vec2, spacing: number) => Math.min(at.x, at.z) >= EDGE + 2 && Math.max(at.x, at.z) <= MAP_SIZE - EDGE - 2
+    && placed.every((s) => distance(s, at) >= spacing)
+    && [...sites.values()].every((s) => distance(s, at) >= (s.kind === 'den' ? DEN_SPACING : SITE_SPACING))
+    && [...nodes.values()].every((n) => n.kind === 'pine' || distance(n, at) >= 5)
+    && [...enemies.values()].every((e) => distance(e, at) >= WILDS.wakeRadius + WILDS.shelterHeat.radius) && !isAtBurrow(w, at, 3);
+  const turn = rng.range(0, Math.PI * 2);
+  // Near and far by turns around the compass, so that neighbours are never crowded together.
+  for (let i = 0; i < count; i++) {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const slack = 1 + attempt / 40;
+      const angle = turn + ((i + rng.range(-0.15, 0.15) * slack) / count) * Math.PI * 2;
+      const reach = Math.max(near, Math.min(far, (i % 2 ? near + 4 : far - 4) + rng.range(-4, 6) * slack * (i % 2 ? 1 : -1)));
+      const at = { x: Math.round(CENTRE.x + Math.sin(angle) * reach), z: Math.round(CENTRE.z + Math.cos(angle) * reach) };
+      if (!isFree(at, Math.max(16, TOWER_SPACING - attempt / 25))) continue;
+      placed.push(at);
+      break;
+    }
+  }
+  for (const node of [...nodes.values()]) if (node.kind === 'pine' && placed.some((at) => distance(at, node) < SITE_CLEARING.tower)) removeNode(w, node);
+  placed.sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE))
+    .forEach((at, i) => addSite(w, { kind: 'tower', ...at, contents: {}, person: null, needsHearth: SPRING.needsHearth[i] ?? 5 }));
+  return placed;
+}
+
+/** Something has made its home around some of the further towers. */
+export function guardTowers(w: World) {
+  const towers = [...w.state.sites.values()].filter((s) => s.kind === 'tower').sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE));
+  towers.forEach((tower, i) => { if (i >= GUARDED_FROM && i % 2 === 0) settlePack(w, tower.id, tower, i / towers.length); });
 }

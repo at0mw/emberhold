@@ -3,6 +3,8 @@ import type { Vec2 } from '../shared/types';
 import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
 import { footing } from './paving';
 import { roadPace } from './roads';
+import { gait } from './people/skills';
+import { greenPace } from './spring';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
 import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -69,8 +71,8 @@ function requestPath(w: World, m: Mover) {
 
 export function moveAll(w: World) {
   solvePaths(w);
-  for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u) * roadPace(u));
-  for (const e of w.state.enemies.values()) if (!isRooted(e)) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1));
+  for (const u of w.state.units.values()) step(w, u, u.speed * footing(w, u) * roadPace(u) * gait(u));
+  for (const e of w.state.enemies.values()) if (!isRooted(e)) step(w, e, e.speed * (isWarmAt(w, e.x, e.z) ? WARMTH.enemyHeatSlow : 1) * greenPace(w, e));
   separate(w);
 }
 

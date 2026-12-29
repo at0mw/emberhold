@@ -193,6 +193,14 @@ button.person-link:hover { background: rgb(255 196 107 / 0.18); }
 .founders > header, .founders > footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 2em; padding: 1.4em 2.4em 0.8em; }
 .founders h1 { font: 600 2.7em/1.05 var(--display); color: #ffe6bd; }
 .founders header p { color: #c5d2dc; font-size: 1.1em; }
+.modes { flex: 0 1 auto; display: grid; justify-items: center; gap: 0.35em; }
+.modes > small { color: #b9c7d2; text-align: center; min-height: 1.35em; }
+.mode-row { display: flex; align-items: center; gap: 0.5em; }
+.mode-choice { display: flex; background: rgb(159 214 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(159 214 255 / 0.22); }
+.mode { padding: 0.4em 0.9em; font: 700 1.12em/1.2 var(--display); white-space: nowrap; color: #c5d2dc; transition: background 0.12s; }
+.mode:hover { background: rgb(255 196 107 / 0.16); }
+.mode[aria-checked="true"] { color: #2a1204; background: linear-gradient(#ffd38a, #ff9a3c); }
+.mode-row .toggle { width: auto; gap: 0.6em; margin-left: 1em; white-space: nowrap; }
 .counter { display: flex; align-items: center; gap: 0.9em; flex: none; }
 .counter b { font: 700 1.9em/1 var(--display); }
 .pips { display: flex; gap: 0.75em; }
@@ -255,10 +263,17 @@ button.person-link:hover { background: rgb(255 196 107 / 0.18); }
   .resource:not(.res-coal) small { display: none; }
   .resource .icon { width: 1.6em; height: 1.6em; }
   .resource.res-coal { min-width: 7.4em; }
-  .forecast { width: 9em; padding-left: 0.7em; padding-right: 0.7em; }
-  .forecast--wave { padding-right: 2em; }
-  .forecast--cold { padding-left: 2em; }
-  .stat { min-width: 2.3em; padding: 0 0.4em; }
+  .forecast { width: 11.4em; padding-left: 0.5em; padding-right: 0.5em; }
+  .forecast--wave { padding-right: 1.8em; }
+  .forecast--cold { padding-left: 1.8em; padding-right: 0.2em; }
+  .forecast-next { font-size: 0.8em; gap: 0.25em; }
+  .selection:has(.age-gifts) .details { flex: none; width: 9.4em; min-width: 0; }
+  .hud .age-gifts ul { gap: 0.25em 0.6em; }
+  .age-gifts .hearth-next { flex-wrap: wrap; gap: 0.3em 0.8em; }
+  .thermometer { display: none; }
+  .stat { min-width: 1.9em; padding: 0 0.22em; gap: 0.25em; }
+  .stat .icon { width: 1.35em; height: 1.35em; }
+  .speed-key { min-width: 1.45em; font-size: 1em; }
   .person { grid-template-columns: 6.4em 13.5em 11.5em; gap: 0.5em 0.8em; }
   .person .face--large { width: 6.4em; height: 7.2em; }
   .action { min-width: 4.9em; }
@@ -276,6 +291,11 @@ button.person-link:hover { background: rgb(255 196 107 / 0.18); }
   .intro .face { width: 5em; height: 5.6em; }
   .rifle { top: 4.85em; width: 5em; }
   .strength { min-width: 0; }
+  .founders > header { gap: 1em; }
+  .mode { padding: 0.35em 0.6em; }
+  .mode-row .toggle { margin-left: 0.4em; }
+  .counter { gap: 0.6em; }
+  .pips { gap: 0.5em; }
 }
 @media (max-height: 620px) {
   .founders > header { padding-top: 0.8em; padding-bottom: 0.5em; }
@@ -298,5 +318,6 @@ button.person-link:hover { background: rgb(255 196 107 / 0.18); }
 @media (max-width: 760px) {
   .candidates { grid-template-columns: repeat(3, 1fr); }
   .founders > footer { flex-direction: column; align-items: stretch; gap: 0.6em; }
-  .founders header p { display: none; }
+  .founders header p, .modes > small { display: none; }
 }
+@media (max-width: 1000px) { .banner strong { font-size: 3.2em; } .selection:has(.age-gifts) > .portrait { display: none; } }

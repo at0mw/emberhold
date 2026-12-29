@@ -35,7 +35,7 @@ export function createTooltips(root: HTMLElement) {
       const { title, hotkey, body, facts, cost, missing = [], warning } = content;
       const costs = cost ? costEntries(cost) : [];
       tip.replaceChildren(
-        h('header', {}, h('strong', {}, title), hotkey ? h('kbd', {}, hotkey) : null),
+        h('header', {}, h('strong', {}, title), hotkey ? h('kbd', {}, hotkey.replace('⇧', 'Shift ')) : null),
         ...(costs.length ? [h('div', { class: 'costs' }, ...costs.map(([kind, amount]) =>
           h('span', { class: `cost res-${kind}${missing.includes(kind) ? ' is-missing' : ''}` }, icon(kind), String(amount))))] : []),
         ...(body ? [h('p', {}, body)] : []),

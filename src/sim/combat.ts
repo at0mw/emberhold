@@ -9,6 +9,7 @@ import { ENGAGE_MARGIN, LEASH, SHOOTING_PRACTICE, TURRET_TURN_SPEED, WALL_STANDO
 import { goIdle, walkTo } from './workers';
 import { hurtEnemy } from './enemies';
 import { search } from './sites';
+import { jam, wearGun } from './upkeep';
 import { postOf, waitIfFar } from './watch';
 import { DT, leaveShelter, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
@@ -83,6 +84,12 @@ function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocate
     return;
   }
   u.targetId = null;
+  // Somebody else is standing there already: beside them will do, or the two would jostle for it for ever.
+  if (distance(u, post) > 1 && distance(u, post) < CROWD_RADIUS && isTaken(w, u, post)) {
+    clearGoal(u);
+    u.activity = 'idle';
+    return 'relocated';
+  }
   if (u.activity === 'attacking') clearGoal(u);
   // Crowded out: wherever the walk back ended is the new post.
   else if (u.activity === 'moving' && !u.goal && distance(u, post) > 1) return 'relocated';
@@ -92,6 +99,14 @@ function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocate
   } else if (!u.goal) {
     u.activity = 'idle';
   }
+}
+
+const CROWD_RADIUS = 2.6;
+
+function isTaken(w: World, u: SimUnit, post: Vec2) {
+  let isIt = false;
+  w.unitHash.near(post.x, post.z, 2, (o) => { isIt ||= o !== u && distance(o, post) < distance(u, post) && distance(o, u) < o.radius + u.radius + 0.35; });
+  return isIt;
 }
 
 /** Idle troops step up to a barrier and wait for the enemy to come to it, rather than give the wall away. */
@@ -166,6 +181,7 @@ function updateTurret(w: World, b: SimBuilding, weapon: Weapon) {
   const aim = Math.atan2(target.x - centre.x, target.z - centre.z);
   b.heading = turnToward(b.heading, aim, TURRET_TURN_SPEED * DT);
   if (b.cooldown > 0 || Math.cos(b.heading - aim) < Math.cos(AIM_TOLERANCE)) return;
-  b.cooldown = weapon.cooldown;
+  b.cooldown = weapon.cooldown * jam(b);
+  wearGun(b);
   fire(w, centre, target, weapon, 'turret');
 }

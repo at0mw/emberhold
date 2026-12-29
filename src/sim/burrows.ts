@@ -1,9 +1,10 @@
-import { BURROWS, FINAL_WAVE } from '../shared/config';
+import { BURROWS } from '../shared/config';
 import type { Burrow, Vec2 } from '../shared/types';
 import { reveal } from './exploration';
 import { rectDistance, type TileRect } from './geometry';
 import { spawnEnemy, DT, type SimEnemy, type World } from './world';
-import { waveTime, type Spawn } from './waves';
+import type { Spawn } from './schedule';
+import { isRaidDue, waveTime } from './waves';
 
 /** Raiders come up this close to the middle, so that even the widest rises out of the hole itself. */
 const MOUTH = 1.1;
@@ -32,7 +33,7 @@ const burrowAt = (w: World, { x, z }: Vec2): Burrow | undefined =>
 /** Tonight's rumble from shortly before nightfall until their last raider is out. */
 export function updateBurrows(w: World) {
   const { state, waves } = w;
-  const isNear = waves.started < FINAL_WAVE && waveTime(waves.started + 1) - state.time <= BURROWS.warning;
+  const isNear = isRaidDue(w) && waveTime(waves.started + 1) - state.time <= BURROWS.warning;
   const burrows = [...state.burrows.values()];
   if (!isNear && !burrows.some((b) => b.stirring)) return;
   const busy = [...(isNear ? waves.upcoming : []), ...waves.pending.map((s) => s.entry)];
@@ -44,10 +45,10 @@ export function updateBurrows(w: World) {
   }
 }
 
-export function emerge(w: World, { kind, entry }: Spawn) {
+export function emerge(w: World, { kind, rank, entry }: Spawn) {
   const angle = w.rng.range(0, Math.PI * 2), reach = MOUTH * Math.sqrt(w.rng.next());
   const at = { x: entry.x + Math.sin(angle) * reach, z: entry.z + Math.cos(angle) * reach };
-  const e = spawnEnemy(w, kind, at);
+  const e = spawnEnemy(w, kind, at, rank);
   e.emerging = 1;
   e.burrow = { x: entry.x, z: entry.z };
   reveal(w, entry, REVEAL_RADIUS);

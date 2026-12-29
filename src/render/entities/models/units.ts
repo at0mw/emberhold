@@ -18,6 +18,7 @@ const legs = (pen: Pen, hip: number, right: number, left: number, splay = 0): vo
 /** Height of a figure as drawn, children included. */
 export const childScale = (growth: number): number => 0.58 + 0.2 * growth;
 
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const wave = (t: number, rate: number, phase: number): number => Math.sin(t * rate + phase);
 /** 0..1..0 bumps separated by stillness: gestures, sips, nods. */
 const gesture = (t: number, every: number, phase: number, length = 0.3): number => {
@@ -107,10 +108,21 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
     legs(pen, HIP + Math.abs(Math.cos(stride)) * 0.06 * pace, -Math.sin(stride) * 0.75 * pace, Math.sin(stride) * 0.75 * pace);
   }
 
+  const upright = action === 'none' || action === 'warm' || action === 'chat';
+  const { old, sick, frail } = pose, bent = child || action === 'downed' || action === 'sit' ? 0 : old * 0.2 + sick * 0.24;
+  const leaning = frail && upright && !carrying;
+  if (sick > 0 && upright && !child) {
+    // Hugging themselves, with a cough now and then.
+    const cough = gesture(t, 5.5, seed, 0.16) * Math.abs(wave(t, 14, 0));
+    right = mix(right, -1.05 - cough * 0.9, 0.8); left = mix(left, -1.0, 0.8); spread = mix(spread, -0.24, 0.8); nod += 0.16 + cough * 0.2; lean += cough * 0.14; turn *= 0.4;
+  }
+  if (leaning) right = -0.62 + Math.sin(stride) * 0.3 * pace;
+  lean += bent;
   pen.rotX(lean).rotY(Math.sin(stride) * 0.12 * pace + sway).tint(coat).draw(body);
   if (!indoors) { if (!pose.hood && !child) pen.draw('hoodDown'); if (!child && action !== 'downed') pen.draw('pack'); }
   pen.save().move(-shoulder, 0.35, 0).rotX(right).rotZ(-spread).draw(tool);
   if (indoors) pen.tint(who.skin).draw('hand');
+  if (leaning) pen.save().move(0, -0.3, 0.04).rotX(-right - lean).draw('stick').restore();
   if (holding) pen.move(holding === 'mug' ? 0.02 : 0, -0.36, 0.05).rotX(-right + (holding === 'can' ? 0.42 : 0)).draw(holding);
   if (holding === 'can' && fx && !pen.ghost) pour(pen, fx, pose.dt);
   pen.restore();

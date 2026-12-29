@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { BUILDINGS, FINAL_WAVE, MAX_POPULATION, TICK_RATE } from '../src/shared/config';
+import { BUILDINGS, DAY_LENGTH, MAX_POPULATION, MAX_RAIDERS, TICK_RATE } from '../src/shared/config';
 import type { GameState } from '../src/shared/types';
 import { waveTime } from '../src/sim/waves';
 import { createBot, type BotStyle } from './bot';
 import { CENTRE, harness, raiders, type Harness } from './helpers';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const LIMIT = waveTime(FINAL_WAVE) + 240;
+const LAST_NIGHT = 10;
 
 const troopCount = (s: GameState) => [...s.units.values()].filter((u) => u.kind !== 'worker' && u.kind !== 'child').length;
 
@@ -23,18 +23,20 @@ function snapshot(h: Harness) {
   ].join(' | ');
 }
 
-function play(seed: number, think: (h: Harness) => () => void) {
+function play(seed: number, think: (h: Harness) => () => void, days = 20) {
   const h = harness(seed, true, true);
   const act = think(h);
   const rows: string[] = [];
   let day = 0;
-  for (let t = 0; t < LIMIT && h.state.status === 'playing'; t++) {
+  const lowest = { ...h.state.stock };
+  for (let t = 0; t < days * DAY_LENGTH && h.state.status === 'playing'; t++) {
     act();
     h.run(1);
+    for (const k of ['food', 'coal', 'steel'] as const) lowest[k] = Math.min(lowest[k], h.state.stock[k]);
     if (h.state.weather.day !== day) { day = h.state.weather.day; rows.push(snapshot(h)); }
   }
   rows.push(snapshot(h));
-  return { h, rows };
+  return { h, rows, lowest };
 }
 
 it('doing nothing loses in the first few nights', () => {
@@ -43,45 +45,56 @@ it('doing nothing loses in the first few nights', () => {
     console.info(`idle seed ${seed}: ${h.state.status} on day ${h.state.weather.day}, wave ${h.state.wave.number}`);
     expect(h.state.status).toBe('lost');
     expect(h.state.wave.number).toBeGreaterThanOrEqual(2);
-    expect(h.state.wave.number).toBeLessThanOrEqual(4);
+    // The fourth night is a quiet one.
+    expect(h.state.wave.number).toBeLessThanOrEqual(5);
   }
 }, 120_000);
 
-it('a competent player can win, but not every hold survives unscathed', () => {
-  let wins = 0, lost = 0, survivors = 0;
-  for (let seed = 1; seed <= 20; seed++) {
-    const { h, rows } = play(seed, (g) => createBot(g));
+it('a hold that grows usually sees day 20, needs its stores, and is not beyond losing people', () => {
+  let alive = 0, lost = 0, people = 0, low = 0;
+  for (const seed of SEEDS) {
+    const { h, rows, lowest } = play(seed, (g) => createBot(g, { settled: true }));
     lost += h.state.fallen.length;
-    console.info(`bot seed ${seed}: ${h.state.status}\nday | food/wood/coal/steel | pop/beds | children | armed | morale | turrets | kills | lost | downed | buildings lost | freezing | core% | tier\n${rows.join('\n')}`);
-    if (h.state.status !== 'won') continue;
-    wins++;
-    survivors += h.state.population;
+    console.info(`grower seed ${seed}: ${h.state.status} on day ${h.state.weather.day}\nday | food/wood/coal/steel | pop/beds | children | armed | morale | turrets | kills | lost | downed | buildings lost | freezing | core% | tier\n${rows.join('\n')}`);
+    low += Number(Math.min(lowest.food, lowest.coal, lowest.steel) < 60);
+    if (h.state.status === 'lost') continue;
+    alive++;
+    people += h.state.population;
   }
-  expect(wins).toBeGreaterThanOrEqual(11);
-  expect(wins).toBeLessThan(20);
+  expect(alive).toBeGreaterThanOrEqual(6);
   expect(lost).toBeGreaterThan(0);
-  expect(survivors / wins).toBeGreaterThan(14);
-  expect(survivors / wins).toBeLessThan(28);
+  expect(people / alive).toBeGreaterThan(20);
+  expect(low, 'something ran short').toBeGreaterThan(5);
 }, 240_000);
 
-it('rewards careful exploring with a bigger hold, at a price, and punishes recklessness', () => {
+it('a handful of people behind boxed-in guns get through the first nights, but not on and on', () => {
+  let first = 0, late = 0;
+  for (const seed of SEEDS) {
+    const { h } = play(seed, (g) => createBot(g, { settled: true, bunker: true }), 36);
+    first += Number(h.state.weather.day > 8);
+    late += Number(h.state.status === 'playing');
+  }
+  console.info(`bunker: ${first} saw day 9, ${late} day 36`);
+  expect(first).toBeGreaterThanOrEqual(8);
+  expect(late).toBeLessThanOrEqual(3);
+}, 240_000);
+
+it('rewards careful exploring over recklessness', () => {
   const tally = (style: BotStyle) => {
-    let wins = 0, lost = 0, searched = 0;
-    for (const seed of SEEDS) {
-      const { h } = play(seed, (g) => createBot(g, style));
-      wins += Number(h.state.status === 'won');
+    let days = 0, lost = 0, searched = 0;
+    for (const seed of SEEDS.slice(0, 6)) {
+      const { h } = play(seed, (g) => createBot(g, { settled: true, ...style }), 14);
+      days += h.state.weather.day;
       lost += h.state.fallen.length;
       searched += h.events.filter((e) => e.type === 'siteDone').length;
     }
-    console.info(`${style.explore}: ${wins}/${SEEDS.length} won, ${lost} lives lost, ${searched} sites searched`);
-    return { wins, lost, searched };
+    console.info(`${style.explore}: ${days} days, ${lost} lives lost, ${searched} sites searched`);
+    return { days, lost, searched };
   };
   const careful = tally({ explore: 'carefully' }), reckless = tally({ explore: 'recklessly' });
-  expect(careful.wins).toBeGreaterThanOrEqual(6);
-  expect(careful.searched).toBeGreaterThan(50);
-  expect(careful.lost).toBeGreaterThan(SEEDS.length);
-  expect(reckless.wins).toBeLessThan(careful.wins - 2);
-}, 120_000);
+  expect(careful.searched).toBeGreaterThan(30);
+  expect(reckless.days).toBeLessThan(careful.days);
+}, 240_000);
 
 it('keeps a crowded battle and long journeys across the whole map quick', () => {
   const h = harness(3);
@@ -90,11 +103,11 @@ it('keeps a crowded battle and long journeys across the whole map quick', () => 
   h.state.explored.fill(1);
   h.state.stock.wood = 5000;
   for (let z = -12; z <= 12; z += 6) h.sim.dispatch({ type: 'pave', tiles: Array.from({ length: 40 }, (_, i) => ({ tx: CENTRE - 20 + i, ty: CENTRE + z })), lift: false });
-  h.run(waveTime(FINAL_WAVE) + 25, () => {
+  h.run(waveTime(LAST_NIGHT) + 25, () => {
     h.state.stock.coal = 500;
     h.state.stock.food = 5000;
     h.buildings('core')[0].hp = BUILDINGS.core.hp;
-    if (h.state.time < waveTime(FINAL_WAVE)) for (const e of raiders(h.state)) h.state.enemies.delete(e.id);
+    if (h.state.time < waveTime(LAST_NIGHT)) for (const e of raiders(h.state)) h.state.enemies.delete(e.id);
     return h.state.status !== 'playing';
   });
   // As many people as a hold can take, half of them armed.
@@ -105,6 +118,9 @@ it('keeps a crowded battle and long journeys across the whole map quick', () => 
     Object.assign(copy, { kind: i % 2 ? 'rifleman' : 'worker', downed: null, hp: 50, insideId: null, sheltered: false, order: { type: 'idle', post: { x: copy.x, z: copy.z } } });
     h.state.units.set(copy.id, copy);
   }
+  // And as many raiders as there ever are at once.
+  const model = raiders(h.state)[0];
+  for (let i = 0; raiders(h.state).length < MAX_RAIDERS; i++) h.state.enemies.set(200_000 + i, { ...structuredClone(model), id: 200_000 + i, x: CENTRE + 14 + (i % 10), z: CENTRE + 12 + Math.floor(i / 10) } as typeof model);
   const people = [...h.state.units.keys()], attackers = raiders(h.state).length, sleepers = h.state.enemies.size - attackers;
   const corners = [[-80, -80], [80, 80], [-80, 80], [80, -80]];
   const ticks = 40 * TICK_RATE, times: number[] = [];

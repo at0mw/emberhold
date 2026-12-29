@@ -2,6 +2,8 @@ import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/co
 import type { Command, CommandResult, Outfit, Vec2 } from '../shared/types';
 import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
 import { isCurfewed } from './behaviour';
+import { raiseHearth } from './greatHearth';
+import { choose, refreshHappening } from './happenings';
 import { breakGround, placeRefusal } from './construction';
 import { buildingCentre, buildingRect, distance } from './geometry';
 import { assignHome } from './homes';
@@ -26,13 +28,14 @@ export function dispatch(w: World, command: Command): CommandResult {
   const outcome = carryOut(w, command);
   // Whoever was called away no longer has a place in the dome, even with time frozen.
   updateDomes(w);
+  refreshHappening(w);
   return outcome;
 }
 
 function carryOut(w: World, command: Command): CommandResult {
   if (w.state.status !== 'playing') return fail('The game is over');
   if (w.state.founding) {
-    if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null));
+    if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null, command.mode, command.ageing));
     if (command.type !== 'rerollFounders') return fail('Choose your founders first');
     rerollFounders(w);
     return OK;
@@ -59,6 +62,9 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'acceptPod': return result(acceptPod(w, command.candidateId));
     case 'curfew': w.state.curfew = !!command.on; return OK;
     case 'upgradeTier': return upgradeTier(w);
+    case 'raiseHearth': return result(raise(w));
+    case 'choose': return result(choose(w, command.happeningId, command.choiceId));
+    case 'ageing': w.state.ageing = !!command.on; return OK;
     case 'power': return result(usePower(w, command.power, command));
     default: return fail('Unknown order');
   }
@@ -188,6 +194,7 @@ function approvePlans(w: World, { planIds, approved, workerIds }: CommandOf<'app
 
 function demolish(w: World, b: SimBuilding) {
   if (b.kind === 'core') return fail('The Core cannot be demolished');
+  if (b.kind === 'hearth' && b.progress >= 1) return fail('Nobody will take the Great Hearth down, not after what it cost');
   // An untouched site returns everything; the refund falls to the demolition rate as work completes.
   credit(w, BUILDINGS[b.kind].cost, 1 - (1 - DEMOLISH_REFUND) * b.progress);
   removeBuilding(w, b);
@@ -207,6 +214,14 @@ function equip(w: World, { unitIds, outfit, buildingId }: CommandOf<'equip'>) {
   const units = ableUnits(w, unitIds);
   if (typeof units === 'string') return fail(units);
   return result(orderEquip(w, units, outfit, buildingId));
+}
+
+/** Whoever is free to is sent to work on it at once. */
+function raise(w: World) {
+  const refusal = raiseHearth(w);
+  if (refusal) return refusal;
+  for (const u of w.state.units.values()) if (isOwnMaster(u)) u.thinkAt = 0;
+  return null;
 }
 
 function upgradeTier(w: World) {

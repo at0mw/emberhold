@@ -1,9 +1,9 @@
 import { playSfx } from '../audio';
-import { FOUNDERS, SKILLS } from '../shared/config';
-import type { Candidate } from '../shared/types';
+import { FOUNDERS, MODES, SKILLS } from '../shared/config';
+import type { Candidate, GameMode } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { listWords } from '../input/people';
-import { button, h, setText } from './dom';
+import { button, h, setText, toggle } from './dom';
 import { icon } from './icons';
 import { createFace } from './portrait';
 import { bestShot, describePerson, introduction, SKILL_KINDS, skillIcon, suggestTeam, teamReport } from './people';
@@ -21,6 +21,33 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   let drawn = '';
   let open = false;
 
+  let mode: GameMode = 'endless';
+  let ageing = true;
+  const kinds = Object.keys(MODES) as GameMode[];
+  const modeButtons = kinds.map((kind) => {
+    const node = button({ class: 'mode', role: 'radio', describe: MODES[kind].description, onclick: () => setMode(kind) }, MODES[kind].name);
+    tooltips.attach(node, () => ({ title: MODES[kind].name, hotkey: 'M', body: MODES[kind].description }));
+    return node;
+  });
+  const modeText = h('small', { live: 'polite' });
+  const setModeText = setText(modeText);
+  const ages = toggle('People grow old', () => ageing, (on) => { ageing = on; });
+  ages.node.append(h('kbd', {}, 'A'));
+  tooltips.attach(ages.node, () => ({ title: 'People grow old', hotkey: 'A', body: 'Everyone gets a year older each day, and the very old may die in their sleep, leaving the hold to those raised in it. You can change your mind later in the menu.' }));
+  const modes = h('div', { class: 'modes' },
+    h('div', { class: 'mode-row' }, h('div', { class: 'mode-choice', role: 'radiogroup', label: 'How to play' }, ...modeButtons), h('kbd', {}, 'M'), ages.node), modeText);
+  function setMode(kind: GameMode) {
+    if (kind !== mode) playSfx('click');
+    mode = kind;
+    drawMode();
+  }
+  function drawMode() {
+    modeButtons.forEach((node, i) => { node.setAttribute('aria-checked', String(kinds[i] === mode)); node.tabIndex = kinds[i] === mode ? 0 : -1; });
+    setModeText(MODES[mode].description);
+  }
+  const nextMode = (by = 1) => setMode(kinds[(kinds.indexOf(mode) + by + kinds.length) % kinds.length]);
+  drawMode();
+
   const grid = h('div', { class: 'candidates', role: 'group', label: 'Candidates' });
   const pips = Array.from({ length: FOUNDERS }, () => h('i'));
   const countText = h('b', { live: 'polite' });
@@ -34,7 +61,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   const suggest = button({ class: 'ghost', onclick: pickForMe }, icon('population'), 'Pick for me', h('kbd', {}, 'F'));
   const begin = button({ class: 'cta', onclick: settle }, icon('overdrive'), 'Begin');
   const element = h('section', { class: 'founders', role: 'dialog', label: 'Choose your founders', hidden: true },
-    h('header', {}, h('div', {}, h('h1', {}, 'Who will keep the fire?'), h('p', {}, `Ten survivors made it to the Core. There is food and warmth for ${FOUNDERS === 5 ? 'five' : FOUNDERS}.`)), counter),
+    h('header', {}, h('div', {}, h('h1', {}, 'Who will keep the fire?'), h('p', {}, `Ten made it to the Core. There is food and warmth for ${FOUNDERS === 5 ? 'five' : FOUNDERS}.`)), modes, counter),
     grid,
     h('footer', {}, h('div', { class: 'team' }, strengths, h('div', { class: 'team-notes' }, guard, advice)), h('div', { class: 'founder-actions' }, suggest, reroll, begin)));
   element.setAttribute('aria-modal', 'true');
@@ -73,7 +100,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
     refresh();
   }
 
-  function toggle(id: number) {
+  function choose(id: number) {
     if (chosen.has(id)) chosen.delete(id);
     else if (chosen.size >= FOUNDERS) {
       counter.classList.remove('is-full');
@@ -87,7 +114,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
 
   function settle() {
-    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen], guardId })) return;
+    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen], guardId, mode, ageing })) return;
     playSfx('arrived');
     // Read what follows as one motion: the cards fall away and the hold is there.
     element.classList.add('is-leaving');
@@ -134,7 +161,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
     cards = candidates.map((candidate, i) => {
       const { person } = candidate;
       const frame = createFace();
-      const node = button({ class: 'candidate', role: 'checkbox', label: `${person.first} ${person.last}`, describe: describePerson(person), onclick: () => toggle(candidate.id) },
+      const node = button({ class: 'candidate', role: 'checkbox', label: `${person.first} ${person.last}`, describe: describePerson(person), onclick: () => choose(candidate.id) },
         ...introduction(person, tooltips, frame.node), h('span', { class: 'tick' }, icon('check')), h('kbd', {}, String((i + 1) % 10)));
       const rifleText = h('span');
       const rifle = button({ class: 'rifle', hidden: true, onclick: () => appoint(candidate.id) }, icon('rifleman'), rifleText);
@@ -160,6 +187,12 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
 
   function moveFocus(code: string): boolean {
+    if (modeButtons.includes(document.activeElement as HTMLButtonElement)) {
+      if (!code.startsWith('Arrow')) return false;
+      nextMode(code === 'ArrowLeft' || code === 'ArrowUp' ? -1 : 1);
+      modeButtons[kinds.indexOf(mode)].focus();
+      return true;
+    }
     const at = cards.findIndex(({ node }) => node === document.activeElement);
     const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
     const step = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns } as Record<string, number>)[code];
@@ -171,8 +204,10 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   addEventListener('keydown', (event) => {
     if (!open || session.paused || event.ctrlKey || event.metaKey || event.altKey) return;
     const digit = /^Digit([0-9])$/.exec(event.code);
-    if (digit) { if (!event.repeat) { const card = cards[(Number(digit[1]) + 9) % 10]; if (card) { card.node.focus(); toggle(card.candidate.id); } } }
+    if (digit) { if (!event.repeat) { const card = cards[(Number(digit[1]) + 9) % 10]; if (card) { card.node.focus(); choose(card.candidate.id); } } }
     else if (event.code === 'KeyR') { if (!event.repeat) reroll.click(); }
+    else if (event.code === 'KeyM') { if (!event.repeat) nextMode(); }
+    else if (event.code === 'KeyA') { if (!event.repeat) ages.node.click(); }
     else if (event.code === 'KeyG') { if (!event.repeat) passRifle(); }
     else if (event.code === 'KeyF') { if (!event.repeat) pickForMe(); }
     else if (!moveFocus(event.code)) return;

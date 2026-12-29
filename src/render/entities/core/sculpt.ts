@@ -47,6 +47,9 @@ export class Sculpt {
   private base = new Matrix4();
   private seed = 1;
 
+  /** `dye` swaps some colours for others. */
+  constructor(private dye?: ReadonlyMap<number, number>) {}
+
   /** Run `fn` with everything it adds transformed by `put`. */
   group(put: Put, fn: () => void): this {
     const saved = this.base.clone();
@@ -150,7 +153,7 @@ export class Sculpt {
     g.applyMatrix4(m.multiplyMatrices(this.base, compose(put)));
     if (!put.smooth || !g.getAttribute('normal')) g.computeVertexNormals();
     const nor = g.getAttribute('normal');
-    color.set(c);
+    color.set((!put.glow && this.dye?.get(c)) || c);
     const glow = put.glow ?? (put.tinted ? -1 : 0);
     for (let i = 0; i < pos.count; i++) {
       this.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
@@ -171,8 +174,8 @@ export class Sculpt {
   }
 }
 
-export function sculpt(fn: (s: Sculpt) => void): BufferGeometry {
-  const s = new Sculpt();
+export function sculpt(fn: (s: Sculpt) => void, dye?: ReadonlyMap<number, number>): BufferGeometry {
+  const s = new Sculpt(dye);
   fn(s);
   return s.build();
 }

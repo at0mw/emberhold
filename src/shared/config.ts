@@ -58,7 +58,6 @@ export const EMBERS = {
 export const ARMED_WORK = 0.75;
 export const MODES: Record<GameMode, { name: string; description: string }> = {
   endless: { name: 'Endless', description: 'Hold out for as long as you like. Great goals to chase, and life goes on after them.' },
-  tenNights: { name: 'Ten Nights', description: 'The original challenge. Every night is worse than the last.' },
   peaceful: { name: 'Peaceful', description: 'No raids. Only the cold, the wilds and whatever you want to build.' },
 };
 /** Endless and peaceful. A year is one round, starting mild; `ambient` is added to the air, `raids` scales what comes. */
@@ -70,6 +69,8 @@ export const SEASONS: Record<SeasonKind, { name: string; days: number; ambient: 
 export const RANKS: Record<0 | 1 | 2, { name: string; hp: number; damage: number; size: number }> = {
   0: { name: '', hp: 1, damage: 1, size: 1 }, 1: { name: 'Scarred', hp: 1.9, damage: 1.35, size: 1.1 }, 2: { name: 'Champion', hp: 4, damage: 1.9, size: 1.25 },
 };
+/** For `days` in a row: this many people, all housed, fed and warm, in good spirits, with stores for `reserveDays`. */
+export const THRIVING = { people: 25, morale: 65, reserveDays: 2, days: 4 };
 /** Raiders alive at once at most; beyond that raids grow in rank. */
 export const MAX_RAIDERS = 90;
 /** Adults age `yearsPerDay`; from `old` on they slow down a little, and from `frail` on may die in their sleep. */
@@ -97,7 +98,6 @@ export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
 export const NIGHT_START = 0.62;
-export const FINAL_WAVE = 10;
 export const MAX_POPULATION = 60;
 export const FOUNDERS = 5;
 export const FOUNDER_POOL = 10;
@@ -110,11 +110,7 @@ export const CLIMATE = {
   day: -18,
   night: -28,
   stormDrop: 14,
-  /** The world gets this much colder each day. */
-  dailyDrop: 1.5,
   heatCap: 75,
-  firstStorm: 260,
-  stormInterval: 240,
   stormDuration: 45,
   stormWarning: 20,
 };
@@ -155,7 +151,7 @@ export interface Weapon { damage: number; range: number; cooldown: number; splas
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
   habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
-  depot: { name: 'Depot', description: 'Drop-off point. Build it near resources to shorten the walk through the cold.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
+  depot: { name: 'Depot', description: 'Drop-off point. From the Furnace Age, one beside a coal seam or wreck digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
   greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6 },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
@@ -301,6 +297,14 @@ export const NODES: Record<NodeKind, { name: string; yields: ResourceKind; amoun
  * only defenders finish it. They heal once unharmed for `rechargeDelay` seconds.
  */
 export const BARRIER = { burn: 2, burnFloor: 0.35, rechargePerSecond: 20, rechargeDelay: 5 };
+
+/** Eaten in the mild days; more in winter. */
+export const FOOD_PER_PERSON_PER_DAY = 8;
+/**
+ * Seams and wrecks run out, but from the second age on a Depot within `reach` of one goes down after the rest: it then never gives out.
+ * Below `dregs` of what it held, such a deposit is dug at `pace` for the age.
+ */
+export const DEEP_DIGGING = { reach: 6, dregs: 0.15, pace: { 1: 0, 2: 0.55, 3: 0.85 } as Record<Tier, number> };
 
 export const GATHER = { carry: 15, perSecond: 1.7, farmFoodPerSecond: 0.55, repairHpPerSecond: 12 };
 /** Extra workers on one site add this fraction of a builder each. */

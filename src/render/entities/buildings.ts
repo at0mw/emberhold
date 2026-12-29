@@ -9,8 +9,9 @@ import { hash } from './core/sculpt';
 import type { Effects } from './effects';
 import { slotOf } from './homes';
 import { DOME_REACH } from './models/greenhouse';
-import { buildingModels } from './models/buildings';
+import { buildingModels, heightOf } from './models/buildings';
 import { FIELD_HEIGHT } from './models/defences';
+import { hearthHeight } from './models/hearth';
 import { WALL_ANGLES } from './models/habitat';
 import { idlePose, type BuildingPose, type HomePose } from './models/model';
 import { coatColour } from './models/people';
@@ -50,7 +51,7 @@ const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
 /** What visibly changes with the age, and so deserves a flourish. */
-const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat']);
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'barracks', 'turret']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
 const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse']);
@@ -81,7 +82,7 @@ export class Buildings {
       const v = this.track(b, state, frame, overdrive);
       this.look(b, v, state, session, view);
       if (b.kind === 'core' && this.tier !== null && state.tier > this.tier) this.effects.tierUp(v);
-      this.draw(b, v);
+      this.draw(b, v, heightOf(b.kind, state));
     }
     this.tier = state.tier;
     this.drawFields(state);
@@ -115,7 +116,7 @@ export class Buildings {
     const holds = (id: number) => farming.includes(id) || (guests?.some((u) => u.id === id) ?? false);
     const pointed = session.hoverId !== null && (session.hoverId === b.id || holds(session.hoverId));
     v.hovered = pointed ? v.hovered + view.dt : 0;
-    const blocking = view.blockedBy(v.x, v.z, size / 2, buildingModels[b.kind].height);
+    const blocking = view.blockedBy(v.x, v.z, size / 2, heightOf(b.kind, state));
     let open = false;
     if (v.built && OPENS.has(b.kind)) {
       open = (view.peeking(v.x, v.z) && !blocking) || session.selection.has(b.id) || v.hovered > HOVER_DELAY
@@ -170,11 +171,13 @@ export class Buildings {
     p.recoil = Math.max(0, p.recoil - dt * 6);
     p.fitting = b.outfitting.length > 0 && b.operational;
     p.fitProgress = b.outfitting[0]?.progress ?? 0;
+    p.stage = b.kind === 'hearth' ? state.hearth.stage : 0;
+    p.raising = b.kind === 'hearth' ? state.hearth.raising : null;
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }
     v.hp = b.hp;
-    v.flash = Math.max(0, v.flash - dt * 6);
+    v.flash = Math.max(0, v.flash - dt * (b.kind === 'barrier' ? 2.2 : 6));
     v.warm = damp(v.warm, b.operational ? Math.max(0.35, warmthAt(state, v.x, v.z)) : 0, 2.5, dt);
     v.built = built;
     v.seen = this.stamp;
@@ -187,16 +190,17 @@ export class Buildings {
     look.glow *= (0.1 + 0.9 * v.pose.fire) * gutter(v.pose.t, v.pose.seed, v.pose.fire);
     look.frost = v.frost;
     look.warm = v.warm * 0.16 * v.pose.on * v.pose.fire;
-    look.flash = v.flash;
+    // On a barrier it is the panel that takes the blow; the posts hardly show it.
+    look.flash = v.kind === 'barrier' ? v.flash * 0.15 : v.flash;
     look.melt = ease(v.veil);
   }
 
-  private draw(b: Building, v: BuildingView): void {
+  private draw(b: Building, v: BuildingView, top: number): void {
     const model = buildingModels[b.kind];
     this.applyLook(v);
     this.pen.start(v.x, v.z);
     if (!v.built) {
-      const { size } = BUILDINGS[b.kind], top = model.height;
+      const { size } = BUILDINGS[b.kind];
       this.pen.look.warm = 0.1;
       this.pen.look.cut = 0.16 + b.progress * top;
       this.pen.save();
@@ -212,7 +216,7 @@ export class Buildings {
     }
     this.pen.look.cut = UNCUT;
     model.draw(this.pen, v.pose, v.veil > 0.6 ? null : this.fx);
-    if (v.veil < 0.6) this.damage(b, v, model.height);
+    if (v.veil < 0.6) this.damage(b, v, top);
   }
 
   /** Smoke below 65% health, open flames below 40%. */
@@ -262,11 +266,11 @@ export class Buildings {
   private drawFalling(frame: Frame): void {
     this.falling = this.falling.filter((f) => (f.age += frame.dt) < COLLAPSE_TIME);
     for (const { view: v, age } of this.falling) {
-      const k = (age / COLLAPSE_TIME) ** 2, model = buildingModels[v.kind];
+      const k = (age / COLLAPSE_TIME) ** 2, model = buildingModels[v.kind], height = v.kind === 'hearth' ? hearthHeight(v.pose.stage) : model.height;
       v.pose.on = v.flash = v.pose.open = v.veil = 0;
       v.pose.walls.fill(0);
       this.applyLook(v);
-      this.pen.start(v.x, v.z).move(0, -model.height * k * 1.05, 0).rotZ((v.pose.seed - 0.5) * 0.7 * k).rotX((hash(v.id + 5) - 0.5) * 0.5 * k);
+      this.pen.start(v.x, v.z).move(0, -height * k * 1.05, 0).rotZ((v.pose.seed - 0.5) * 0.7 * k).rotX((hash(v.id + 5) - 0.5) * 0.5 * k);
       model.draw(this.pen, v.pose, null);
     }
   }

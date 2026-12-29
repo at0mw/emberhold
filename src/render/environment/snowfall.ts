@@ -44,7 +44,7 @@ const VERTEX = /* glsl */ `
     vec3 rim = abs(local) / (uBox * 0.5);
     float edge = smoothstep(1.0, 0.8, max(rim.x, max(rim.y, rim.z)));
     float heat = heatAt(world.xz);
-    float melt = smoothstep(10.0, 34.0, heat) * smoothstep(11.0, 1.0, world.y);
+    float melt = max(smoothstep(10.0, 34.0, heat) * smoothstep(11.0, 1.0, world.y), smoothstep(0.08, 0.5, thawAt(world.xz)) * smoothstep(17.0, 8.0, world.y));
     vWarm = smoothstep(8.0, 45.0, heat) * smoothstep(14.0, 0.0, world.y);
 
     vec4 view = viewMatrix * vec4(world, 1.0);
@@ -116,7 +116,7 @@ class Layer {
     for (const axis of ['x', 'y', 'z'] as const) {
       this.drift[axis] = (this.drift[axis] + velocity[axis] * dt) % (size[axis] * 4);
     }
-    this.mesh.geometry.instanceCount = Math.round(calm + (blizzard - calm) * storm);
+    this.mesh.geometry.instanceCount = Math.max(0, Math.round(calm + (blizzard - calm) * storm));
     return this.mesh.material.uniforms.uCentre.value as Vector3;
   }
 }
@@ -149,7 +149,8 @@ export class Snowfall {
 
   /** `wild` is how far out the view is: the deep wilds never have still air. */
   update(mood: Mood, wild: number, camera: PerspectiveCamera, target: Vec2, dt: number): void {
-    const thickness = Math.max(mood.storm, wild * 0.45), speed = mood.windSpeed + wild * 6 * (1 - mood.storm);
+    const { mild, deep } = mood.season, open = 1 - mood.storm;
+    const thickness = Math.max(mood.storm, wild * 0.45, deep * 0.22) - (mild * 0.32 + mood.spring * 0.2) * open, speed = mood.windSpeed + wild * 6 * (1 - mood.storm);
     this.velocity.set(WIND.x * speed, -1.5 - mood.storm * 3, WIND.y * speed);
     const light = 0.34 + 0.3 * (1 - mood.night);
     this.colour.set(0.72 * light, 0.86 * light, light * 1.05);

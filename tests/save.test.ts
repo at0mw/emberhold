@@ -26,7 +26,7 @@ function expectSameFuture(h: Harness, seconds: number, name: string) {
   const [a, b] = [play(h), play(copy)];
   expect(b === a, `${name}: saves differ`).toBe(true);
   expect(copy.events, name).toEqual(h.events);
-  for (const layer of ['heat', 'explored', 'paved'] as const) expect(copy.state[layer], name).toEqual(h.state[layer]);
+  for (const layer of ['heat', 'explored', 'paved', 'thaw'] as const) expect(copy.state[layer], name).toEqual(h.state[layer]);
 }
 
 describe('carrying on from a save', () => {
@@ -64,7 +64,7 @@ describe('carrying on from a save', () => {
     for (const g of [fresh, copy]) {
       g.sim.dispatch({ type: 'rerollFounders' });
       const candidateIds = g.state.founding!.slice(0, 5).map((c) => c.id);
-      expect(g.sim.dispatch({ type: 'settle', candidateIds, guardId: candidateIds[0] }).ok).toBe(true);
+      expect(g.sim.dispatch({ type: 'settle', candidateIds, guardId: candidateIds[0], mode: 'endless' }).ok).toBe(true);
     }
     expect(copy.sim.save()).toBe(fresh.sim.save());
 

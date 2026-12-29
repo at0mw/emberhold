@@ -1,10 +1,13 @@
-import { FOUNDERS, MAX_POPULATION, POD } from '../shared/config';
-import type { Vec2 } from '../shared/types';
+import { FOUNDERS, MODES, POD } from '../shared/config';
+import type { GameMode, Vec2 } from '../shared/types';
+import { updateClimate } from './climate';
 import { CENTRE, tileCentre } from './geometry';
 import { remember } from './morale';
 import { createFounders, createPassengers, forget } from './people/generate';
 import { tellFounding } from './story';
-import { addPerson, credit, DT, fullName, missingResource, type World } from './world';
+import { chooseMode } from './waves';
+import { guardTowers } from './wildgen';
+import { addPerson, credit, DT, fullName, missingResource, room, type World } from './world';
 
 const LANDING_RADIUS = { min: 5, max: 7 };
 
@@ -14,13 +17,18 @@ export function rerollFounders(w: World) {
 }
 
 /** Starts the game with the chosen founders, one of whom may land with a rifle in hand. Returns null on success or a player-facing reason. */
-export function settle(w: World, ids: number[], guardId: number | null): string | null {
+export function settle(w: World, ids: number[], guardId: number | null, mode: GameMode = 'endless', ageing = true): string | null {
   const { founding } = w.state;
   if (!founding) return 'The hold is already founded';
   const chosen = founding.filter((c) => ids.includes(c.id));
   if (chosen.length !== FOUNDERS || ids.length !== FOUNDERS) return `Choose exactly ${FOUNDERS} founders`;
   if (guardId !== null && !ids.includes(guardId)) return 'The guard must be one of the founders';
+  if (!Object.hasOwn(MODES, mode)) return 'There is no such way to play';
   w.state.founding = null;
+  w.state.ageing = !!ageing;
+  chooseMode(w, mode);
+  updateClimate(w);
+  guardTowers(w);
   const founders = chosen.map(({ id, person }, i) => {
     const angle = ((i - (FOUNDERS - 1) / 2) / FOUNDERS) * 1.6;
     const isGuard = id === guardId;
@@ -34,11 +42,11 @@ export function settle(w: World, ids: number[], guardId: number | null): string 
 }
 
 export function callPod(w: World): string | null {
-  const { pod, population } = w.state;
+  const { pod } = w.state;
   if (pod.offer) return 'Choose a passenger first';
   if (pod.incoming) return 'A pod is already on its way';
   if (pod.cooldown > 0) return `No pod in range for ${Math.ceil(pod.cooldown)}s`;
-  if (population >= MAX_POPULATION) return 'The hold cannot take anyone else';
+  if (room(w) <= 0) return 'The hold cannot take anyone else';
   const missing = missingResource(w, POD.cost);
   if (missing) return `Not enough ${missing}`;
   credit(w, POD.cost, -1);

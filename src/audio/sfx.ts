@@ -8,7 +8,8 @@ export type SfxName =
   | 'found' | 'searched' | 'packWoken' | 'saved' | 'lay' | 'unpave' | 'plan' | 'freeze' | 'unfreeze'
   | 'coalLow' | 'coalCritical'
   | 'rumble' | 'emerge' | 'page'
-  | 'cleared' | 'won' | 'lost' | 'ignite';
+  | 'wedding' | 'happening' | 'settled' | 'goal' | 'hearthRaised' | 'towerRelit' | 'thawing' | 'chilling' | 'quiet'
+  | 'cleared' | 'lost' | 'ignite';
 
 interface Voice { engine: Engine; out: AudioNode; at: number }
 
@@ -28,6 +29,17 @@ const listener = { x: 0, z: 0, rightX: 1, rightZ: 0 };
 /** Where the player is looking, so distant fights are quieter and panned to their side. */
 export function setListener(x: number, z: number, rightX: number, rightZ: number): void {
   Object.assign(listener, { x, z, rightX, rightZ });
+}
+
+/** The nearest of some places: 0..1 how near the player is to it, and which side it is on, -0.7..0.7. */
+export function bearing(places: readonly { x: number; z: number }[], reach: number): { near: number; pan: number } {
+  const best = { near: 0, pan: 0 };
+  for (const { x, z } of places) {
+    const dx = x - listener.x, dz = z - listener.z;
+    const near = 1 / (1 + (Math.hypot(dx, dz) / reach) ** 2);
+    if (near > best.near) Object.assign(best, { near, pan: Math.max(-0.7, Math.min(0.7, (dx * listener.rightX + dz * listener.rightZ) / 24)) });
+  }
+  return best;
 }
 
 interface ToneOptions {
@@ -153,6 +165,42 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
     tone(v, { from: 73.4, gain: 0.13, attack: 0.8, length: 5.2 });
   } },
 
+  // The whole phrase at last, with bells over it and everyone joining in underneath.
+  wedding: { wet: 0.65, play: (v) => {
+    hearth(v, [349.2, 440, 523.3, 698.5, 587.3, 523.3, 698.5, 880], 0.21);
+    [[1046.5, 1.9], [1396.9, 2.15], [1046.5, 2.4], [1396.9, 2.65], [1760, 2.95]].forEach(([f, d]) => chime(v, f, 0.03, d, 1.6));
+    for (const f of [174.6, 220, 261.6]) tone(v, { type: 'triangle', from: f, gain: 0.05, attack: 0.5, length: 3.6, delay: 1.2 });
+  } },
+  // Two knocks at the door, and a question left open; then, once decided, its answer.
+  happening: { wet: 0.4, play: (v) => {
+    for (const d of [0, 0.21]) { tone(v, { from: 210, to: 105, gain: 0.3, length: 0.11, delay: d }); noise(v, { filter: 'bandpass', from: 900, q: 3, gain: 0.16, length: 0.05, delay: d }); }
+    chime(v, 392, 0.085, 0.55, 1); chime(v, 523.3, 0.08, 0.72, 1.1); chime(v, 587.3, 0.075, 0.92, 1.8);
+  } },
+  settled: { wet: 0.35, play: (v) => { chime(v, 587.3, 0.06, 0, 0.6); chime(v, 523.3, 0.07, 0.13, 0.7); chime(v, 349.2, 0.08, 0.27, 1.4); } },
+  goal: { wet: 0.75, play: (v) => {
+    noise(v, { filter: 'bandpass', from: 220, to: 1900, q: 0.6, gain: 0.16, attack: 1.1, length: 2.4 });
+    [87.3, 130.8, 174.6, 220, 261.6, 349.2].forEach((f, i) => tone(v, { type: 'triangle', from: f, gain: 0.085, attack: 0.6, length: 6.5, delay: 0.5 + i * 0.16 }));
+    [349.2, 440, 523.3, 698.5, 880, 1046.5, 1396.9].forEach((f, i) => chime(v, f, 0.08 - i * 0.006, 1.1 + i * 0.2, 2.6));
+  } },
+  // Stone set on stone, then the fire finding its new height.
+  hearthRaised: { wet: 0.6, play: (v) => {
+    for (const [d, g] of [[0, 0.36], [0.42, 0.44]]) { tone(v, { from: 96, to: 34, gain: g, length: 0.6, delay: d }); noise(v, { filter: 'lowpass', from: 900, to: 120, gain: g * 0.5, length: 0.35, delay: d }); }
+    noise(v, { filter: 'bandpass', from: 180, to: 1700, q: 0.6, gain: 0.36, attack: 0.7, length: 2.2, delay: 0.7 });
+    [174.6, 261.6, 349.2, 440, 523.3].forEach((f, i) => chime(v, f, 0.09, 1.25 + i * 0.12, 2.4));
+  } },
+  // An old burner coughs, catches, and somewhere the first water runs.
+  towerRelit: { wet: 0.7, play: (v) => {
+    for (const d of [0, 0.3]) noise(v, { filter: 'bandpass', from: 500, to: 220, q: 0.9, gain: 0.3, attack: 0.02, length: 0.2, delay: d });
+    noise(v, { filter: 'bandpass', from: 240, to: 1400, q: 0.5, gain: 0.45, attack: 0.25, length: 1.9, delay: 0.62 });
+    tone(v, { from: 52, to: 87.3, gain: 0.4, attack: 0.3, length: 2.2, delay: 0.62 });
+    [523.3, 587.3, 698.5, 880, 1046.5, 1174.7].forEach((f, i) => chime(v, f, 0.055, 1.3 + i * 0.17, 2));
+    for (let i = 0; i < 7; i++) tone(v, { from: 900 * vary(0.3), to: 1700, gain: 0.022, length: 0.07, delay: 2 + i * 0.17 * vary(0.3) });
+  } },
+  // The year turning: a window opened, or one closed.
+  thawing: { wet: 0.7, play: (v) => { [349.2, 523.3, 587.3, 880].forEach((f, i) => chime(v, f, 0.055, i * 0.26, 2)); } },
+  chilling: { wet: 0.85, play: (v) => { [880, 698.5, 587.3, 440].forEach((f, i) => chime(v, f, 0.045, i * 0.34, 2.4)); tone(v, { type: 'triangle', from: 110, to: 98, gain: 0.09, attack: 0.9, length: 4 }); noise(v, { filter: 'bandpass', from: 1300, to: 420, q: 4, gain: 0.09, attack: 1, length: 3.2 }); } },
+  quiet: { wet: 0.8, play: (v) => { [440, 349.2, 293.7].forEach((f, i) => chime(v, f, 0.05, i * 0.42, 2.6)); } },
+
   // The wilds: an open question, its answer, and the thing nobody wanted to hear.
   found: { wet: 0.75, play: (v) => { chime(v, 440, 0.07, 0, 1.4); chime(v, 659.3, 0.07, 0.16, 1.6); chime(v, 987.8, 0.05, 0.36, 2.4); noise(v, { filter: 'bandpass', from: 700, to: 2200, q: 2, gain: 0.05, attack: 0.4, length: 1.4 }); } },
   searched: { wet: 0.45, play: (v) => { noise(v, { filter: 'bandpass', from: 900, q: 4, gain: 0.2, length: 0.09 }); hearth(v, [349.2, 523.3, 587.3], 0.12); } },
@@ -212,7 +260,6 @@ const RECIPES: Record<SfxName, { wet: number; play(v: Voice): void }> = {
   flare: { wet: 0.7, play: (v) => { tone(v, { from: 1800, to: 180, gain: 0.1, length: 0.55 }); tone(v, { from: 95, to: 22, gain: 0.9, length: 1.8, delay: 0.42 }); noise(v, { filter: 'lowpass', from: 5500, to: 70, gain: 0.7, length: 2, delay: 0.42 }); } },
   freezing: { wet: 0.5, play: (v) => { [1174.7, 1108.7, 987.8].forEach((f, i) => chime(v, f, 0.035, i * 0.09, 0.8)); } },
   cleared: { wet: 0.7, play: (v) => { [146.8, 220, 293.7, 370, 440].forEach((f, i) => tone(v, { type: 'triangle', from: f, gain: 0.09, attack: 0.25, length: 3, delay: i * 0.07 })); } },
-  won: { wet: 0.8, play: (v) => { [146.8, 220, 293.7, 370, 440, 587.3].forEach((f, i) => { tone(v, { type: 'triangle', from: f, gain: 0.1, attack: 0.5, length: 6, delay: i * 0.25 }); chime(v, f * 2, 0.04, 1 + i * 0.3, 3); }); } },
   lost: { wet: 0.8, play: (v) => { horn(v, 55, 5, 0.16); [220, 207.7, 174.6, 146.8].forEach((f, i) => tone(v, { type: 'triangle', from: f, gain: 0.08, attack: 0.3, length: 3, delay: 0.8 + i * 0.9 })); } },
   ignite: { wet: 0.5, play: (v) => { noise(v, { filter: 'bandpass', from: 220, to: 1300, q: 0.5, gain: 0.5, attack: 0.18, length: 1.6 }); tone(v, { from: 46, to: 72, gain: 0.45, attack: 0.3, length: 2 }); chime(v, 293.7, 0.08, 0.35, 2); chime(v, 440, 0.07, 0.5, 2); } },
 };

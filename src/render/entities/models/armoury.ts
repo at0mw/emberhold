@@ -1,6 +1,7 @@
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
+import { aged, wear } from './ages';
 import { chimneySmoke, foundation, lantern, part, snowdrift, window, type BuildingModel } from './model';
 
 /** The hall sits towards the back left, leaving a yard around the watchtower. */
@@ -36,7 +37,7 @@ function rack(s: Sculpt, n: number, put: Put): void {
 export const armouryModel: BuildingModel = {
   height: 2.6,
   parts: {
-    armoury: part((s) => {
+    ...aged('armoury', (s) => {
       foundation(s, 3);
       s.group({ x: AT, z: AT }, () => {
         const wallH = EAVES - 0.16, y = 0.16 + wallH / 2;
@@ -84,7 +85,7 @@ export const armouryModel: BuildingModel = {
       s.cyl(0.025, 0.035, 1.9, 5, C.steelLight, { x: 1.25, y: 1.05, z: 1.25 });
       snowdrift(s, 0.36, { x: -1.25, y: 0.1, z: -1.25, sy: 0.3 });
     }),
-    'armoury.roof': part((s) => {
+    ...aged('armoury.roof', (s) => {
       s.gable(W + 0.02, 0.72, D - 0.02, C.timber, { x: AT, y: EAVES - 0.02, z: AT });
       s.mirror((side) => s.group({ x: AT + side * 0.6, y: 1.52, z: AT, rz: side * -0.6 }, () => {
         s.block(1.42, 0.1, 2.26, C.steelDark, {}, 0.03).block(1.24, 0.15, 2.12, C.snow, { x: side * -0.04, y: 0.1 }, 0.07);
@@ -103,13 +104,13 @@ export const armouryModel: BuildingModel = {
       for (let i = 0; i < 4; i++) s.box(0.17, 0.42 - i * 0.03, 0.02, C.crimson, { x: 0.09 + i * 0.165, z: Math.sin(i * 1.4) * 0.03, ry: Math.cos(i * 1.4) * 0.25, glow: 0.2 }).box(0.17, 0.06, 0.025, C.gold, { x: 0.09 + i * 0.165, y: -0.13 + i * 0.01, z: Math.sin(i * 1.4) * 0.03, ry: Math.cos(i * 1.4) * 0.25 });
     }),
   },
-  draw(pen, { t, dt, on, open, fitting, fitProgress }, fx) {
+  draw(pen, { t, dt, on, open, fitting, fitProgress, tier }, fx) {
     const { look } = pen, { melt, warm } = look;
     look.warm = Math.max(warm, 0.22 * on * open);
-    pen.draw('armoury');
+    wear(pen, 'armoury', tier).draw(`armoury.dress${tier}`);
     look.warm = warm;
     look.melt = Math.max(melt, open);
-    pen.draw('armoury.roof');
+    wear(pen, 'armoury.roof', tier);
     look.melt = melt;
     pen.save().move(1.25, 1.74, 1.25).rotY(0.3 + Math.sin(t * 2.3) * 0.18).rotX(Math.sin(t * 3.1) * 0.08).draw('armoury.flag').restore();
     if (!fx || on < 0.05) return;

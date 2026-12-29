@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DAY_LENGTH } from '../src/shared/config';
 import type { Entry, Person } from '../src/shared/types';
 import { restoreSimulation } from '../src/sim';
 import { MOST_ENTRIES } from '../src/sim/story';
@@ -79,8 +80,8 @@ describe('the words', () => {
     for (const kind of ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'workshop', 'turret', 'barrier', 'park', 'tree'] as const) for (const n of [0, 1, 3]) for (const place of at) read(lines.building(kind, some(n), place));
     read(lines.moreBuilding(['park', 'turret', 'turret']));
     read(lines.road(at[1]));
-    for (const isWon of either) for (const isCoreLost of either) for (const isNight of either) for (const day of [3, 11]) for (const n of isWon || isCoreLost ? [1, 5] : [0]) for (const born of [0, 1, n]) for (const lost of [0, 1, 5]) {
-      read(lines.ending({ isWon, isCoreLost, day, isNight, people: some(n), born: Math.min(born, n), fallen: some(lost) }));
+    for (const isCoreLost of either) for (const isNight of either) for (const day of [3, 11]) for (const n of isCoreLost ? [1, 5] : [0]) for (const lost of [0, 1, 5]) {
+      read(lines.ending({ isCoreLost, day, isNight, people: some(n), fallen: some(lost) }));
     }
     expect(told).toBeGreaterThan(5000);
   });
@@ -113,9 +114,11 @@ describe('the story of a hold', () => {
     const { story, units, fallen, kills } = h.state;
     const about = (kind: Entry['kind']) => story.filter((e) => e.kind === kind);
     expect(about('founding')).toHaveLength(1);
-    expect(about('ending')).toHaveLength(1);
-    expect(story.at(-1)!.kind).toBe('ending');
-    expect(about('raid')).toHaveLength(h.events.filter((e) => e.type === 'waveIncoming').length);
+    const isOver = h.state.status === 'lost';
+    expect(about('ending')).toHaveLength(Number(isOver));
+    if (isOver) expect(story.at(-1)!.kind).toBe('ending');
+    // A great raid is also foretold, on the morning before.
+    expect(about('raid').filter((e) => (e.time / DAY_LENGTH) % 1 > 0.5)).toHaveLength(h.events.filter((e) => e.type === 'waveIncoming').length);
     expect(about('raidWon')).toHaveLength(h.events.filter((e) => e.type === 'waveCleared').length);
     expect(about('pairing')).toHaveLength(h.events.filter((e) => e.type === 'paired').length);
     expect(kills).toBeGreaterThan(0);

@@ -80,8 +80,9 @@
 .resource-slot { position: relative; }
 .resource { position: relative; text-align: left; transition: background 0.12s; }
 .resource:hover, .resource.is-setting { background: rgb(255 196 107 / 0.14); }
-.resource-target { display: none; align-self: start; align-items: center; gap: 0.2em; margin-left: -0.1em; padding: 0.18em 0.35em; font: 700 0.8em/1 var(--display); color: #a9dc72; box-shadow: inset 0 0 0 1px currentColor; }
-.resource-target::before { content: "≥ "; }
+/* On the icon's foot, so that a long number never pushes the panel into the dial. */
+.resource-target { display: none; position: absolute; left: 0; bottom: -0.5em; padding: 0.15em 0.3em; font: 700 0.7em/1 var(--display); color: #a9dc72; background: #0b1826; box-shadow: inset 0 0 0 1px currentColor; }
+.resource-target::before { content: "≥"; }
 .has-target .resource-target { display: block; }
 .is-short .resource-target { color: #2a1204; background: var(--amber); box-shadow: none; }
 .target-sheet { position: absolute; left: 0; top: calc(100% + 0.9em); width: 17em; padding: 0.8em 1em; background: linear-gradient(175deg, #1a2c3f, #0b1725 40%, #070f19); }

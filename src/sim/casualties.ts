@@ -2,7 +2,7 @@ import { DAY_LENGTH, DOWNED } from '../shared/config';
 import type { Fallen } from '../shared/types';
 import { buildingRect, distance, nodeRect, tileAt, type TileRect } from './geometry';
 import { homeOf, moveOut } from './homes';
-import { mourn, remember } from './morale';
+import { mourn, remember, sayGoodbye } from './morale';
 import { approach, clearGoal, faceToward } from './movement';
 import { bringCloser } from './romance';
 import { DANGER_RADIUS, EJECT_HEALTH, EJECT_SAFE_SECONDS, HELP_RADIUS, HOME_HELP_RADIUS, MOURNING_DAYS } from './tuning';
@@ -88,15 +88,18 @@ function getUp(w: World, u: SimUnit) {
   }
 }
 
-function die(w: World, u: SimUnit, cause: Fallen['cause']) {
+export function die(w: World, u: SimUnit, cause: Fallen['cause']) {
   const { state } = w;
   tellDeath(w, u, cause);
-  mourn(w, u);
+  if (cause === 'age') sayGoodbye(w, u);
+  else mourn(w, u);
   for (const o of state.units.values()) {
     if (o.person.partnerId !== u.id) continue;
     o.person.partnerId = null;
     o.mourningUntil = state.time + MOURNING_DAYS * DAY_LENGTH;
   }
+  u.person.thoughts = [];
+  for (const key of w.closeness.keys()) if (key.split(':').includes(`${u.id}`)) w.closeness.delete(key);
   if (homeOf(w, u)) moveOut(w, u);
   leaveShelter(u);
   u.downed = null;

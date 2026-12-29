@@ -108,8 +108,9 @@ export function createPriorities({ state, controller, tooltips }: HudContext): C
   element.addEventListener('keydown', (event) => {
     const cell = event.target as HTMLElement;
     if (event.ctrlKey || event.metaKey || event.altKey || !cell.classList.contains('grid-cell')) return;
-    const digit = /^Digit([0-4])$/.exec(event.code)?.[1];
-    if (digit && !event.shiftKey) controller.setPriority([Number(cell.dataset.unit)], cell.dataset.job as JobKind, Number(digit) as Priority);
+    const digit = event.shiftKey ? undefined : /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1];
+    // Above 4 there is no such priority, but the hand is on the grid: it must not build or change the speed.
+    if (digit) { if (Number(digit) < 5) controller.setPriority([Number(cell.dataset.unit)], cell.dataset.job as JobKind, Number(digit) as Priority); }
     else if (STEP[event.key]) {
       const all = cells();
       const from = all.indexOf(cell as HTMLButtonElement);

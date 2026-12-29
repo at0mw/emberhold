@@ -2,7 +2,7 @@ import { playSfx } from '../audio';
 import { deleteBook, readBooks } from '../storage';
 import { saveBook } from './book/file';
 import type { Book } from './book';
-import { founderNames, outcome, type Volume } from './book/volume';
+import { founderNames, modeName, outcome, type Volume } from './book/volume';
 import { button, h } from './dom';
 import { icon } from './icons';
 
@@ -15,7 +15,7 @@ export function createShelf(book: Book) {
     const written = new Date(volume.endedAt).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
     const title = founderNames(volume);
     const plain = () => node.replaceChildren(
-      button({ class: 'shelf-book', label: `Read the story of ${title}`, onclick: () => book.read(volume) }, h('span', { class: 'shelf-spine' }, icon('book')), h('span', {}, h('b', {}, title), h('small', {}, `${outcome(volume)}. ${written}`))),
+      button({ class: 'shelf-book', label: `Read the story of ${title}`, onclick: () => book.read(volume) }, h('span', { class: 'shelf-spine' }, icon('book')), h('span', {}, h('b', {}, title), h('small', {}, `${modeName(volume)}. ${outcome(volume)}. ${written}`))),
       button({ class: 'link', label: `Save the story of ${title} as a file`, onclick: () => { if (!saveBook(volume)) playSfx('error'); } }, icon('save'), 'Save'),
       button({ class: 'link', label: `Delete the story of ${title}`, onclick: ask }, icon('close'), 'Delete'));
     function ask() {

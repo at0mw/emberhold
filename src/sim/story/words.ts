@@ -8,9 +8,15 @@ const NUMBERS = [
 ];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+const ENDINGS = ['th', 'st', 'nd', 'rd'];
 
 export const number = (n: number) => NUMBERS[n] ?? (n < 100 ? `${TENS[Math.floor(n / 10)]}${n % 10 ? `-${NUMBERS[n % 10]}` : ''}` : `${n}`);
-export const ordinal = (n: number) => ORDINALS[n - 1] ?? `${n}th`;
+export function ordinal(n: number): string {
+  if (n <= ORDINALS.length) return ORDINALS[n - 1];
+  if (n > 99) return `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ENDINGS[n % 10] ?? 'th'}`;
+  if (n < 20) return `${number(n)}th`;
+  return n % 10 === 0 ? `${TENS[n / 10].slice(0, -1)}ieth` : `${TENS[Math.floor(n / 10)]}-${ORDINALS[(n % 10) - 1]}`;
+}
 export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 const small = (text: string) => text[0].toLowerCase() + text.slice(1);
 export const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
@@ -30,6 +36,7 @@ const BUILT: Record<BuildingKind, [string, string]> = {
   core: ['the Core', 'Cores'], habitat: ['a habitat', 'habitats'], depot: ['a depot', 'depots'], greenhouse: ['a greenhouse', 'greenhouses'],
   pylon: ['a heat pylon', 'heat pylons'], barracks: ['the armoury', 'armouries'], workshop: ['the workshop', 'workshops'],
   turret: ['an autocannon', 'autocannons'], barrier: ['a stretch of barrier', 'stretches of barrier'], park: ['a park', 'parks'], tree: ['a lantern tree', 'lantern trees'],
+  hearth: ['the Great Hearth', 'Great Hearths'],
 };
 /** "a depot and two autocannons". */
 export function buildings(kinds: BuildingKind[]) {

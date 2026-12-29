@@ -3,7 +3,7 @@ import { fullHealth, fullName, isOnWatch } from '../input/people';
 import type { Component, HudContext } from './context';
 import { button, h, setClass, setContent, setHidden, setText, setVar } from './dom';
 import { icon } from './icons';
-import { activityIcon, doingText, groupOf, LOW_WARMTH, troubleOf } from './people';
+import { activityIcon, ageOf, doingText, groupOf, LOW_WARMTH, troubleOf } from './people';
 import { createFace } from './portrait';
 import { isWaiting } from '../input/jobs';
 import { load, save } from './storage';
@@ -11,6 +11,8 @@ import { load, save } from './storage';
 const GROUPS = [['villagers', 'Villagers'], ['soldiers', 'Soldiers'], ['children', 'Children']] as const;
 /** Below this width the drawer would eat too much of the world to be open unasked. */
 const ROOMY_PX = 1200;
+/** More people than this get slimmer rows. */
+const DENSE = 16;
 
 /** Everyone in the hold at a glance, down the right-hand side. */
 export function createRoster({ state, session, controller, tooltips }: HudContext): Component {
@@ -23,6 +25,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
   const element = h('section', { class: 'panel roster', label: 'Everyone' },
     h('header', {}, h('h2', {}, 'The hold'), total, jobs, button({ class: 'close', label: 'Close the roster', onclick: () => { controller.rosterOpen = false; } }, icon('close'))), list);
   const hide = setHidden(element);
+  const dense = setClass(element, 'is-dense');
   const setTotal = setText(total);
   const setList = setContent(list);
   controller.rosterOpen = (load('roster') ?? (innerWidth >= ROOMY_PX ? '1' : '0')) === '1';
@@ -38,7 +41,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
     tooltips.attach(node, () => {
       const unit = state.units.get(id);
       return unit ? {
-        title: fullName(person), body: doingText(unit, controller), warning: troubleOf(unit, state)?.text,
+        title: `${fullName(person)}, ${ageOf(person)}`, body: doingText(unit, controller), warning: troubleOf(unit, state)?.text,
         facts: [`Health ${Math.ceil(unit.hp)}`, `Warmth ${Math.round(unit.warmth)}%`, `Morale ${Math.round(person.morale)}`, 'Double-click to go there'],
       } : null;
     });
@@ -46,7 +49,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
     const setTrouble = setContent(trouble);
     const setHp = setVar(node, '--hp');
     const setWarmth = setVar(node, '--warmth');
-    const flags = { selected: setClass(node, 'is-selected'), cold: setClass(node, 'is-cold'), urgent: setClass(node, 'is-urgent'), hurt: setClass(node, 'is-hurt'), idle: setClass(node, 'is-idle'), wilds: setClass(node, 'is-wilds') };
+    const flags = { selected: setClass(node, 'is-selected'), cold: setClass(node, 'is-cold'), urgent: setClass(node, 'is-urgent'), hurt: setClass(node, 'is-hurt'), idle: setClass(node, 'is-idle'), wilds: setClass(node, 'is-wilds'), sick: setClass(node, 'is-sick') };
     return {
       node,
       update(unit: Unit) {
@@ -62,6 +65,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
         flags.cold(unit.warmth < LOW_WARMTH);
         flags.urgent(problem?.urgent ?? false);
         flags.hurt(problem?.icon === 'help');
+        flags.sick(unit.sick !== null);
         flags.wilds(problem?.icon === 'wilds');
         flags.idle(unit.kind !== 'child' && unit.activity === 'idle' && !isWaiting(unit) && !isOnWatch(state, unit));
       },
@@ -79,6 +83,7 @@ export function createRoster({ state, session, controller, tooltips }: HudContex
       for (const id of rows.keys()) if (!state.units.has(id)) rows.delete(id);
       for (const unit of people) if (!rows.has(unit.id)) rows.set(unit.id, createRow(unit));
       setTotal(people.length);
+      dense(people.length > DENSE);
       grid(controller.jobsOpen);
       setList(people.map((unit) => unit.id + groupOf(unit)).join(), () => GROUPS.flatMap(([group, title]) => {
         const members = people.filter((unit) => groupOf(unit) === group);

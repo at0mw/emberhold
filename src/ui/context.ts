@@ -2,6 +2,7 @@ import type { Controller } from '../input/controller';
 import type { Session } from '../shared/session';
 import type { GameState, Vec2 } from '../shared/types';
 import type { Frame, HudActions, Stage } from '../shared/view';
+import type { SupplyMeter } from '../input/supplies';
 import type { Tooltips } from './tooltip';
 
 /** A place that wants attention, shown on the minimap and at the screen edge until it fades. */
@@ -15,6 +16,7 @@ export interface HudContext {
   controller: Controller;
   tooltips: Tooltips;
   actions: HudActions;
+  supplies: SupplyMeter;
   beacons: Beacon[];
   /** How far the player has read in the story book: the id of the last entry seen. */
   chronicle: { readTo: number };

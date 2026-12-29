@@ -38,6 +38,11 @@ export interface Controller {
   rosterOpen: boolean;
   /** Everyone's priorities, side by side. */
   jobsOpen: boolean;
+  goalsOpen: boolean;
+  /** Whether what wants an answer is spread out or tucked away. */
+  happeningOpen: boolean;
+  /** Set when it was opened from the keyboard, for the card to take the focus once. */
+  happeningByKey: boolean;
   /** The resource whose target is being set, if any. */
   settingTarget: ResourceKind | null;
   /** The story so far, open over everything. Time waits while it is. */
@@ -82,6 +87,8 @@ export interface Controller {
   pave(lift?: boolean): void;
   /** Stop or start time, with everything else still working. */
   toggleFreeze(): void;
+  /** Run at a speed, starting time again if it stood still. */
+  setSpeed(speed: Session['speed']): void;
   /** Enter or leave plan mode. Time stops meanwhile, unless the player says otherwise. */
   setPlanning(on: boolean): void;
   selectedPlans(): number[];
@@ -98,6 +105,11 @@ export interface Controller {
   pick(picking: Picking): void;
   /** Call a pod, or bring back the passengers already on offer. */
   callPod(): void;
+  showHappening(open: boolean, byKey?: boolean): void;
+  /** Take the foundations of the Great Hearth in hand, finding a builder if nobody suitable is selected. */
+  /** Puts a building in hand, choosing a builder first when nobody is selected. */
+  layOut(kind: BuildingKind): void;
+  raiseHearth(): void;
   toggleCurfew(): void;
   upgradeTier(): void;
   stop(): void;
@@ -150,6 +162,9 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     picking: null,
     rosterOpen: false,
     jobsOpen: false,
+    goalsOpen: false,
+    happeningOpen: true,
+    happeningByKey: false,
     settingTarget: null,
     get bookOpen() { return bookOpen; },
     get jobGiven() { return jobGiven; },
@@ -256,6 +271,12 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       // Said in so many words, so it outlasts plan mode.
       if (session.planning) frozenAfterwards = session.frozen;
       playSfx(session.frozen ? 'freeze' : 'unfreeze');
+    },
+
+    setSpeed(speed) {
+      const changed = session.speed !== speed;
+      session.speed = speed;
+      if (session.frozen) controller.toggleFreeze(); else if (changed) playSfx('click');
     },
 
     setPlanning(on) {
@@ -390,6 +411,27 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       if (!controller.send({ type: 'callPod' })) return;
       controller.offerOpen = true;
       playSfx('open');
+    },
+
+    showHappening(open, byKey = false) {
+      if (!state.happening) return fail('Nobody is waiting for an answer');
+      controller.happeningOpen = open;
+      controller.happeningByKey = open && byKey;
+      if (open) { controller.goalsOpen = false; if (state.pod.offer) controller.offerOpen = false; }
+      playSfx(open ? 'open' : 'click');
+    },
+
+    layOut(kind) {
+      if (!session.planning && !controller.selectedUnits('worker').length) {
+        const builder = [...state.units.values()].filter((unit) => canAct(unit) && !isSoldier(unit)).sort((a, b) => b.person.skills.building - a.person.skills.building)[0];
+        if (!builder) return fail('Nobody is free to build it');
+        controller.select([builder.id]);
+      }
+      controller.beginPlacing(kind);
+    },
+
+    raiseHearth() {
+      if (controller.send({ type: 'raiseHearth' })) playSfx('gather');
     },
 
     toggleCurfew() {

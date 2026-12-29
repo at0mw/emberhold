@@ -1,3 +1,4 @@
+import { TICK_RATE } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import type { Simulation } from '../shared/view';
 import { rerollFounders, updatePod } from './arrivals';
@@ -10,7 +11,7 @@ import { dispatch } from './commands';
 import { placeRefusal } from './construction';
 import { updateEnemies } from './enemies';
 import { lookAround } from './exploration';
-import { burnCoal, updateHeat } from './heat';
+import { burnCoal, coalForWinter, updateHeat } from './heat';
 import { generateMap } from './mapgen';
 import { moveAll } from './movement';
 import { paveRefusal } from './paving';
@@ -18,7 +19,14 @@ import { planRefusal, updatePlans } from './plans';
 import { updatePowers } from './powers';
 import { readWorld, writeWorld } from './save';
 import { updateStory } from './story';
+import { updateGoals } from './goals';
+import { updateHappenings } from './happenings';
+import { updateSickness } from './happenings/sickness';
+import { updateLives } from './lives';
+import { updateSites } from './sites';
+import { updateSpring } from './spring';
 import { advanceTier } from './tier';
+import { updateUpkeep } from './upkeep';
 import { updateWarmth } from './warmth';
 import { prepareWaves, updateWaves } from './waves';
 import { createWorld, DT, isAdult, type World } from './world';
@@ -69,6 +77,7 @@ function live(w: World) {
   updateClimate(w);
   updatePowers(w);
   burnCoal(w);
+  updateSpring(w);
   updateHeat(w);
   w.unitHash.rebuild(state.units.values());
   w.enemyHash.rebuild(state.enemies.values());
@@ -84,10 +93,18 @@ function live(w: World) {
   lookAround(w);
   if (isLost(w)) {
     state.status = 'lost';
-    w.events.push({ type: 'gameOver', won: false });
+    w.events.push({ type: 'gameOver' });
     return;
   }
   updateWaves(w);
+  if (w.tick % TICK_RATE !== 0) return;
+  updateUpkeep(w);
+  updateSites(w);
+  updateSickness(w);
+  updateLives(w);
+  updateHappenings(w);
+  updateGoals(w);
+  state.winterCoal = coalForWinter(w);
 }
 
 function rememberPositions(w: World) {

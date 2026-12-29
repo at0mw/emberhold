@@ -1,9 +1,11 @@
-import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, UnsignedByteType, Vector2 } from 'three';
+import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, MathUtils, RedFormat, UnsignedByteType, Vector2 } from 'three';
 import { BUILDINGS, MAP_SIZE, WILDS } from '../../shared/config';
 import type { GameState } from '../../shared/types';
 import type { Mood } from './mood';
 import { Exploration } from './exploration';
+import { climate } from '../entities/core/materials';
 import { createNoiseTexture } from './noise';
+import { Thaw } from './thaw';
 
 /** The prevailing wind never turns: drifts, blowing snow and flakes all agree on it. */
 export const WIND = new Vector2(0.93, -0.37).normalize();
@@ -14,6 +16,10 @@ export const FIELDS_GLSL = /* glsl */ `
   uniform sampler2D uTrail;
   uniform sampler2D uKnown;
   uniform sampler2D uNoise;
+  uniform sampler2D uThaw;
+  uniform float uThawMix;
+  /** How far the season leans towards mild, x, and deep winter, y. */
+  uniform vec2 uSeason;
   uniform float uAmbient;
   uniform float uTime;
   uniform float uWindTravel;
@@ -30,6 +36,18 @@ export const FIELDS_GLSL = /* glsl */ `
   float wildAt(vec2 p) { return clamp(texture2D(uHeat, p / MAP).r / -${WILDS.coldest.toFixed(1)}, 0.0, 1.0); }
   /** Tiles inside the explored land; negative in the dark beyond it. */
   float knownAt(vec2 p) { return texture2D(uKnown, p / MAP).r; }
+  /** 0 winter .. 1 spring, smooth from tile to tile. */
+  float thawAt(vec2 p) {
+    vec2 t = texture2D(uThaw, p / MAP).rg;
+    return mix(t.r, t.g, uThawMix) * (1.0 - smoothstep(0.0, 5.0, outsideMap(p)));
+  }
+  /** The same with a frayed edge: spring comes in tongues along the hollows, and leaves the odd patch of snow behind. */
+  float springAt(vec2 p) {
+    float t = thawAt(p);
+    if (t <= 0.004) return 0.0;
+    float fray = (texture2D(uNoise, p / 31.0).g - 0.5) * 1.5 + (texture2D(uNoise, p / 7.9).r - 0.5) * 0.7;
+    return clamp(t * 1.12 + fray * smoothstep(0.0, 0.35, t) * smoothstep(1.0, 0.55, t), 0.0, 1.0);
+  }
 `;
 
 const TRAIL_RES = 4;
@@ -50,6 +68,7 @@ export class Fields {
   private readonly trailTexture: DataTexture;
   private readonly trodden = new Uint8Array(BLOCKS * BLOCKS);
   private readonly exploration = new Exploration();
+  readonly thaw = new Thaw();
   private heatVersion = -1;
   private settling = 0;
   private trailTimer = 0;
@@ -65,11 +84,14 @@ export class Fields {
       texture.minFilter = texture.magFilter = LinearFilter;
       texture.needsUpdate = true;
     }
+    climate.uThaw.value = this.thaw.texture;
     this.uniforms = {
       uHeat: { value: this.heatTexture },
       uTrail: { value: this.trailTexture },
       uKnown: { value: this.exploration.texture },
       uNoise: { value: createNoiseTexture() },
+      // Shared with everything that stands on the land.
+      ...climate,
       uAmbient: { value: -18 },
       uTime: { value: 0 },
       uWindTravel: { value: 0 },
@@ -91,7 +113,11 @@ export class Fields {
   update(state: Readonly<GameState>, mood: Mood, dt: number, elapsed: number, simulating: boolean): void {
     const u = this.uniforms;
     u.uTime.value = elapsed % 3600;
-    u.uAmbient.value = state.weather.ambient;
+    // Eased, so that a season or a day turning never shows as a jump in the snow line.
+    u.uAmbient.value = this.primed ? MathUtils.damp(u.uAmbient.value, state.weather.ambient, 1.2, dt) : state.weather.ambient;
+    u.uSeason.value.set(mood.season.mild, mood.season.deep);
+    this.thaw.update(state, dt);
+    u.uThawMix.value = this.thaw.mix;
     u.uStorm.value = mood.storm;
     u.uNight.value = mood.night;
     u.uSurge.value = mood.surge;

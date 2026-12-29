@@ -1,4 +1,4 @@
-import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, SITES } from '../shared/config';
+import { BUILDINGS, CLIMATE, ENEMIES, MAP_SIZE, NODES, RANKS, SITES } from '../shared/config';
 import type { Building, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Unit, Vec2 } from '../shared/types';
 import { fullHealth, fullName, isOnWatch } from './people';
 import { planCentre, planName } from './plans';
@@ -44,7 +44,7 @@ export function maxHp(entity: Entity): number {
   switch (entity.type) {
     case 'unit': return fullHealth(entity.value);
     case 'building': return BUILDINGS[entity.value.kind].hp;
-    case 'enemy': return ENEMIES[entity.value.kind].hp;
+    case 'enemy': return ENEMIES[entity.value.kind].hp * RANKS[entity.value.rank].hp;
     case 'node': return entity.value.maxAmount;
     case 'site': case 'plan': return 1;
   }
@@ -54,11 +54,17 @@ export function nameOf(entity: Entity): string {
   switch (entity.type) {
     case 'unit': return fullName(entity.value.person);
     case 'building': return BUILDINGS[entity.value.kind].name;
-    case 'enemy': return ENEMIES[entity.value.kind].name;
+    case 'enemy': return enemyName(entity.value);
     case 'node': return NODES[entity.value.kind].name;
     case 'site': return SITES[entity.value.kind].name;
     case 'plan': return planName(entity.value.kind, 1);
   }
+}
+
+/** "Scarred husk", "Champion breaker" */
+export function enemyName({ kind, rank }: Enemy): string {
+  const { name } = ENEMIES[kind];
+  return rank ? `${RANKS[rank].name} ${name.toLowerCase()}` : name;
 }
 
 export function findCore(state: State): Building | null {

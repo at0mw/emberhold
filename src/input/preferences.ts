@@ -13,4 +13,10 @@ export const preferences = {
     preferences.autoFreeze = value;
     save('autoFreeze', value ? '1' : '0');
   },
+  /** The same when something comes up that wants an answer. */
+  askFreeze: load('askFreeze') === '1',
+  setAskFreeze(value: boolean) {
+    preferences.askFreeze = value;
+    save('askFreeze', value ? '1' : '0');
+  },
 };

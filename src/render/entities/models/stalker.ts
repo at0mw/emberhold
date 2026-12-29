@@ -4,6 +4,7 @@ import { hash } from '../core/sculpt';
 import { part, slight } from './model';
 import type { UnitModel } from './pose';
 import { asleep, haul, icicles, limb, mix, plate, presence, ramp, rags, shard, skinOf, skull } from './raiders';
+import { crownRank, menace, wearRank } from './veterans';
 
 /** The runner: starved, all arms, and faster on its knuckles than anyone on their feet. */
 export const stalker: UnitModel = {
@@ -47,6 +48,7 @@ export const stalker: UnitModel = {
     pen.move(0, 0.43 - curl * 0.26 + Math.abs(bound) * 0.1 * pace - fighting * 0.02 - limp * 0.2, -0.28 + up * 0.2);
     pen.rotX(-0.2 - rear - up * 1.05 + bound * 0.17 * pace + curl * 0.12 + limp * 0.2 + Math.sin(t * 2.3 + seed * 6) * 0.02).rotZ(curl * 0.2);
     pen.draw('stalker.torso');
+    wearRank(pen, 'stalker', pose);
     pen.save().move(0, 0.05, -0.12).rotX(0.35 + pace * 0.75 + Math.sin(t * 11 + seed * 6) * 0.1 * pace - up * 0.3 + rear).draw('stalker.tail').restore();
     for (const side of [1, -1]) {
       const phase = Math.sin(stride + Math.PI + side * 0.3), push = Math.max(0, Math.cos(stride + Math.PI + side * 0.3)) * pace, kick = up * Math.sin(climb * 26 + side * 1.57) * 0.5;
@@ -58,9 +60,11 @@ export const stalker: UnitModel = {
       limb(pen, [side * 0.21, 0.04, 0.54], side * (0.16 + raise * 0.75 - blow * 0.6 + limp * 0.3), 'stalker.arm', arm, 0.29, 'stalker.fore', elbow);
     }
     pen.move(0, 0.1, 0.62).rotY(curl * 1.1).rotX(0.16 + rear * 0.85 + up * 0.7 - bound * 0.15 * pace + curl * 0.5).rotY(Math.sin(t * 1.3 + seed * 6) * 0.35 * (1 - pace) * (1 - curl) * (1 - fighting)).draw('stalker.head');
+    crownRank(pen, 'stalker', pose.rank);
     if (!fx) return;
-    const p = pen.at(0, 0.02, 0.3);
+    const p = { ...pen.at(0, 0.02, 0.3) };
     if (pace > 0.6 && Math.random() < 0.1) fx.spawn({ x: p.x, y: 0.08, z: p.z, vy: 0.5, life: 0.5, size: 0.14, grow: 2.2, color: LIGHT.frost, alpha: 0.35, matter: 1, shape: Shape.Smoke });
     presence(fx, p, pose, 0.95);
+    menace(fx, p, pose, 0.95);
   },
 };

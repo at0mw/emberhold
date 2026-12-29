@@ -1,6 +1,7 @@
-import { APPEARANCE, FOUNDER_POOL, HAIR_STYLES, MORALE } from '../../shared/config';
+import { ordinal } from '../story/words';
+import { APPEARANCE, FOUNDER_POOL, HAIR_STYLES, LIFE, MORALE } from '../../shared/config';
 import type { Appearance, Candidate, Person, Sex, SkillKind, TraitKind } from '../../shared/types';
-import type { Rng } from '../rng';
+import { createRng, type Rng } from '../rng';
 import type { World } from '../world';
 import { TRADITIONS } from './names';
 import { BACKGROUNDS } from './stories';
@@ -93,8 +94,14 @@ function createAdult(w: World, sex: Sex, skill: SkillKind, peers: Person[]): Per
     look: pickLook(rng, tradition, sex, peers),
     traits: pickTraits(rng, knack && rng.next() < 0.35 ? [knack] : []),
     morale: MORALE.base, thoughts: [], partnerId: null, parentIds: [], homeId: null,
-    growth: 1, kills: 0, since: day(w),
+    growth: 1, kills: 0, since: day(w), age: ageOnArrival(rng),
   };
+}
+
+/** Drawn aside, so that who turns up does not depend on it. */
+function ageOnArrival(rng: Rng) {
+  const [least, most] = LIFE.arrive;
+  return Math.round(createRng(rng.state() ^ 0xa9ed).range(least, most) * 10) / 10;
 }
 
 function shuffled<T>(rng: Rng, items: T[]): T[] {
@@ -151,15 +158,15 @@ export function createChild(w: World, mother: Person, father: Person, parentIds:
     },
     traits: pickTraits(rng, rng.next() < 0.6 ? [pick(rng, [...mother.traits, ...father.traits])] : []),
     morale: MORALE.base + 15, thoughts: [], partnerId: null, parentIds, homeId: null,
-    growth: 0, kills: 0, since: day(w),
+    growth: 0, kills: 0, since: day(w), age: 0,
   };
 }
 
 function birthStory(w: World, mother: Person, father: Person) {
   const { weather, wave } = w.state;
   const parents = `${mother.first} and ${father.first}`;
-  if (wave.active) return `Born to ${parents} on night ${weather.day} with the frozen at the walls, and out-shouted them.`;
-  if (weather.storm > 0.3) return `Born to ${parents} in the blizzard of day ${weather.day}, and unimpressed by weather ever since.`;
+  if (wave.active) return `Born to ${parents} on the ${ordinal(weather.day)} night with the frozen at the walls, and out-shouted them.`;
+  if (weather.storm > 0.3) return `Born to ${parents} in a blizzard on day ${weather.day}, and unimpressed by weather ever since.`;
   return pick(w.peopleRng, [
     `Born to ${parents} on day ${weather.day}, and passed around the whole hold before breakfast.`,
     `Born to ${parents} on day ${weather.day}, wrapped in a flag because the blankets were in the wash.`,

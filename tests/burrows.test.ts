@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BURROWS, DAY_LENGTH, ENEMIES, MAP_SIZE, NIGHT_START } from '../src/shared/config';
 import type { Command, GameEvent } from '../src/shared/types';
 import { restoreSimulation } from '../src/sim';
-import { waveComposition, waveTime } from '../src/sim/waves';
+import { waveTime } from '../src/sim/waves';
 import { attach, CENTRE, harness, onlyDo, raiders, type Harness } from './helpers';
 
 const DUSK = NIGHT_START * DAY_LENGTH;
@@ -65,7 +65,10 @@ describe('burrows', () => {
       const h = harness(seed);
       h.state.curfew = true;
       const seen = new Map<number, { at: { x: number; z: number }; from: number }>();
-      h.run(waveTime(4) + 30, () => {
+      let expected = 0, nights = 0;
+      h.run(waveTime(5) + 40, () => {
+        // As announced at nightfall, however many that is for this hold.
+        if (of(h, 'waveIncoming').length > nights) { nights++; expected += h.state.wave.enemiesRemaining; }
         h.state.stock.coal = 500;
         for (const b of h.buildings('core')) b.hp = 1000;
         for (const u of h.state.units.values()) { u.hp = 90; u.warmth = 100; }
@@ -86,7 +89,7 @@ describe('burrows', () => {
         for (const e of raiders(h.state)) if (e.emerging === 0 && h.state.time - seen.get(e.id)!.from > 4) h.state.enemies.delete(e.id);
         return false;
       });
-      const expected = [1, 2, 3, 4].reduce((sum, n) => sum + Object.values(waveComposition(n)).reduce((a, b) => a + b, 0), 0);
+      expect(expected).toBeGreaterThan(14);
       expect(seen.size).toBe(expected);
       expect(of(h, 'emerged')).toHaveLength(expected);
       for (const e of of(h, 'waveIncoming')) for (const at of e.entries) expect(burrows(h).some((b) => gap(b, at) === 0)).toBe(true);

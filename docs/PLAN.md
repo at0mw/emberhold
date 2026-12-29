@@ -1,6 +1,6 @@
 # Emberhold: plan
 
-**Pitch.** Age of Mythology's base-building, in Frostpunk's weather. One hold, one fire, ten nights.
+**Pitch.** Age of Mythology's base-building, in Frostpunk's weather. One hold, one fire, and a winter that does not end by itself.
 There is no rival base: the frozen climb out of burrows around the hold every nightfall.
 
 ## Pillars
@@ -35,7 +35,7 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Founders.** Pick 5 of 10 generated people, each with looks, a past, skills and traits. Rerolls are free.
 - **Outfits, not units.** Anyone can take a rifle at the Core or Armoury, or pilot a walker, and later stand down. Skill, traits and morale decide how good they are. Nothing trains people from thin air.
 - **Homes.** Habitats have 4 beds. People are housed automatically (couples and children together) and can be reassigned by hand. Workers go home at dusk unless ordered otherwise (curfew).
-- **Families.** Housed adults who arrived in the hold may pair up; a warm, fed couple (a woman and a man) can raise children, who grow up in a few days. Nobody grows old.
+- **Families.** Housed adults who arrived in the hold may pair up; a warm, fed couple (a woman and a man) can raise children, who grow up in a few days. Those raised in the hold never pair up.
 - **Orbit.** Between births, call a pod and choose one of three passengers.
 - **Downed, not dead.** People fall before they die and can be saved for a short while. Those lost are remembered by name.
 - **Look inside.** Zoom in close and roofs melt away to show who is home.
@@ -57,10 +57,10 @@ The hold is a handful of named people, not a workforce. Losing one should hurt.
 - **Unexplored until seen.** People reveal land as they walk, and it stays revealed. Nothing can be ordered, built or seen in land nobody has explored.
 - **Worth the walk.** Shelters to relight, supplies, stranded survivors, radio masts, and dens guarded by sleeping packs. Right-click one to send people.
 - **Dangerous.** The deep wilds are colder, packs wake when people come near, and help is far away. Shelters are the stepping stones.
-- **Optional.** The hold can be won without leaving home; exploring is the faster, riskier way to grow.
+- **Optional.** A hold can get by without going far; exploring is the faster, riskier way to grow.
 
 ## Saving
-One save, in the browser: at each dawn, from the pause menu and when the page is left. The title offers Continue. A finished game clears it.
+One save, in the browser: at each dawn, from the pause menu and when the page is left. The title offers Continue. A lost hold clears it. The save, past stories and settings can be exported to a file and imported elsewhere.
 
 ## A guard from the start
 One founder lands with a rifle, chosen on the founder screen (the best shot by default), so the first night is no surprise.
@@ -72,19 +72,22 @@ One founder lands with a rifle, chosen on the founder screen (the best shot by d
 - **Targets.** "Keep at least 200 coal": while short, suitable people switch to it.
 - **A dying fire, not a switch.** Clear warnings when coal is running low or will not last the night. Once it is gone, pylons fade first and the Core glows on for over a minute: time to save the hold, if you act.
 - **Story book.** Births, couples, deaths, raids, ages and discoveries write themselves into a book, a page a day, with names and pasts. It is saved with the game and can be kept when the game ends.
-- **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
+- **Burrows.** Raiders climb out of fixed holes that glow and rumble before nightfall. They cannot be blocked or built on. As they stir, slow drums sound from the deep and stop just before the raid begins. Raiders look the part: hunched, tusked, frostbitten, in scrap armour.
 
-## Round two: a hold that lasts (in progress)
+## Round two: a hold that lasts (built, being tuned)
 The game no longer ends at night ten. Only losing the hold ends it; every goal is optional, and play always goes on after one is reached.
 
-- **Modes, chosen at the start.** Endless (default), Ten Nights (the original, as a quick challenge) and Peaceful (few or no raids).
-- **Night ten is a chapter.** A celebration and a big page in the story book, then the hold carries on.
+- **What it is about.** Half the point is making a beautiful hold that works and looks after itself in a harsh world. Challenge serves that; there is no ten-night mode.
+- **Two ways to play.** Endless (default) and Peaceful (no raids).
+- **The first Deep Winter** is the first great milestone: a celebration and a big page in the story book, then life goes on.
+- **A reason to grow.** More people, skills and ages must be wanted, not just possible: nearby seams and wrecks run out, winters eat into the stores, bigger holds need tending, and each age opens ways to live without the wilds.
 - **Raids that rise and fall.** Sized by the hold's people and wealth rather than growing every night, with quiet spells and occasional great raids.
 - **Seasons.** Mild stretches to build in, then a deep winter to prepare for.
 - **Surprises.** Traders, refugees, sickness, a lost expedition, a wedding.
 - **Room to grow.** A higher limit than 40 people as far as speed allows. Slow ageing, which can be turned off, so generations can follow one another.
 
 ### Great goals
+- **A hold that thrives.** Twenty-five people, all housed, fed, warm and content, with stores in hand, for days on end.
 - **The Great Hearth.** At the highest age, a monument built in stages. Each stage warms more land and draws a bigger raid.
 - **Bring back spring.** Relight old heat towers across the map. Each thaws its land for good: snow gives way to green and the woods return. Progress is visible on the whole map. Works with regrowth (round three). The nearest towers can be relit at once; those further out need stages of the Great Hearth, so home and expeditions take turns.
 

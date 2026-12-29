@@ -1,6 +1,7 @@
 import { BUILDINGS, CLIMATE, MAP_SIZE, SITES, UNITS, WARMTH, WILDS } from '../shared/config';
 import type { GameState, Site, SiteKind, Unit, Vec2 } from '../shared/types';
 import { buildingCentre, isWarm, temperatureAt } from './entities';
+import { towerNeeds, towerPrice } from './hearth';
 import { nameList } from './people';
 
 type State = Readonly<GameState>;
@@ -88,7 +89,7 @@ export function packAt(state: State, site: Site): { asleep: number; awake: numbe
   return { asleep, awake };
 }
 
-const FINISHED: Record<SiteKind, string> = {
+const FINISHED: Record<Exclude<SiteKind, 'tower'>, string> = {
   shelter: 'The stove is lit. Anyone may warm up here',
   supplies: 'Emptied',
   survivor: 'Nobody is left in there',
@@ -104,6 +105,13 @@ export function siteNotes(state: State, site: Site): SiteNotes {
   const shapes = `${asleep} ${asleep === 1 ? 'shape lies' : 'shapes lie'} asleep in the snow`;
   const danger = awake ? `${awake} of the frozen ${awake === 1 ? 'is' : 'are'} awake here`
     : asleep ? `${shapes}. Coming close wakes them` : site.kind === 'den' && !isDone(site) ? 'All quiet for now. Bring soldiers regardless' : null;
+  if (site.kind === 'tower') {
+    const needs = towerNeeds(state, site);
+    return {
+      status: isDone(site) ? (site.thaw < 1 ? `Lit. Spring has reached ${Math.floor(site.thaw * 100)}% of the land around it` : 'Lit. The land around it is green again') : site.progress > 0 ? `${Math.floor(site.progress * 100)}% done` : towerPrice,
+      danger: needs ?? danger,
+    };
+  }
   return {
     status: isDone(site) ? FINISHED[site.kind] : site.progress > 0 ? `${Math.floor(site.progress * 100)}% done` : `About ${SITES[site.kind].searchTime}s of work for one person`,
     danger,

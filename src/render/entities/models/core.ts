@@ -1,6 +1,7 @@
 import { dying, emitCount, LIGHT, Ring } from '../core/fx';
 import { gutter } from '../../embers';
 import { C } from '../core/palette';
+import { aged, wear } from './ages';
 import { chimneySmoke, lantern, part, window, type BuildingModel } from './model';
 
 const HEART_Y = 2.75;
@@ -9,7 +10,7 @@ const HEART_Y = 2.75;
 export const coreModel: BuildingModel = {
   height: 6.2,
   parts: {
-    'core.base': part((s) => {
+    ...aged('core.base', (s) => {
       s.cyl(1.88, 1.98, 0.3, 8, C.steelDark, { y: 0.13, ry: Math.PI / 8 });
       s.cyl(1.62, 1.72, 0.3, 8, C.steel, { y: 0.4, ry: Math.PI / 8 });
       s.cyl(1.66, 1.66, 0.06, 8, C.brass, { y: 0.55, ry: Math.PI / 8 });
@@ -48,7 +49,7 @@ export const coreModel: BuildingModel = {
       s.ring(3, () => s.rod([0, 4.95, 0.48], [0, 3.62, 0.95], 0.02, C.iron), 0.5);
     }),
     'core.heart': part((s) => { s.ball(0.56, C.ember, { glow: 1.5, rough: 0.12 }, 1); s.ball(0.42, C.gold, { glow: 1.6, sx: 1.18, sy: 1.18, sz: 1.18, ry: 0.5, rough: 0.14 }, 1); }),
-    'core.ring': part((s) => {
+    ...aged('core.ring', (s) => {
       s.torus(1.34, 0.045, C.brass, { rx: Math.PI / 2 }, 40);
       s.ring(8, (i) => i % 2 ? s.block(0.1, 0.12, 0.16, C.steelLight, { z: 1.34 }, 0.03) : s.block(0.16, 0.14, 0.2, C.amber, { z: 1.34, glow: 2.4 }, 0.04));
     }),
@@ -77,7 +78,8 @@ export const coreModel: BuildingModel = {
   },
   draw(pen, { t, dt, on, fire, tier, overdrive }, fx) {
     const glow = pen.look.glow;
-    pen.draw('core.base');
+    wear(pen, 'core.base', tier);
+    if (tier === 1) pen.draw('core.dress1');
     if (tier >= 2) pen.draw('core.tier2');
     if (tier >= 3) pen.draw('core.tier3');
     const beat = 1 + Math.sin(t * 2.6) * 0.05 + Math.sin(t * 6.1) * 0.02;
@@ -85,8 +87,8 @@ export const coreModel: BuildingModel = {
     pen.look.glow = glow * beat * (1 + overdrive * 0.6);
     pen.save().move(0, HEART_Y, 0).rotY(t * 0.5).scale(beat * (0.72 + 0.1 * fire + 0.18 * on * fire + overdrive * 0.12)).draw('core.heart').restore();
     const spin = t * (0.25 + on * 0.35 + overdrive * 1.6);
-    pen.save().move(0, HEART_Y, 0).rotX(0.12).rotY(spin).draw('core.ring').restore();
-    if (tier >= 2) pen.save().move(0, HEART_Y, 0).rotZ(0.5 + Math.sin(t * 0.4) * 0.08).rotY(-spin * 1.4).scale(1.13).draw('core.ring').restore();
+    pen.save().move(0, HEART_Y, 0).rotX(0.12).rotY(spin).draw(`core.ring.${tier}`).restore();
+    if (tier >= 2) pen.save().move(0, HEART_Y, 0).rotZ(0.5 + Math.sin(t * 0.4) * 0.08).rotY(-spin * 1.4).scale(1.13).draw(`core.ring.${tier}`).restore();
     if (tier >= 3) pen.save().move(0, 5.0 + Math.sin(t * 1.1) * 0.08, 0).rotY(spin * 1.8).draw('core.halo').restore();
     pen.look.glow = glow;
     if (!fx || on < 0.05) return;

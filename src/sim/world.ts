@@ -1,4 +1,4 @@
-import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, START_STOCK, TICK_RATE, UNITS } from '../shared/config';
+import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION } from '../shared/config';
 import type {
   Building, BuildingKind, Cost, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
   Plan, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
@@ -9,10 +9,11 @@ import { createHearth, type Hearth } from './hearth';
 import { NavGrid, type Side } from './nav';
 import { maxHp, naturalPriorities, walkingSpeed } from './people/skills';
 import { createRng, type Rng } from './rng';
+import { createSchedule, type WaveSchedule } from './schedule';
 import { SpatialHash } from './spatial';
 import { createSaga, type Saga } from './story/saga';
 import { UNDER_ATTACK_THROTTLE } from './tuning';
-import type { WaveSchedule } from './waves';
+import { createFate, type Fate } from './happenings/fate';
 
 export const DT = 1 / TICK_RATE;
 
@@ -124,6 +125,10 @@ export interface SimUnit extends Unit, Mover {
   onWatch: boolean;
   reported: number;
   alarm: Vec2 | null;
+  /** Kept in bed by illness, and not falling ill again until then. */
+  abed: boolean;
+  immuneUntil: number;
+  wed: boolean;
 }
 
 export interface SimEnemy extends Enemy, Mover {
@@ -155,6 +160,8 @@ export interface SimSite extends Site {
   contents: Partial<Stockpile>;
   /** People who have searched this tick, for diminishing returns. */
   searchers: number;
+  /** When whoever waits there will have waited too long, else null. */
+  until: number | null;
 }
 
 export interface SimPlan extends Plan {
@@ -174,6 +181,7 @@ export interface SimState extends GameState {
 
 export interface World {
   state: SimState;
+  seed: number;
   /** Ticks since the founding. */
   tick: number;
   rng: Rng;
@@ -195,9 +203,12 @@ export interface World {
   /** False from the moment the coal runs out until the fires are relit. */
   fuelled: boolean;
   hungry: boolean;
+  /** Follows from the time, see `winterDepth`. */
+  winter: number;
   /** Resources below their target, until there is a little more than that again. */
   short: Record<ResourceKind, boolean>;
   saga: Saga;
+  fate: Fate;
   heatDirty: boolean;
   /** Highest value in the heat map, to tell quickly whether anywhere can be warm. */
   hottest: number;
@@ -212,12 +223,13 @@ export interface World {
 
 export function createWorld(seed: number): World {
   return {
+    seed,
     state: {
       time: 0, founding: null, pod: { cooldown: 0, offer: null, incoming: null }, fallen: [], curfew: true, status: 'playing',
       mode: 'endless', ageing: true, season: { kind: 'mild', day: 1, length: 5, next: 'cold', year: 1 }, happening: null,
-      goals: { tenNights: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null } },
+      goals: { winter: { progress: 0, reached: null }, thriving: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null } },
       hearth: { stage: 0, raising: null }, thaw: new Uint8Array(MAP_SIZE * MAP_SIZE), thawVersion: 0, tier: 1, tierProgress: null,
-      stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, embers: 1,
+      stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, winterCoal: 0, thrivingDays: 0, embers: 1,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
@@ -228,8 +240,8 @@ export function createWorld(seed: number): World {
       kills: 0, lost: 0,
     },
     tick: 0, rng: createRng(seed), peopleRng: createRng(seed ^ 0x5eed1e), taken: new Set(), closeness: new Map(), nav: new NavGrid(), events: [],
-    unitHash: new SpatialHash(), enemyHash: new SpatialHash(), pathQueue: [], lanes: [], waves: { started: 0, pending: [], upcoming: [] },
-    hearth: createHearth(), fuelled: true, hungry: false, short: { food: false, wood: false, coal: false, steel: false }, saga: createSaga(), heatDirty: true, hottest: 0, comfort: new Map(), planned: new Map(), nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
+    unitHash: new SpatialHash(), enemyHash: new SpatialHash(), pathQueue: [], lanes: [], waves: createSchedule(),
+    hearth: createHearth(), fuelled: true, hungry: false, winter: 0, short: { food: false, wood: false, coal: false, steel: false }, saga: createSaga(), fate: createFate(), heatDirty: true, hottest: 0, comfort: new Map(), planned: new Map(), nextId: 1, lastAttackAlert: -Infinity, lastFreezeAlert: -Infinity,
   };
 }
 
@@ -250,7 +262,7 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     downedBy: 'killed', tended: 0, attendedAt: -Infinity, weakUntil: 0, safeUntil: 0,
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
-    thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null,
+    thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null, abed: false, immuneUntil: 0, wed: false,
     priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, sick: null,
   };
   w.state.units.set(unit.id, unit);
@@ -273,11 +285,13 @@ export const isArmed = (u: Unit) => UNITS[u.kind].weapon !== undefined;
 export const canWork = (u: Unit) => isAdult(u) && u.kind !== 'walker';
 export const fullName = ({ first, last }: Person) => `${first} ${last}`;
 
-export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2): SimEnemy {
+export const healthOf = ({ kind, rank }: Pick<Enemy, 'kind' | 'rank'>) => ENEMIES[kind].hp * RANKS[rank].hp;
+
+export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2, rank: Enemy['rank'] = 0): SimEnemy {
   const def = ENEMIES[kind];
   const enemy: SimEnemy = {
-    ...createMover('enemy', at, def.hp, def.radius, def.speed),
-    id: w.nextId++, kind, dormant: false, emerging: 0, rank: 0, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
+    ...createMover('enemy', at, healthOf({ kind, rank }), def.radius, def.speed),
+    id: w.nextId++, kind, dormant: false, emerging: 0, rank, lair: null, burrow: null, attacking: false, cooldown: 0, targetBuilding: null, targetUnit: null,
     aggroUntil: 0, whim: w.rng.next(),
   };
   enemy.heading = Math.atan2(MAP_SIZE / 2 - at.x, MAP_SIZE / 2 - at.z);
@@ -332,11 +346,16 @@ export function removeNode(w: World, node: ResourceNode) {
   w.comfort.clear();
 }
 
-export function addSite(w: World, site: Pick<SimSite, 'kind' | 'x' | 'z' | 'contents' | 'person'>): SimSite {
-  const added: SimSite = { id: w.nextId++, ...site, found: false, progress: 0, loot: null, searchers: 0, needsHearth: 0, thaw: 0 };
+export function addSite(w: World, site: Pick<SimSite, 'kind' | 'x' | 'z' | 'contents' | 'person'> & Partial<SimSite>): SimSite {
+  const added: SimSite = { id: w.nextId++, found: false, progress: 0, loot: null, searchers: 0, needsHearth: 0, thaw: 0, until: null, ...site };
   w.state.sites.set(added.id, added);
   w.nav.occupy(siteRect(added), added.id, 'node');
   return added;
+}
+
+export function removeSite(w: World, site: SimSite) {
+  w.state.sites.delete(site.id);
+  w.nav.release(siteRect(site));
 }
 
 export function addPlan(w: World, kind: Plan['kind'], tx: number, ty: number) {
@@ -378,6 +397,21 @@ export function alertAttack(w: World, at: Vec2) {
   w.events.push({ type: 'underAttack', at });
 }
 
+/** What a stage lost to the frozen leaves standing. */
+const LEFT_STANDING = 0.5;
+
+/** Beaten down, the Hearth loses its topmost stage rather than fall; only bare foundations can be destroyed. Returns whether it stands. */
+function crackHearth(w: World, b: SimBuilding): boolean {
+  const { hearth } = w.state;
+  hearth.raising = null;
+  w.heatDirty = true;
+  hearth.stage = Math.max(0, hearth.stage - 1);
+  if (hearth.stage === 0) return false;
+  b.hp = BUILDINGS.hearth.hp * LEFT_STANDING;
+  w.saga.cracked = hearth.stage;
+  return true;
+}
+
 export function hurtBuilding(w: World, b: SimBuilding, damage: number) {
   if (b.hp <= 0) return;
   b.hp -= damage;
@@ -385,7 +419,12 @@ export function hurtBuilding(w: World, b: SimBuilding, damage: number) {
   const at = buildingCentre(b);
   alertAttack(w, at);
   if (b.hp > 0) return;
+  if (b.kind === 'hearth' && crackHearth(w, b)) return;
   b.hp = 0;
+  w.waves.razed++;
   removeBuilding(w, b);
   w.events.push({ type: 'buildingDestroyed', kind: b.kind, at });
 }
+
+/** Places left in the hold, those already on their way down counted in. */
+export const room = ({ state: { population, pod } }: World) => MAX_POPULATION - population - (pod.offer || pod.incoming ? 1 : 0);

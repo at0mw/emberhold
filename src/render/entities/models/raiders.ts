@@ -114,7 +114,7 @@ export const asleep = ({ t, seed }: UnitPose): number => 1 + Math.sin(t * 1.7 + 
 /** Faint light in the eyes, and breath steaming in the cold. `p` is just in front of the face. */
 export function presence(fx: Fx, p: { x: number; y: number; z: number }, pose: UnitPose, size: number): void {
   const { curl, dt } = pose, at = { x: p.x, y: p.y, z: p.z };
-  fx.glow(at.x, at.y, at.z, 0.2 * size, LIGHT.ice, 0.17 * (1 - curl * 0.8));
+  fx.glow(at.x, at.y, at.z, 0.2 * size, LIGHT.ice, 0.17 * (1 + pose.rank * 0.5) * (1 - curl * 0.8));
   if (curl > 0.5) slumber(fx, at, pose, size);
   else if (emitCount(0.7 + pose.pace * 0.5, dt)) fx.spawn({ ...at, y: at.y - 0.05 * size, vy: 0.2, life: 1, size: 0.085 * Math.sqrt(size), grow: 3.2, color: [0.42, 0.52, 0.64], alpha: 0.26, matter: 0.9, shape: Shape.Smoke, drag: 1.2, wind: 0.4 });
 }

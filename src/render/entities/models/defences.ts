@@ -2,6 +2,7 @@ import { PlaneGeometry } from 'three';
 import { dying, emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
+import { aged, wear } from './ages';
 import { part, snowdrift, type BuildingModel } from './model';
 
 /** Heat Pylon: a coil mast with a ring of heat sliding up it. */
@@ -50,7 +51,7 @@ export const MUZZLE = { y: 1.02, z: 1.12, x: 0.19 };
 export const turretModel: BuildingModel = {
   height: 1.7,
   parts: {
-    'turret.base': part((s) => {
+    ...aged('turret.base', (s) => {
       s.cyl(0.9, 0.98, 0.2, 8, C.steelDark, { y: 0.09, ry: Math.PI / 8 }).cyl(0.68, 0.8, 0.3, 8, C.concrete, { y: 0.32, ry: Math.PI / 8 });
       s.cyl(0.5, 0.56, 0.18, 12, C.iron, { y: 0.55 }).torus(0.52, 0.035, C.amber, { y: 0.6, rx: Math.PI / 2, glow: 1.8 }, 24);
       s.ring(8, (i) => {
@@ -59,7 +60,7 @@ export const turretModel: BuildingModel = {
       }, Math.PI / 8);
       snowdrift(s, 0.26, { x: -0.72, y: 0.06, z: -0.72 });
     }),
-    'turret.head': part((s) => {
+    ...aged('turret.head', (s) => {
       s.cyl(0.34, 0.42, 0.2, 10, C.steelDark, { y: 0.74 });
       s.block(0.78, 0.46, 0.84, C.steelLight, { y: 1.02, z: -0.08, taper: 0.84 }, 0.11);
       s.block(0.82, 0.12, 0.5, C.orange, { y: 1.02, z: -0.12 }, 0.04).block(0.6, 0.1, 0.6, C.snow, { y: 1.27, z: -0.12 }, 0.045);
@@ -68,16 +69,16 @@ export const turretModel: BuildingModel = {
       s.block(0.36, 0.34, 0.26, C.steelDark, { y: 0.98, z: -0.56 }, 0.05).box(0.22, 0.05, 0.03, C.amber, { y: 1.02, z: -0.7, glow: 2 });
       s.rod([0.24, 1.2, -0.4], [0.26, 1.72, -0.46], 0.014, C.iron).ball(0.035, C.ember, { x: 0.26, y: 1.74, z: -0.46, glow: 3 }, 0);
     }),
-    'turret.barrel': part((s) => {
+    ...aged('turret.barrel', (s) => {
       s.cyl(0.075, 0.09, 0.4, 8, C.steelDark, { z: 0.15, rx: Math.PI / 2 }).cyl(0.05, 0.055, 0.7, 8, C.iron, { z: 0.5, rx: Math.PI / 2 }).cyl(0.085, 0.085, 0.16, 8, C.brass, { z: 0.8, rx: Math.PI / 2 });
     }),
   },
-  draw(pen, { heading, recoil, barrel }) {
-    pen.draw('turret.base');
-    pen.save().rotY(heading).draw('turret.head');
+  draw(pen, { heading, recoil, barrel, tier }) {
+    wear(pen, 'turret.base', tier);
+    wear(pen.save().rotY(heading), 'turret.head', tier).draw(`turret.dress${tier}`);
     for (const i of [0, 1]) {
       const kick = barrel === i ? recoil * 0.24 : 0;
-      pen.save().move((i ? 1 : -1) * MUZZLE.x, MUZZLE.y, 0.28 - kick).draw('turret.barrel').restore();
+      pen.save().move((i ? 1 : -1) * MUZZLE.x, MUZZLE.y, 0.28 - kick).draw(`turret.barrel.${tier}`).restore();
     }
     pen.restore();
   },
@@ -89,7 +90,7 @@ export const FIELD_HEIGHT = 1.15;
 export const barrierModel: BuildingModel = {
   height: 1.45,
   parts: {
-    barrier: part((s) => {
+    ...aged('barrier', (s) => {
       s.cyl(0.3, 0.38, 0.18, 6, C.steelDark, { y: 0.08 }).cyl(0.2, 0.26, 0.12, 6, C.orange, { y: 0.22 });
       s.block(0.2, 1.08, 0.2, C.steel, { y: 0.78, taper: 0.8 }, 0.05);
       s.ring(4, () => s.box(0.07, 0.8, 0.02, C.amber, { y: 0.78, z: 0.102, rx: -0.02, glow: 2.3 }));
@@ -98,8 +99,8 @@ export const barrierModel: BuildingModel = {
     }),
     'barrier.field': { geometry: new PlaneGeometry(1, 1).translate(0, 0.5, 0), surface: 'field' },
   },
-  draw(pen, { on }, fx) {
-    pen.draw('barrier');
+  draw(pen, { on, tier }, fx) {
+    wear(pen, 'barrier', tier).draw(`barrier.dress${tier}`);
     if (!fx) return;
     const p = pen.at(0, 0, 0);
     fx.decal(Ring.Pool, p.x, p.z, 1.3, LIGHT.amber, 0.12 * on);

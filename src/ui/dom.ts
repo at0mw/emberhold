@@ -1,3 +1,5 @@
+import { playSfx } from '../audio';
+
 type Child = Node | string | null | undefined | false;
 type Props = Partial<{ class: string; id: string; type: string; title: string; label: string; role: string; live: string; describe: string; hidden: boolean; onclick: (event: MouseEvent) => void }>;
 
@@ -23,6 +25,29 @@ export function button(props: Props, ...children: Child[]): HTMLButtonElement {
   node.addEventListener('pointerdown', (event) => { if (event.button === 0) event.preventDefault(); });
   node.addEventListener('mousedown', (event) => event.preventDefault());
   return node;
+}
+
+/** An on and off switch with its name. */
+export function toggle(label: string, read: () => boolean, write: (on: boolean) => void) {
+  const node = button({ class: 'toggle', role: 'switch', onclick: () => { write(!read()); sync(); playSfx('click'); } }, h('span', {}, label), h('i'));
+  const sync = () => node.setAttribute('aria-checked', String(read()));
+  sync();
+  return { node, sync };
+}
+
+/** Hands a file to the browser's downloads. False when it will not take one. */
+export function offerFile(name: string, type: string, text: string): boolean {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = h('a', { hidden: true });
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return true;
+  } catch { return false; }
 }
 
 /** Setters that touch the DOM only when the value really changed. */

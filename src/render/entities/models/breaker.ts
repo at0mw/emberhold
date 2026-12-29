@@ -3,6 +3,7 @@ import { C } from '../core/palette';
 import { part, slight } from './model';
 import type { UnitModel } from './pose';
 import { asleep, haul, icicles, limb, mix, plate, presence, prowl, rags, shard, skinOf, skull, swing } from './raiders';
+import { crownRank, menace, wearRank } from './veterans';
 
 const LEGS = { thigh: 'breaker.thigh', shin: 'breaker.shin', length: 0.4, hip: 0.8, spread: 0.34, swing: 0.45 };
 
@@ -64,6 +65,7 @@ export const breaker: UnitModel = {
     prowl(pen, pose, LEGS);
     const { raise, blow } = swing(pose, 2), roll = Math.sin(stride), breath = Math.sin(t * 1.4 + seed * 6) * 0.025 * (1 - limp);
     pen.rotZ(roll * 0.09 * pace).rotX(0.3 + pace * 0.06 + breath - raise * 0.42 + blow * 0.38 + curl * 0.62 - limp * 0.3).rotY(roll * 0.12 * pace).draw('breaker.torso');
+    wearRank(pen, 'breaker', pose);
     for (const side of [1, -1]) {
       const armed = side < 0, grab = haul(pose, side);
       let arm = (armed ? -0.35 : -0.42) - roll * side * (armed ? 0.12 : 0.3) * pace + breath, elbow = armed ? -1.75 : -0.45;
@@ -76,9 +78,11 @@ export const breaker: UnitModel = {
       } : undefined);
     }
     pen.move(0, 0.96, 0.44).rotX(-0.22 + raise * 0.32 - blow * 0.25 + curl * 0.5 - limp * 0.4).rotY(Math.sin(t * 0.6 + seed * 9) * 0.25 * (1 - pace) * (1 - curl)).draw('breaker.head');
+    crownRank(pen, 'breaker', pose.rank);
     if (!fx) return;
     const p = { ...pen.at(0, 0.02, 0.6) };
     presence(fx, p, pose, 2);
+    menace(fx, p, pose, 1.9);
     // Cold pours off it.
     if (curl < 0.5 && emitCount(4, dt)) fx.spawn({ x: p.x + (Math.random() - 0.5) * 1.4, y: 1 + Math.random(), z: p.z + (Math.random() - 0.7) * 1.2, vy: -0.35, life: 1.3, size: 0.3, grow: 2, color: LIGHT.frost, alpha: 0.18, matter: 0.8, shape: Shape.Smoke, wind: 0.5 });
   },

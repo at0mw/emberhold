@@ -6,11 +6,11 @@ import { warmthLeft } from '../input/wilds';
 import { createActions } from './actions';
 import { createBar } from './bar';
 import type { HudContext } from './context';
-import { button, h, setClass, setContent, setText } from './dom';
+import { button, h, setClass, setContent, setHidden, setText } from './dom';
 import { icon } from './icons';
 import { isWaiting } from '../input/jobs';
 import { createJobRow, REASON_TEXT } from './jobs';
-import { activityOf, childrenOf, createPersonLink, createSkills, exposureOf, isSearching, LOW_WARMTH, traitChips } from './people';
+import { activityOf, ageOf, childrenOf, createPersonLink, createSkills, exposureOf, isSearching, LOW_WARMTH, sickText, traitChips, yearsText } from './people';
 import { createFace } from './portrait';
 
 const LOW_MORALE = 35;
@@ -29,6 +29,12 @@ export function drawPerson(context: HudContext, unit: Unit) {
   const setStatus = setText(status);
   const hp = createBar('hp', 'Health');
   const warmth = createBar('warmth', 'Warmth');
+  const fever = createBar('fever', 'Fever');
+  const well = setHidden(fever.node);
+  const age = h('small', { class: 'person-age' });
+  const setAge = setText(age);
+  tooltips.attach(age, () => ({ title: `${ageOf(person)} years old`, body: yearsText(person) ?? (child ? 'Growing up quickly, as children here do.' : 'In the best years.'), facts: state.ageing ? ['A year goes by each day'] : ['Nobody grows older in this hold'] }));
+  tooltips.attach(fever.node, () => ({ title: 'Fever', body: sickText(state.units.get(id)?.sick ?? 0), facts: ['The ill work slowly', 'The cold makes it worse', 'It passes to those under the same roof'] }));
   const morale = createBar('morale', 'Morale');
   const growing = child ? createBar('progress', 'Growing up') : null;
   const thoughts = h('ul', { class: 'thoughts' });
@@ -87,7 +93,7 @@ export function drawPerson(context: HudContext, unit: Unit) {
 
   const element = h('div', { class: 'person' },
     button({ class: 'person-portrait', label: `Look at ${person.first}`, onclick: () => { const now = state.units.get(id); if (now) stage.focus(now); } }, frame.node),
-    h('div', { class: 'person-self' }, h('h2', {}, person.first, ' ', h('span', {}, person.last)), status, hp.node, warmth.node, morale.node, growing?.node),
+    h('div', { class: 'person-self' }, h('h2', {}, person.first, ' ', h('span', {}, person.last), age), status, hp.node, warmth.node, morale.node, fever.node, growing?.node),
     h('div', { class: 'person-gifts' }, h('p', { class: 'story' }, person.story), child ? null : skills.node, traitChips(person.traits, tooltips)),
     thoughts, family, jobs?.node, actions.node);
 
@@ -106,6 +112,9 @@ export function drawPerson(context: HudContext, unit: Unit) {
       const left = exposureOf(now, state) ? warmthLeft(state, now) : null;
       warmth.set(now.warmth / 100, `${Math.round(now.warmth)}%${left === null ? '' : ` · ${Math.ceil(left)}s left`}`, now.warmth < LOW_WARMTH);
       morale.set(person.morale / 100, String(Math.round(person.morale)), person.morale < LOW_MORALE);
+      setAge(ageOf(person));
+      well(now.sick === null);
+      if (now.sick !== null) fever.set(now.sick, now.sick > 0.7 ? 'Very ill' : now.activity === 'resting' ? 'Getting better' : 'Needs a warm bed', now.sick > 0.7);
       growing?.set(person.growth, `${Math.max(1, Math.ceil((1 - person.growth) * FAMILY.growDays))} day${(1 - person.growth) * FAMILY.growDays > 1 ? 's' : ''} left`);
       const strongest = person.thoughts.slice(0, 3);
       setThoughts(strongest.map(({ text, effect }) => `${Math.round(effect)}${text}`).join('|'), () =>

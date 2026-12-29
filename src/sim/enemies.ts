@@ -1,18 +1,23 @@
-import { BARRIER, ENEMIES } from '../shared/config';
+import { BARRIER, ENEMIES, RANKS } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { climb } from './burrows';
 import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
 import { returnToLair, ROAM, stir, wakePack } from './packs';
-import { DT, hurtBuilding, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { wither } from './spring';
+import { DT, healthOf, hurtBuilding, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15,
+  park: 0.35, tree: 0.15, hearth: 1.6,
 };
 const EMITTER_LURE = 3;
+/** Breakers are sent for whatever keeps the others out. */
+const BREAKER_LURE: Partial<Record<BuildingKind, number>> = { turret: 2.1, barrier: 0.2 };
+/** Stalkers go round the guns to what stands unwatched: in reach of a working one a place draws them this much less. */
+const GUARDED = 0.3, GUN_REACH = 9;
 /** Distance at which prey is noticed. Breakers only care for walls and fires. */
 const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
 /** Creatures of the wilds hunt people and nothing else. */
@@ -28,6 +33,7 @@ const LOOK_TICKS = 8;
 
 export function updateEnemies(w: World, tick: number) {
   for (const e of w.state.enemies.values()) {
+    if ((tick + e.id) % LOOK_TICKS === 0 && w.state.thawVersion > 0 && wither(w, e, LOOK_TICKS)) continue;
     if (e.dormant) {
       if ((tick + e.id) % LOOK_TICKS === 0) stir(w, e, isPrey);
       continue;
@@ -68,7 +74,7 @@ function hunt(w: World, e: SimEnemy, prey: SimUnit) {
     faceToward(e, prey);
     if (strike(e, weapon.cooldown)) {
       w.events.push({ type: 'melee', at: { x: prey.x, z: prey.z } });
-      hurtUnit(w, prey, weapon.damage);
+      hurtUnit(w, prey, weapon.damage * RANKS[e.rank].damage);
     }
     return;
   }
@@ -100,15 +106,17 @@ function smashObstacle(w: World, e: SimEnemy) {
 
 function chooseTarget(w: World, e: SimEnemy): SimBuilding | undefined {
   const onlyCore = areStragglers(w);
+  const guns = e.kind === 'stalker' ? [...w.state.buildings.values()].filter((b) => b.kind === 'turret' && b.operational).map(buildingCentre) : [];
   let best: SimBuilding | undefined, bestScore = 0;
   for (const b of w.state.buildings.values()) {
     if (onlyCore && b.kind !== 'core') continue;
     const burning = b.operational && (b.kind === 'core' || b.kind === 'pylon');
-    const lure = LURE[b.kind] * (burning ? EMITTER_LURE : 1);
+    const at = buildingCentre(b), isGuarded = guns.some((gun) => distance(gun, at) < GUN_REACH);
+    const lure = ((e.kind === 'breaker' && BREAKER_LURE[b.kind]) || LURE[b.kind]) * (burning ? EMITTER_LURE : 1) * (isGuarded ? GUARDED : 1);
     // Each creature weighs each building slightly differently, so packs spread out.
     const taste = 0.8 + 0.4 * fraction(e.whim + b.id * 0.618);
     const loyalty = b.id === e.targetBuilding ? 1.25 : 1;
-    const score = (lure * taste * loyalty) / (distance(e, buildingCentre(b)) + 8);
+    const score = (lure * taste * loyalty) / (distance(e, at) + 8);
     if (score > bestScore) { best = b; bestScore = score; }
   }
   return best;
@@ -142,8 +150,8 @@ function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
     type: 'melee',
     at: { x: Math.max(rect.x0, Math.min(rect.x1 + 1, e.x)), z: Math.max(rect.y0, Math.min(rect.y1 + 1, e.z)) },
   });
-  hurtBuilding(w, b, weapon.damage * siege);
-  if (b.kind === 'barrier' && b.progress >= 1 && e.hp > ENEMIES[e.kind].hp * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
+  hurtBuilding(w, b, weapon.damage * RANKS[e.rank].damage * siege);
+  if (b.kind === 'barrier' && b.progress >= 1 && e.hp > healthOf(e) * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
   if (b.kind === 'core' && b.operational) hurtEnemy(w, e, CORE_BURN);
 }
 

@@ -26,11 +26,18 @@ const GLOWS: Partial<Record<BuildingKind, GlowSpec>> = {
 /** A relit shelter: the only warm light for miles. */
 const SHELTER: GlowSpec = { colour: new Color(1, 0.5, 0.2), power: 9, height: 1.1, reach: 9, rank: 60 };
 
+/** A relit tower, seen for miles. */
+const TOWER: GlowSpec = { colour: new Color(1, 0.54, 0.22), power: 34, height: 6.4, reach: 22, rank: 160 };
+/** The Great Hearth, by stages finished: its pool of light widens with each. */
+const HEARTH_GLOWS: GlowSpec[] = [0, 15, 24, 42, 58, 84].map((power, stage) => ({
+  colour: new Color(1, 0.56, 0.25), power, height: [1, 2.4, 2.8, 4.6, 6.2, 8][stage], reach: [1, 12, 16, 22, 28, 38][stage], rank: 700,
+}));
+
 /** Whatever burns at the bottom of a stirring burrow. */
 const BURROW: GlowSpec = { colour: new Color(0.1, 1, 0.62), power: 2.6, height: 1.7, reach: 12, rank: 45 };
 
 /** Somewhere a lamp could stand. */
-interface Source { id: number; kind: BuildingKind | 'shelter' | 'burrow'; x: number; z: number; spec: GlowSpec; building?: Building }
+interface Source { id: number; kind: BuildingKind | 'shelter' | 'tower' | 'burrow'; x: number; z: number; spec: GlowSpec; building?: Building }
 /** Coals about to go out. */
 const EMBER_RED = new Color(1, 0.13, 0.03);
 const LAMPLIGHT = new Color(1, 0.72, 0.47);
@@ -155,11 +162,11 @@ export class Lighting {
   private chooseSources(state: Readonly<GameState>, target: Vec2, close: number): Source[] {
     const sources: Source[] = [];
     for (const building of state.buildings.values()) {
-      const { id, kind, tx, ty, operational } = building, spec = GLOWS[kind], half = BUILDINGS[kind].size / 2;
+      const { id, kind, tx, ty, operational } = building, spec = kind === 'hearth' ? (state.hearth.stage ? HEARTH_GLOWS[state.hearth.stage] : undefined) : GLOWS[kind], half = BUILDINGS[kind].size / 2;
       if (operational && spec) sources.push({ id, kind, x: tx + half, z: ty + half, spec, building });
     }
     for (const { id, kind, x, z, found, progress } of state.sites.values()) {
-      if (kind === 'shelter' && found && progress >= 1) sources.push({ id, kind, x, z, spec: SHELTER });
+      if ((kind === 'shelter' || kind === 'tower') && found && progress >= 1) sources.push({ id, kind, x, z, spec: kind === 'tower' ? TOWER : SHELTER });
     }
     for (const { id, x, z, stirring } of state.burrows.values()) if (stirring && isExplored(state, x, z)) sources.push({ id, kind: 'burrow', x, z, spec: BURROW });
     const score = ({ x, z, spec }: Source) => {

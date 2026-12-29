@@ -3,7 +3,7 @@ import { BUILDINGS, NODES } from '../../shared/config';
 import type { GameState } from '../../shared/types';
 import { isExplored } from './climate';
 import { actorRadius, type Actors } from './actors';
-import { buildingModels } from './models/buildings';
+import { buildingModels, heightOf } from './models/buildings';
 import { nodeModels } from './models/nodes';
 import { planCentre, planSize } from './plans';
 import { Sites } from './sites';
@@ -49,7 +49,7 @@ export function pick(ndc: Vector2, camera: Camera, state: Readonly<GameState>, a
   for (const b of state.buildings.values()) {
     const half = BUILDINGS[b.kind].size / 2;
     // Slightly inset at height: roofs taper, and a full box would swallow clicks on things behind.
-    box(b.id, b.tx + half, b.ty + half, half * 0.92, buildingModels[b.kind].height * (b.progress < 1 ? Math.max(0.3, b.progress) : 0.85));
+    box(b.id, b.tx + half, b.ty + half, half * 0.92, heightOf(b.kind, state) * (b.progress < 1 ? Math.max(0.3, b.progress) : 0.85));
   }
   for (const s of Sites.known(state)) box(s.id, s.x, s.z, s.radius * 0.8, s.height * 0.85);
   for (const n of state.nodes.values()) if (isExplored(state, n.x, n.z)) box(n.id, n.x, n.z, NODES[n.kind].radius, nodeModels[n.kind].height * 0.85);

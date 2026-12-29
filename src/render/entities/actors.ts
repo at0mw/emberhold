@@ -1,4 +1,4 @@
-import { BURROWS, ENEMIES, TICK_RATE, UNITS } from '../../shared/config';
+import { BURROWS, ENEMIES, LIFE, RANKS, TICK_RATE, UNITS } from '../../shared/config';
 import type { Enemy, EnemyKind, GameState, Person, Unit, UnitActivity, UnitKind, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { facing, LIP, moundHeight } from '../burrow-ground';
@@ -44,6 +44,8 @@ export interface ActorView {
   /** Null for the frozen. */
   person: Person | null;
   maxHp: number;
+  /** What their looks were last worked out from. */
+  looks: string;
   /** Top of the head above the ground, as posed. */
   top: number;
   insideId: number | null;
@@ -63,6 +65,8 @@ export interface ActorView {
   downed: number | null;
   seen: number;
 }
+
+const sizeOf = ({ pose }: ActorView): number => pose.who?.size ?? RANKS[pose.rank].size;
 
 interface Corpse { view: ActorView; age: number; /** Which way it topples. */ way: number }
 
@@ -112,7 +116,7 @@ export class Actors {
       v.dormant = e.dormant;
       v.pose.curl = e.dormant ? 1 : damp(v.pose.curl, 0, 9, frame.dt);
       v.frost = damp(v.frost, e.dormant ? 0.9 : 0, 3, frame.dt);
-      v.top = actorModels[e.kind].height * (1 - v.pose.curl * 0.5) + v.lift - v.sunk;
+      v.top = actorModels[e.kind].height * RANKS[e.rank].size * (1 - v.pose.curl * 0.5) + v.lift - v.sunk;
     }
     for (const v of this.views.values()) {
       if (v.seen !== this.stamp) { this.die(v); continue; }
@@ -132,7 +136,7 @@ export class Actors {
     return best;
   }
 
-  private track(e: { id: number; kind: ActorKind; dormant?: boolean; person?: Person; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
+  private track(e: { id: number; kind: ActorKind; dormant?: boolean; rank?: Enemy['rank']; person?: Person; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
     let x = e.prevX + (e.x - e.prevX) * frame.alpha, z = e.prevZ + (e.z - e.prevZ) * frame.alpha;
     let v = this.views.get(e.id);
     const burrow = Burrows.at(state, x, z);
@@ -141,8 +145,9 @@ export class Actors {
       const seed = hash(e.id);
       v = {
         id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
-        person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null), top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
-        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0 },
+        person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null) * RANKS[e.rank ?? 0].hp, top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
+        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
+        looks: '',
       };
       this.views.set(e.id, v);
     }
@@ -229,6 +234,12 @@ export class Actors {
     // Soldiers farm in their armour: they are only out of it at home.
     pose.indoors = home !== undefined || (dome !== null && u.kind !== 'walker' && !soldier);
     pose.growth = u.person.growth;
+    pose.old = Math.min(1, Math.max(0, (u.person.age - LIFE.old + 3) / 9));
+    pose.frail = u.person.age >= LIFE.frail;
+    pose.sick = u.sick === null ? 0 : 0.45 + 0.55 * u.sick;
+    // Hair greys by the year and faces pale by the hour: seldom enough to work out afresh.
+    const looks = `${Math.floor(u.person.age)} ${Math.round(pose.sick * 5)}`;
+    if (looks !== v.looks) { v.looks = looks; pose.who = lookOf(u.person, u.id, pose.sick); }
     pose.hood = !pose.indoors && (pose.warmth < 0.45 || (state.weather.storm > 0.35 && v.warm < 0.7));
     pose.action = this.actionOf(u, state, pose.t + pose.seed * 40);
     if (home && u.activity === 'resting' && v.slot) {
@@ -251,8 +262,8 @@ export class Actors {
 
   /** Breath mist: a gentle puff in the cold, thick and frequent when freezing. */
   private breathe(v: ActorView, dt: number): void {
-    if (v.kind === 'walker' || v.warm > 0.75 || v.pose.indoors) return;
-    const rate = 0.7 + (1 - v.pose.warmth) * 1.6;
+    if (v.kind === 'walker' || ((v.warm > 0.75 || v.pose.indoors) && !v.pose.sick)) return;
+    const rate = v.pose.sick * 0.9 + 0.7 + (1 - v.pose.warmth) * 1.6;
     if (!emitCount(rate, dt)) return;
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
     this.fx.spawn({ x: v.x + fx * 0.32, y: v.pose.action === 'downed' ? 0.3 : v.top * 0.76, z: v.z + fz * 0.32, vx: fx * 0.35, vz: fz * 0.35, vy: 0.22, life: 1.0, size: 0.09, grow: 3.4, color: LIGHT.frost, alpha: 0.42, matter: 0.9, shape: Shape.Smoke, drag: 1.2, wind: 0.4 });
@@ -262,7 +273,7 @@ export class Actors {
     if (v.hidden || !view.sees(v.x, v.z, v.kind === 'walker' || v.kind === 'breaker' ? 4.5 : 2.5)) return;
     this.applyLook(v);
     this.pen.look.melt = view.looming(v.x, v.z);
-    this.pen.start(v.x, v.z, v.pose.action === 'sleep' ? 0 : v.heading, v.pose.who?.size);
+    this.pen.start(v.x, v.z, v.pose.action === 'sleep' ? 0 : v.heading, sizeOf(v));
     if (v.insideId !== null) {
       this.pen.move(0, FLOOR, 0).look.melt = Math.max(this.pen.look.melt,  1 - (this.buildings.openness(v.insideId) - 0.3) * 1.8);
       this.pen.look.warm = 0.3;
@@ -305,7 +316,7 @@ export class Actors {
       this.applyLook(v);
       this.pen.look.frost = Math.min(raider ? 0.75 : 1, age * (raider ? 0.35 : 0.6));
       this.pen.look.glow = Math.max(0, 1 - age * 1.4);
-      this.pen.start(v.x, v.z, v.heading, v.pose.who?.size);
+      this.pen.start(v.x, v.z, v.heading, sizeOf(v));
       if (!raider) this.pen.move(0, 0.12 * fall - sink * 0.6 + v.lift, 0).rotX(-fall * fall * 1.45);
       else if (v.pose.climb > 0.15) {
         // Lost its grip: back down into the dark.

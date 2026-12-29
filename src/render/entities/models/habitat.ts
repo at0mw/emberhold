@@ -2,6 +2,7 @@ import { HOME_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape, type RGB } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
+import { aged, wear } from './ages';
 import { chimneySmoke, foundation, lantern, melted, part, snowdrift, window, type BuildingModel } from './model';
 import { MATTRESS } from './pose';
 
@@ -102,7 +103,7 @@ function room(s: Sculpt): void {
 
 const habitatParts: BuildingModel['parts'] = {
   // Everything that stays put when the house is opened up.
-  'habitat.base': part((s) => {
+  ...aged('habitat.base', (s) => {
     foundation(s, 3);
     const inner = HALF - THICK;
     for (const [ry, gap] of [[0, 0.52], [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0]]) s.group({ ry }, () => {
@@ -148,7 +149,7 @@ const habitatParts: BuildingModel['parts'] = {
       s.group({ x: 0.27, z: -0.2, ry: 0.7 }, () => s.block(0.13, 0.025, 0.24, C.orange, { y: 0.07 }, 0.008).mirror((side) => s.box(0.015, 0.03, 0.28, C.timberDark, { x: side * 0.05, y: 0.03 })).rod([0, 0.07, 0.12], [0.03, 0.01, 0.3], 0.006, C.cream));
     });
   }),
-  'habitat.front': part((s) => {
+  ...aged('habitat.front', (s) => {
     wall(s, HALF * 2, 0.52);
     // Door, porch roof and lamp.
     s.block(0.5, 1.0, 0.07, C.orange, { y: FLOOR + 0.5, z: HALF - 0.05 }, 0.025);
@@ -162,7 +163,7 @@ const habitatParts: BuildingModel['parts'] = {
     // Coats on hooks beside the door.
     for (const [x, c] of [[-0.42, 0xe0a010], [0.42, 0xd99412]]) s.block(0.15, 0.34, 0.07, c, { x, y: 0.92, z: HALF - THICK - 0.05, taper: 0.7 }, 0.03);
   }),
-  'habitat.back': part((s) => {
+  ...aged('habitat.back', (s) => {
     wall(s, HALF * 2);
     window(s, 0.6, 0.3, { y: 1.02, z: HALF });
     // Seen from inside: a wide window over the beds, shelves either side, a string of lights.
@@ -181,12 +182,12 @@ const habitatParts: BuildingModel['parts'] = {
       s.ball(0.021, [C.lamp, C.ember, C.gold][i % 3], { x, y, z: HALF - THICK - 0.05, glow: 3 }, 0);
     }
   }),
-  'habitat.side': part((s) => {
+  ...aged('habitat.side', (s) => {
     wall(s, HALF * 2 - 0.02);
     for (const x of [-0.62, 0.62]) { window(s, 0.4, 0.34, { x, y: 0.96, z: HALF }); innerWindow(s, 0.4, 0.34, x, 1.0, C.cream); }
     s.block(0.1, EAVES - 0.14, 0.07, C.timberDark, { y: (EAVES + 0.14) / 2, z: HALF + 0.01 }, 0.02);
   }),
-  'habitat.roof': part((s) => {
+  ...aged('habitat.roof', (s) => {
     const rise = RIDGE - EAVES;
     s.gable(HALF * 2 - 0.02, rise - 0.03, HALF * 2 - 0.06, C.timberLight, { y: EAVES });
     s.mirror((side) => {
@@ -238,13 +239,13 @@ export const habitatModel: BuildingModel = {
   parts: habitatParts,
   draw(pen, { t, dt, on, open, walls, home, seed, tier }, fx) {
     const { look } = pen;
-    pen.draw('habitat.base');
+    wear(pen, 'habitat.base', tier);
     melted(pen, open, () => {
-      pen.draw('habitat.roof');
+      wear(pen, 'habitat.roof', tier);
       if (tier > 1) pen.draw('habitat.age2');
       if (tier > 2) pen.draw('habitat.age3');
     });
-    WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => pen.save().rotY(angle).draw(WALL_PARTS[i]).restore()));
+    WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => wear(pen.save().rotY(angle), WALL_PARTS[i], tier).restore()));
     if (open > 0.02) {
       const { warm } = look;
       // Firelight fills the room even when every lamp in the scene is busy elsewhere.
