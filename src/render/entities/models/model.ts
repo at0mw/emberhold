@@ -1,5 +1,5 @@
 import type { BuildingKind, Tier } from '../../../shared/types';
-import type { Fx } from '../core/fx';
+import type { Fx, RGB } from '../core/fx';
 import type { Part, Pen } from '../core/parts';
 import { sculpt, type Put, type Sculpt } from '../core/sculpt';
 import type { Surface } from '../core/materials';
@@ -19,11 +19,30 @@ export interface BuildingPose {
   recoil: number;
   /** Which barrel fired last. */
   barrel: number;
-  training: boolean;
-  trainProgress: number;
+  /** Someone is changing outfit here, and how far along they are. */
+  fitting: boolean;
+  fitProgress: number;
+  /** 0 roof on .. 1 cut away to show the inside. */
+  open: number;
+  /** As `open`, for each wall in turn: +z, +x, -z, -x. Only those facing the camera are taken down. */
+  walls: [number, number, number, number];
+  /** Who lives here, for habitats. */
+  home: HomePose | null;
   /** Stable per-entity random 0..1. */
   seed: number;
 }
+
+export interface HomePose {
+  /** One per resident, in bed order. */
+  beds: { quilt: RGB; asleep: boolean }[];
+  child: boolean;
+  /** Anyone in at the moment. */
+  occupied: boolean;
+}
+
+export const idlePose = (tier: Tier): BuildingPose => ({
+  t: 0, dt: 0, on: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, seed: 0,
+});
 
 export interface BuildingModel {
   height: number;

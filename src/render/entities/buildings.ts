@@ -1,14 +1,19 @@
 import { BUILDINGS } from '../../shared/config';
-import type { Building, BuildingKind, GameState, Tier, Vec2 } from '../../shared/types';
+import type { Session } from '../../shared/session';
+import type { Building, BuildingKind, GameState, Tier, Unit, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { damp, dampAngle, warmthAt } from './climate';
 import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
 import { defaultLook, UNCUT, type Pen } from './core/parts';
 import { hash } from './core/sculpt';
 import type { Effects } from './effects';
+import { slotOf } from './homes';
 import { buildingModels } from './models/buildings';
 import { FIELD_HEIGHT } from './models/defences';
-import type { BuildingPose } from './models/model';
+import { WALL_ANGLES } from './models/habitat';
+import { idlePose, type BuildingPose, type HomePose } from './models/model';
+import { coatColour } from './models/people';
+import type { View } from './view';
 
 interface BuildingView {
   id: number;
@@ -21,6 +26,12 @@ interface BuildingView {
   frost: number;
   warm: number;
   built: boolean;
+  /** Linear progress of `pose.open` and `pose.walls`, and of melting out of the camera's way. */
+  opening: number;
+  wallsOpening: [number, number, number, number];
+  veil: number;
+  /** Seconds under the pointer. */
+  hovered: number;
   pose: BuildingPose;
   seen: number;
 }
@@ -31,20 +42,37 @@ export const centreOf = (b: { kind: BuildingKind; tx: number; ty: number }): Vec
 };
 
 const COLLAPSE_TIME = 0.9;
+/** Seconds for a roof to melt away. */
+const OPEN_TIME = 0.55;
+/** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
+const HOVER_DELAY = 0.22;
+const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks']);
+
+const approach = (value: number, goal: boolean, step: number): number => (goal ? Math.min(1, value + step) : Math.max(0, value - step));
+const ease = (k: number): number => k * k * (3 - 2 * k);
 
 export class Buildings {
   readonly views = new Map<number, BuildingView>();
   private falling: { view: BuildingView; age: number }[] = [];
   private stamp = 0;
+  /** People indoors, by building. */
+  private guests = new Map<number, Unit[]>();
   private tier: Tier | null = null;
 
   constructor(private pen: Pen, private fx: Fx, private effects: Effects) {}
 
-  update(state: Readonly<GameState>, frame: Frame): void {
+  update(state: Readonly<GameState>, frame: Frame, session: Session, view: View): void {
     this.stamp++;
+    this.guests.clear();
+    for (const unit of state.units.values()) {
+      if (unit.insideId === null) continue;
+      const inside = this.guests.get(unit.insideId);
+      if (inside) inside.push(unit); else this.guests.set(unit.insideId, [unit]);
+    }
     const overdrive = state.powers.overdrive.active > 0 ? 1 : 0;
     for (const b of state.buildings.values()) {
       const v = this.track(b, state, frame, overdrive);
+      this.look(b, v, state, frame, session, view);
       if (b.kind === 'core' && this.tier !== null && state.tier > this.tier) this.effects.tierUp(v);
       this.draw(b, v);
     }
@@ -64,6 +92,41 @@ export class Buildings {
     return null;
   }
 
+  /** How far a building's roof is off, 0..1. */
+  openness(id: number): number { return this.views.get(id)?.pose.open ?? 0; }
+
+  /** Decide what the player may see into, and what is in the way of it. */
+  private look(b: Building, v: BuildingView, state: Readonly<GameState>, { dt }: Frame, session: Session, view: View): void {
+    const p = v.pose, { size } = BUILDINGS[b.kind], step = Math.min(dt, 0.05) / OPEN_TIME;
+    v.hovered = session.hoverId === b.id ? v.hovered + dt : 0;
+    const guests = this.guests.get(b.id);
+    const blocking = view.blockedBy(v.x, v.z, size / 2, buildingModels[b.kind].height);
+    let open = false;
+    if (v.built && OPENS.has(b.kind)) {
+      open = (view.peeking(v.x, v.z) && !blocking) || session.selection.has(b.id) || v.hovered > HOVER_DELAY
+        || (guests?.some((u) => session.selection.has(u.id)) ?? false);
+      v.opening = approach(v.opening, open, step);
+      p.open = ease(v.opening);
+      WALL_ANGLES.forEach((angle, i) => {
+        const facing = Math.sin(angle) * view.backX + Math.cos(angle) * view.backZ > 0.22;
+        v.wallsOpening[i] = approach(v.wallsOpening[i], open && facing, step);
+        p.walls[i] = ease(v.wallsOpening[i]);
+      });
+    }
+    v.veil = approach(v.veil, blocking && !open, step);
+    if (b.kind === 'habitat') p.home = this.home(b, v, state, guests ?? []);
+  }
+
+  private home(b: Building, v: BuildingView, state: Readonly<GameState>, guests: Unit[]): HomePose {
+    const residents = b.residentIds.flatMap((id) => state.units.get(id) ?? []);
+    const asleep = new Set(guests.map((u) => (u.activity === 'resting' ? slotOf(u, v) : null)).filter((s) => s?.kind === 'bed').map((s) => s!.index));
+    return {
+      beds: residents.map((u, i) => ({ quilt: coatColour(u.person.look.coat), asleep: asleep.has(i) })),
+      child: residents.some((u) => u.kind === 'child'),
+      occupied: guests.length > 0,
+    };
+  }
+
   private track(b: Building, state: Readonly<GameState>, frame: Frame, overdrive: number): BuildingView {
     let v = this.views.get(b.id);
     const { dt } = frame;
@@ -71,8 +134,8 @@ export class Buildings {
     if (!v) {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
-        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, built, seen: 0,
-        pose: { t: 0, dt: 0, on, tier: state.tier, overdrive: 0, heading: b.heading, recoil: 0, barrel: 0, training: false, trainProgress: 0, seed: hash(b.id) },
+        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0,
+        pose: { ...idlePose(state.tier), on, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
       };
       this.views.set(b.id, v);
     }
@@ -85,8 +148,8 @@ export class Buildings {
     p.tier = state.tier;
     p.heading = dampAngle(p.heading, b.heading, 14, dt);
     p.recoil = Math.max(0, p.recoil - dt * 6);
-    p.training = b.queue.length > 0 && b.operational;
-    p.trainProgress = b.trainProgress;
+    p.fitting = b.outfitting.length > 0 && b.operational;
+    p.fitProgress = b.outfitting[0]?.progress ?? 0;
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }
@@ -104,6 +167,7 @@ export class Buildings {
     look.frost = v.frost;
     look.warm = v.warm * 0.16 * v.pose.on;
     look.flash = v.flash;
+    look.melt = ease(v.veil);
   }
 
   private draw(b: Building, v: BuildingView): void {
@@ -119,14 +183,15 @@ export class Buildings {
       this.pen.restore();
       // Scaffolding stays a storey ahead of the walls.
       this.pen.look = defaultLook();
+      this.pen.look.melt = ease(v.veil);
       this.pen.look.warm = 0.1;
       this.pen.look.cut = Math.min(top, 0.9 + b.progress * top);
       this.pen.scale(1, top * 0.92, 1).draw(`scaffold${size}`);
       return;
     }
     this.pen.look.cut = UNCUT;
-    model.draw(this.pen, v.pose, this.fx);
-    this.damage(b, v, model.height);
+    model.draw(this.pen, v.pose, v.veil > 0.6 ? null : this.fx);
+    if (v.veil < 0.6) this.damage(b, v, model.height);
   }
 
   /** Smoke below 65% health, open flames below 40%. */
@@ -177,7 +242,8 @@ export class Buildings {
     this.falling = this.falling.filter((f) => (f.age += frame.dt) < COLLAPSE_TIME);
     for (const { view: v, age } of this.falling) {
       const k = (age / COLLAPSE_TIME) ** 2, model = buildingModels[v.kind];
-      v.pose.on = v.flash = 0;
+      v.pose.on = v.flash = v.pose.open = v.veil = 0;
+      v.pose.walls.fill(0);
       this.applyLook(v);
       this.pen.start(v.x, v.z).move(0, -model.height * k * 1.05, 0).rotZ((v.pose.seed - 0.5) * 0.7 * k).rotX((hash(v.id + 5) - 0.5) * 0.5 * k);
       model.draw(this.pen, v.pose, null);

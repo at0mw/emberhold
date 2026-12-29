@@ -1,5 +1,5 @@
 import {
-  Color, DepthTexture, HalfFloatType, Matrix4, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
+  Color, DepthTexture, HalfFloatType, MathUtils, Matrix4, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
   type PerspectiveCamera, type Scene, type Vector4, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -190,7 +190,8 @@ export class PostPipeline {
     air.uDistance.value = distance;
     air.uFog.value.copy(mood.fogColor);
     air.uOverlayOn.value += ((overlay ? 1 : 0) - air.uOverlayOn.value) * (1 - Math.exp(-dt * 10));
-    this.finishUniforms.uFrost.value = mood.storm;
+    // The lens clears a little for a close look.
+    this.finishUniforms.uFrost.value = mood.storm * MathUtils.lerp(0.5, 1, MathUtils.smoothstep(distance, 5, 15));
     this.finishUniforms.toneMappingExposure.value = mood.exposure;
     this.bloom.strength = 0.42 + mood.night * 0.12 + mood.surge * 0.2;
 

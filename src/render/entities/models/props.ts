@@ -21,10 +21,6 @@ const scaffold = (size: number): Part => part((s) => {
 /** Shared bits that are neither buildings nor creatures. */
 export const props: Record<string, Part> = {
   scaffold1: scaffold(1), scaffold2: scaffold(2), scaffold3: scaffold(3), scaffold4: scaffold(4),
-  flag: part((s) => {
-    s.cyl(0.14, 0.18, 0.08, 6, C.iron, { y: 0.04 }).cyl(0.022, 0.03, 1.5, 6, C.brass, { y: 0.78 }).ball(0.05, C.lamp, { y: 1.56, glow: 2.6 }, 1);
-  }),
-  pennant: part((s) => { for (let i = 0; i < 4; i++) s.box(0.15, 0.32 - i * 0.07, 0.02, C.orange, { x: 0.09 + i * 0.14, z: Math.sin(i * 1.5) * 0.03, ry: Math.cos(i * 1.5) * 0.3, glow: 0.5 }); }),
   // Tumbling debris, tinted by the instance.
   iceChunk: part((s) => s.block(1, 1.3, 0.8, 0xffffff, { rough: 0.35, tinted: true, taper: 0.6 }, 0.2)),
   rubble: part((s) => s.block(1, 0.5, 0.8, 0xffffff, { rough: 0.25, tinted: true, ry: hash(3) }, 0.1)),

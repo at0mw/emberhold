@@ -18,6 +18,7 @@ const GLOWS: Partial<Record<BuildingKind, { colour: Color; power: number; height
   barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
   habitat: { colour: new Color(1, 0.55, 0.22), power: 5, height: 0.7, reach: 6.5, rank: 10 },
 };
+const LAMPLIGHT = new Color(1, 0.72, 0.47);
 const FLARE_COLOUR = new Color(1, 0.86, 0.6);
 
 /** One warm lamp. It fades out before it is handed to another building, so nothing pops. */
@@ -68,7 +69,7 @@ export class Lighting {
     this.sky.groundColor.copy(mood.groundColor);
     this.sky.intensity = mood.skyPower;
     this.aimShadow(mood.sunDirection, target, distance);
-    this.updateGlows(state, mood, target, dt, elapsed);
+    this.updateGlows(state, mood, target, distance, dt, elapsed);
     for (const event of events) {
       if (event.type !== 'power' || event.power !== 'flare') continue;
       this.flare.position.set(event.at.x, 6, event.at.z);
@@ -80,7 +81,7 @@ export class Lighting {
   /** Fit the shadow map to the view, moving it in whole texels so edges do not crawl. */
   private aimShadow(direction: Vector3, target: Vec2, distance: number): void {
     // Quantised so zooming does not resize texels every frame.
-    const span = Math.ceil(MathUtils.clamp(distance * 0.72, 16, 58) / 6) * 6;
+    const span = Math.ceil(MathUtils.clamp(distance * 0.72, 7, 58) / 6) * 6;
     const { camera } = this.sun.shadow;
     if (camera.right !== span) {
       camera.left = camera.bottom = -span;
@@ -99,8 +100,10 @@ export class Lighting {
     this.sun.position.copy(this.anchor).addScaledVector(direction, 110);
   }
 
-  private updateGlows(state: Readonly<GameState>, mood: Mood, target: Vec2, dt: number, elapsed: number): void {
-    const wanted = this.chooseBuildings(state, target);
+  private updateGlows(state: Readonly<GameState>, mood: Mood, target: Vec2, distance: number, dt: number, elapsed: number): void {
+    /** 0..1 as the player leans in to look inside. */
+    const close = 1 - MathUtils.smoothstep(distance, 9, 15);
+    const wanted = this.chooseBuildings(state, target, close);
     const held = new Set(this.glows.map((glow) => glow.buildingId));
     const waiting = wanted.filter((building) => !held.has(building.id));
     const strength = MathUtils.lerp(0.4, 1, Math.max(mood.night, mood.storm * 0.7)) * (1 + mood.surge * 0.9);
@@ -115,10 +118,13 @@ export class Lighting {
       if (building && spec) {
         const centre = BUILDINGS[building.kind].size / 2;
         const tierBoost = building.kind === 'core' ? 1 + (state.tier - 1) * 0.3 : 1;
-        glow.light.position.set(building.tx + centre, spec.height, building.ty + centre);
+        glow.light.position.set(building.tx + centre, building.kind === 'habitat' ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, building.ty + centre);
         glow.light.color.copy(spec.colour);
+        // Up close, lamplight rather than furnace light, so that faces and fabrics keep their own colours.
+        const indoors = building.kind === 'habitat' ? close : 0;
+        glow.light.color.lerp(LAMPLIGHT, indoors);
         glow.light.distance = spec.reach * (1 + mood.surge * 0.25);
-        glow.light.intensity = spec.power * tierBoost * strength * glow.level * glow.flicker(elapsed);
+        glow.light.intensity = spec.power * tierBoost * strength * (1 - indoors * 0.4) * glow.level * glow.flicker(elapsed);
       } else {
         glow.light.intensity = 0;
       }
@@ -128,10 +134,12 @@ export class Lighting {
   }
 
   /** The lit buildings that matter most to what is on screen. */
-  private chooseBuildings(state: Readonly<GameState>, target: Vec2): Building[] {
+  private chooseBuildings(state: Readonly<GameState>, target: Vec2, close: number): Building[] {
     const score = (building: Building) => {
       const away = Math.hypot(building.tx - target.x, building.ty - target.z);
-      return (GLOWS[building.kind]?.rank ?? 0) / (1 + (away / 14) ** 2);
+      // The room being looked into must have its lamp lit, however busy the hold.
+      const watched = close > 0 && away < 6 ? 2000 * close / (1 + away) : 0;
+      return (GLOWS[building.kind]?.rank ?? 0) / (1 + (away / 14) ** 2) + watched;
     };
     return [...state.buildings.values()]
       .filter((building) => building.operational && GLOWS[building.kind])

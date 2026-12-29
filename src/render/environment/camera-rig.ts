@@ -3,9 +3,13 @@ import { MAP_SIZE } from '../../shared/config';
 import type { Vec2 } from '../../shared/types';
 
 const FOV = 34;
-const NEAREST = 15;
+/** Close enough for a portrait, or to pull up a stool at someone's table. */
+const NEAREST = 4.4;
+/** Below this the camera is among the people rather than above them. */
+const HOLD = 15;
 const FARTHEST = 88;
-/** Pitch below the horizon, close up and zoomed right out. */
+/** Pitch below the horizon at the three distances above. */
+const PITCH_INTIMATE = MathUtils.degToRad(25);
 const PITCH_NEAR = MathUtils.degToRad(29);
 const PITCH_FAR = MathUtils.degToRad(53);
 const START_YAW = Math.PI / 4;
@@ -76,8 +80,10 @@ export class CameraRig {
   update(dt: number, elapsed: number): void {
     for (const glide of [this.x, this.z, this.yaw, this.logDistance]) glide.step(dt);
     const distance = this.distance;
-    const zoomed = MathUtils.inverseLerp(Math.log(NEAREST), Math.log(FARTHEST), this.logDistance.value);
-    const pitch = MathUtils.lerp(PITCH_NEAR, PITCH_FAR, zoomed);
+    const zoomed = MathUtils.inverseLerp(Math.log(HOLD), Math.log(FARTHEST), this.logDistance.value);
+    /** 0 at arm's length from the hold, 1 at a portrait. */
+    const intimate = MathUtils.smoothstep(-this.logDistance.value, -Math.log(HOLD), -Math.log(NEAREST));
+    const pitch = zoomed >= 0 ? MathUtils.lerp(PITCH_NEAR, PITCH_FAR, zoomed) : MathUtils.lerp(PITCH_NEAR, PITCH_INTIMATE, intimate);
     const reach = Math.cos(pitch) * distance;
     const { camera } = this;
     camera.position.set(
@@ -86,6 +92,11 @@ export class CameraRig {
       this.z.value + Math.cos(this.yaw.value) * reach,
     );
     camera.lookAt(this.x.value, 0.6, this.z.value);
+    const near = MathUtils.clamp(distance * 0.066, 0.25, 1);
+    if (Math.abs(near - camera.near) > 0.002) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
 
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     if (this.trauma > 0) {

@@ -9,12 +9,14 @@ export interface Look {
   frost: number; glow: number; warm: number; flash: number;
   r: number; g: number; b: number;
   cut: number;
+  /** 0 whole .. 1 melted away. */
+  melt: number;
 }
-export const defaultLook = (): Look => ({ frost: 0, glow: 1, warm: 0, flash: 0, r: 1, g: 1, b: 1, cut: UNCUT });
+export const defaultLook = (): Look => ({ frost: 0, glow: 1, warm: 0, flash: 0, r: 1, g: 1, b: 1, cut: UNCUT, melt: 0 });
 
 export interface Part { geometry: BufferGeometry; surface: Surface }
 
-interface Slot { mesh: InstancedMesh; state: InstancedBufferAttribute; tint: InstancedBufferAttribute; count: number }
+interface Slot { mesh: InstancedMesh; state: InstancedBufferAttribute; tint: InstancedBufferAttribute; melt: InstancedBufferAttribute; count: number }
 
 /**
  * Immediate-mode instancing. Every frame, models push rigid parts by name; each distinct
@@ -38,6 +40,7 @@ export class PartBatch {
   }
 
   push(key: string, matrix: Matrix4, look: Look, ghost: boolean): void {
+    if (look.melt >= 0.995) return;
     const slotKey = ghost ? `ghost:${key}` : key;
     let slot = this.slots.get(slotKey);
     if (!slot || slot.count === slot.mesh.instanceMatrix.count) slot = this.grow(slotKey, key, ghost, slot);
@@ -45,14 +48,15 @@ export class PartBatch {
     matrix.toArray(slot.mesh.instanceMatrix.array as Float32Array, i * 16);
     slot.state.setXYZW(i, look.frost, look.glow, look.warm, look.flash);
     slot.tint.setXYZW(i, look.r, look.g, look.b, look.cut);
+    slot.melt.setX(i, look.melt);
   }
 
   end(): void {
-    for (const { mesh, state, tint, count } of this.slots.values()) {
+    for (const { mesh, state, tint, melt, count } of this.slots.values()) {
       mesh.count = count;
       mesh.visible = count > 0;
       if (!count) continue;
-      for (const [attr, size] of [[mesh.instanceMatrix, 16], [state, 4], [tint, 4]] as const) {
+      for (const [attr, size] of [[mesh.instanceMatrix, 16], [state, 4], [tint, 4], [melt, 1]] as const) {
         attr.clearUpdateRanges();
         attr.addUpdateRange(0, count * size);
         attr.needsUpdate = true;
@@ -68,6 +72,8 @@ export class PartBatch {
     const geometry = part.geometry.clone();
     const state = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
     const tint = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+    const melt = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage);
+    geometry.setAttribute('iMelt', melt);
     geometry.setAttribute('iState', state);
     geometry.setAttribute('iTint', tint);
     const surface = ghost && part.surface !== 'field' ? 'ghost' : part.surface;
@@ -81,11 +87,12 @@ export class PartBatch {
     } else {
       mesh.renderOrder = surface === 'ghost' ? 4 : 2;
     }
-    const slot: Slot = { mesh, state, tint, count: old?.count ?? 0 };
+    const slot: Slot = { mesh, state, tint, melt, count: old?.count ?? 0 };
     if (old) {
       (mesh.instanceMatrix.array as Float32Array).set(old.mesh.instanceMatrix.array);
       state.array.set(old.state.array);
       tint.array.set(old.tint.array);
+      melt.array.set(old.melt.array);
       this.scene.remove(old.mesh);
       old.mesh.geometry.dispose();
       old.mesh.dispose();
@@ -125,6 +132,7 @@ export class Pen {
   rotY(a: number): this { this.m.multiply(this.t.makeRotationY(a)); return this; }
   rotZ(a: number): this { this.m.multiply(this.t.makeRotationZ(a)); return this; }
   scale(x: number, y = x, z = x): this { this.m.multiply(this.t.makeScale(x, y, z)); return this; }
+  tint(c: readonly [number, number, number]): this { [this.look.r, this.look.g, this.look.b] = c; return this; }
   draw(key: string): this { this.batch.push(key, this.m, this.look, this.ghost); return this; }
   /** World position of a local point. The result is reused by the next call. */
   at(x: number, y: number, z: number): { x: number; y: number; z: number } {

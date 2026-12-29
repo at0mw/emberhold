@@ -1,7 +1,7 @@
 import { Ray, Vector3, type Camera, type Vector2 } from 'three';
 import { BUILDINGS, NODES } from '../../shared/config';
 import type { GameState } from '../../shared/types';
-import { actorModels, actorRadius, type Actors } from './actors';
+import { actorRadius, type Actors } from './actors';
 import { buildingModels } from './models/buildings';
 import { nodeModels } from './models/nodes';
 
@@ -20,12 +20,15 @@ export function pick(ndc: Vector2, camera: Camera, state: Readonly<GameState>, a
   let best: number | null = null, bestScore = 1;
   for (const v of actors.views.values()) {
     if (!state.units.has(v.id) && !state.enemies.has(v.id)) continue;
-    const r = actorRadius(v.kind);
-    foot.set(v.x, r * 0.5, v.z).applyMatrix4(camera.matrixWorldInverse);
+    if (v.hidden) continue;
+    const prone = v.downed !== null || v.pose.action === 'sleep';
+    // Someone lying down is a long, low target; make the fallen especially hard to miss.
+    const r = v.downed !== null ? 0.62 : prone ? 0.36 : actorRadius(v.kind);
+    foot.set(v.x, prone ? v.top * 0.6 : v.top * 0.1, v.z).applyMatrix4(camera.matrixWorldInverse);
     const depth = -foot.z;
     if (depth < 0.1) continue;
     foot.applyMatrix4(camera.projectionMatrix);
-    head.set(v.x, actorModels[v.kind].height - r * 0.5, v.z).project(camera);
+    head.set(v.x, prone ? v.top * 0.9 : v.top - r * 0.5, v.z).project(camera);
     const reach = (r * 1.1 * scaleY) / (isOrthographic(camera) ? 1 : depth) + SLACK;
     const score = segmentDistance(ndc.x * aspect, ndc.y, foot.x * aspect, foot.y, head.x * aspect, head.y) / reach;
     if (score < bestScore) { bestScore = score; best = v.id; }

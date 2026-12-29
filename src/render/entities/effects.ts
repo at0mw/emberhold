@@ -15,14 +15,25 @@ interface P3 { x: number; y: number; z: number }
 export class Effects {
   constructor(private fx: Fx, private debris: Debris) {}
 
-  handle(event: GameEvent, shot: { barrel: number; heading: number }): void {
+  /** `locate` finds a unit for events that carry no position. */
+  handle(event: GameEvent, shot: { barrel: number; heading: number }, locate: (unitId: number) => Vec2 | null): void {
     switch (event.type) {
       case 'shot': return this.shot(event.from, event.to, event.shooter, shot);
       case 'melee': return this.melee(event.at);
       case 'buildingPlaced': return this.puffRing(event.at, BUILDINGS[event.kind].size * 0.6, 12);
       case 'buildingComplete': return this.complete(event.kind, event.at);
       case 'buildingDestroyed': return this.collapse(event.kind, event.at);
-      case 'trained': return this.trained(event.at);
+      case 'equipped': return this.equipped(event.at);
+      case 'arrived': return this.arrived(event.at);
+      case 'paired': return this.hearts(event.at, 11);
+      case 'born': return this.sparkle(event.at, LIGHT.gold, 26);
+      case 'grownUp': return this.sparkle(event.at, LIGHT.amber, 18);
+      case 'revived': return this.revived(event.at);
+      case 'skillUp': {
+        const at = locate(event.unitId);
+        if (at) this.skillUp(at);
+        return;
+      }
       case 'power': return event.power === 'flare' ? this.flare(event.at) : this.overdrive(event.at);
       default: return;
     }
@@ -186,7 +197,45 @@ export class Effects {
     this.fx.burst(small ? 6 : 12 + size * 7, size * 0.8, 3.6, { x: at.x, y: 0.5, z: at.z, life: 1.2, size: 0.075, color: LIGHT.gold, fade: LIGHT.ember, gravity: 3.2, drag: 0.4 });
   }
 
-  private trained(at: Vec2): void {
+  /** Feet touch the snow of a new home. */
+  private arrived(at: Vec2): void {
+    this.shockwave(at.x, at.z, 1.6, 0.6, LIGHT.gold);
+    this.puffRing(at, 0.4, 10);
+    this.sparkle(at, LIGHT.gold, 8);
+  }
+
+  touchdown(at: Vec2): void {
+    this.shockwave(at.x, at.z, 4.5, 0.7, LIGHT.ember);
+    this.puffRing(at, 0.7, 22);
+    this.fx.burst(16, 2.4, 1.6, { x: at.x, y: 0.2, z: at.z, life: 1.6, size: 0.5, grow: 2.4, color: SNOW, alpha: 0.55, matter: 1, shape: Shape.Smoke, drag: 1.8 });
+    this.fx.animate(0.3, (k) => this.fx.glow(at.x, 0.4, at.z, 2.6 * (1 + k * 0.4), LIGHT.gold, 1 - k));
+    this.scorch(at.x, at.z, 1.1, 7);
+  }
+
+  hearts(at: Vec2, count: number): void {
+    for (let i = 0; i < count; i++) this.fx.after(i * 0.07, () => {
+      const a = Math.random() * 6.28, r = Math.random() * 0.45;
+      this.fx.spawn({ x: at.x + Math.cos(a) * r, y: 1.25 + Math.random() * 0.3, z: at.z + Math.sin(a) * r, vx: Math.cos(a) * 0.18, vz: Math.sin(a) * 0.18, vy: 0.5 + Math.random() * 0.35, life: 1.7, size: 0.1 + Math.random() * 0.07, grow: 1.25, color: [1.05, 0.03, 0.09], fade: [0.95, 0.05, 0.12], matter: 1, shape: Shape.Heart, angle: (Math.random() - 0.5) * 0.4 });
+    });
+  }
+
+  private sparkle(at: Vec2, c: RGB, count: number): void {
+    for (let i = 0; i < count; i++) this.fx.after(i * 0.035, () => {
+      const a = Math.random() * 6.28, r = 0.25 + Math.random() * 0.5;
+      this.fx.spawn({ x: at.x + Math.cos(a) * r, y: 0.4 + Math.random() * 1.1, z: at.z + Math.sin(a) * r, vy: 0.45, life: 0.9, size: 0.16 + Math.random() * 0.12, grow: 0.2, color: c, fade: LIGHT.gold, shape: Shape.Star, spin: 1.5 });
+    });
+  }
+
+  private revived(at: Vec2): void {
+    this.shockwave(at.x, at.z, 1.3, 0.6, LIGHT.green);
+    for (let i = 0; i < 5; i++) this.fx.after(i * 0.1, () => this.fx.spawn({ x: at.x + (Math.random() - 0.5) * 0.7, y: 0.6, z: at.z + (Math.random() - 0.5) * 0.7, vy: 0.8, life: 1.1, size: 0.11, color: LIGHT.green, matter: 0.6, shape: Shape.Cross }));
+  }
+
+  private skillUp(at: Vec2): void {
+    for (let i = 0; i < 3; i++) this.fx.after(i * 0.16, () => this.fx.spawn({ x: at.x, y: 1.35, z: at.z, vy: 0.6, life: 1.2, size: 0.2, color: LIGHT.gold, fade: LIGHT.amber, matter: 0.5, shape: Shape.Chevron }));
+  }
+
+  private equipped(at: Vec2): void {
     this.shockwave(at.x, at.z, 0.9, 0.45, LIGHT.gold);
     this.fx.burst(8, 0.5, 2, { x: at.x, y: 0.2, z: at.z, life: 0.8, size: 0.06, color: LIGHT.gold, fade: LIGHT.ember });
   }

@@ -10,37 +10,50 @@ export const uniforms = { uTime: { value: 0 } };
  * Per-instance inputs, written by PartBatch:
  *   iState = frost 0..1, glow multiplier, warm firelight 0..1, white hit flash 0..1
  *   iTint  = rgb for tintable surfaces, world height above which the model is cut away
+ *   iMelt  = 0 whole .. 1 melted away, from the top down
  */
 const VERTEX_PARS = /* glsl */ `
 attribute float glow;
 attribute vec4 iState;
 attribute vec4 iTint;
+attribute float iMelt;
 varying float vGlow;
+varying float vMelt;
 varying vec4 vState;
 varying vec4 vTint;
 varying vec3 vWPos;
 varying vec3 vWNormal;
 `;
 const VERTEX_MAIN = /* glsl */ `
-vGlow = glow; vState = iState; vTint = iTint;
+vGlow = glow; vMelt = iMelt; vState = iState; vTint = iTint;
 vWPos = (instanceMatrix * vec4(position, 1.0)).xyz;
 vWNormal = mat3(instanceMatrix) * normal;
 `;
-const FRAGMENT_PARS = /* glsl */ `
-uniform float uTime;
-varying float vGlow;
-varying vec4 vState;
-varying vec4 vTint;
-varying vec3 vWPos;
-varying vec3 vWNormal;
+const MELT_GLSL = /* glsl */ `
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise2(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash2(i), hash2(i + vec2(1,0)), f.x), mix(hash2(i + vec2(0,1)), hash2(i + 1.0), f.x), f.y);
 }
+/** How far a point is from melting: gone below 0. */
+float solidity(vec3 p, float melt) {
+  float fray = noise2(p.xz * 6.0 + p.y * 4.3) * 0.6 + noise2(p.xy * 15.0 + p.z * 13.0) * 0.4;
+  return fray * 0.4 + 0.6 * (1.0 - clamp((p.y - 0.3) / 2.6, 0.0, 1.0)) - melt * 1.01;
+}
 `;
+const FRAGMENT_PARS = /* glsl */ `
+uniform float uTime;
+varying float vMelt;
+varying float vGlow;
+varying vec4 vState;
+varying vec4 vTint;
+varying vec3 vWPos;
+varying vec3 vWNormal;
+${MELT_GLSL}`;
 const FRAGMENT_COLOR = /* glsl */ `
 if (vWPos.y > vTint.a) discard;
+float solid = vMelt > 0.0 ? solidity(vWPos, vMelt) : 1.0;
+if (solid < 0.0) discard;
 vec3 wn = normalize(vWNormal);
 float frost = vState.x;
 float lit = step(0.01, vGlow);
@@ -58,6 +71,7 @@ float low = 1.0 - smoothstep(0.0, 3.2, vWPos.y);
 totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.46, 0.16) * vState.z * (0.25 + 0.75 * low) * (1.0 - 0.6 * max(wn.y, 0.0));
 totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(1.5, 1.35, 1.2), vState.w * 0.6);
 totalEmissiveRadiance += vec3(1.6, 0.7, 0.2) * smoothstep(0.1, 0.0, vTint.a - vWPos.y);
+totalEmissiveRadiance += vec3(2.2, 0.85, 0.2) * smoothstep(0.05, 0.0, solid);
 `;
 
 type Patch = (shader: WebGLProgramParametersWithUniforms) => void;
@@ -151,16 +165,16 @@ export function createSurfaces(): Record<Surface, Material> {
   return { solid: solid(), glass: glass(), field: field(), ghost: ghost() };
 }
 
-/** Shadow material that respects the construction cut height. */
+/** Shadow material that respects the construction cut height and melting. */
 export function createShadowMaterial(): Material {
   const mat = new MeshDepthMaterial();
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 iTint; varying float vCut;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = iTint.a - (instanceMatrix * vec4(position, 1.0)).y;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 iTint; attribute float iMelt; varying float vCut; varying vec4 vMelting;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMelting = vec4((instanceMatrix * vec4(position, 1.0)).xyz, iMelt); vCut = iTint.a - vMelting.y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCut;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut < 0.0) discard;');
+      .replace('#include <common>', `#include <common>\nvarying float vCut; varying vec4 vMelting;\n${MELT_GLSL}`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut < 0.0 || (vMelting.w > 0.0 && solidity(vMelting.xyz, vMelting.w) < 0.0)) discard;');
   };
   return mat;
 }

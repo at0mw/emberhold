@@ -9,7 +9,7 @@ export const LIGHT = {
   rail: [2.6, 1.5, 0.6], ice: [0.55, 1.5, 2.3], frost: [0.75, 0.9, 1.05], red: [2.2, 0.25, 0.12], green: [0.5, 2.0, 0.6],
 } as const satisfies Record<string, RGB>;
 
-export enum Shape { Glow, Smoke, Shard, Star, Flake, Flame }
+export enum Shape { Glow, Smoke, Shard, Star, Flake, Flame, Heart, Chevron, Cross }
 
 export interface ParticleOptions {
   x: number; y: number; z: number;
@@ -28,15 +28,17 @@ export interface ParticleOptions {
   gravity?: number;
   drag?: number;
   spin?: number;
+  /** Starting angle; random by default. */
+  angle?: number;
   /** Fraction of the wind the particle picks up. */
   wind?: number;
   /** Bounce off the ground rather than sinking through it. */
   bounce?: boolean;
 }
 
-interface Particle extends Required<ParticleOptions> { age: number; angle: number }
+interface Particle extends Required<ParticleOptions> { age: number }
 
-export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc }
+export enum Ring { Solid, Dashed, Pool, Shock, Brackets, Reticle, Disc, Arc }
 
 const MAX_PARTICLES = 3500;
 
@@ -44,6 +46,8 @@ const MAX_PARTICLES = 3500;
 export class Fx {
   /** Ground wind, set each frame from the storm. */
   wind = 0.4;
+  /** Halo strength, turned down when the lens is close enough for them to fill the screen. */
+  bloom = 1;
   private particles: Particle[] = [];
   private free: Particle[] = [];
   private transients: { age: number; life: number; drawn: boolean; draw: (k: number) => void }[] = [];
@@ -72,7 +76,7 @@ export class Fx {
     p.color = o.color; p.fade = o.fade ?? o.color; p.alpha = o.alpha ?? 1;
     p.matter = o.matter ?? 0; p.shape = o.shape ?? Shape.Glow;
     p.gravity = o.gravity ?? 0; p.drag = o.drag ?? 0; p.spin = o.spin ?? 0; p.wind = o.wind ?? 0; p.bounce = o.bounce ?? false;
-    p.age = 0; p.angle = Math.random() * Math.PI * 2;
+    p.age = 0; p.angle = o.angle ?? ((o.shape ?? Shape.Glow) >= Shape.Heart ? 0 : Math.random() * Math.PI * 2);
     this.particles.push(p);
   }
 
@@ -97,15 +101,15 @@ export class Fx {
   after(delay: number, fn: () => void): void { this.animate(0, fn, delay); }
 
   glow(x: number, y: number, z: number, size: number, c: RGB, alpha = 1, shape = Shape.Glow, matter = 0, angle = 0): void {
-    this.sprites.push(x, y, z, size, c[0], c[1], c[2], alpha, shape, matter, angle);
+    this.sprites.push(x, y, z, size, c[0], c[1], c[2], shape === Shape.Glow && !matter ? alpha * this.bloom : alpha, shape, matter, angle);
   }
 
   /**
    * `param` is ring thickness in world units. `solidity` runs from 0 = light to 1 = paint; light
    * pools cover the ground a little by default, or pale blue snow would turn them pink.
    */
-  decal(style: Ring, x: number, z: number, radius: number, c: RGB, alpha: number, param = 0.1, solidity = style === Ring.Pool ? 0.6 : 0, lift = 0.04): void {
-    this.decals.push(x, lift, z, radius, param, c[0], c[1], c[2], alpha, style, solidity, 0);
+  decal(style: Ring, x: number, z: number, radius: number, c: RGB, alpha: number, param = 0.1, solidity = style === Ring.Pool ? 0.6 : 0, lift = 0.04, fill = 1): void {
+    this.decals.push(x, lift, z, radius, param, c[0], c[1], c[2], alpha, style, solidity, fill);
   }
 
   beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, width: number, c: RGB, alpha = 1): void {
@@ -191,6 +195,12 @@ const SPRITE = {
         float twig = smoothstep(0.11, 0.05, abs(q.y - abs(q.x - 0.5) * 0.9)) * step(0.5, q.x) * step(q.x, 0.82);
         a = max(arm, twig);
       }
+      else if (vS.x > 7.5) { vec2 q = abs(vP); a = step(max(q.x, q.y), 0.8) * step(min(q.x, q.y), 0.27); }
+      else if (vS.x > 6.5) { float up = vP.y + abs(vP.x) * 0.75; a = step(abs(vP.x), 0.75) * max(step(abs(up - 0.55), 0.17), step(abs(up - 0.02), 0.17)); }
+      else if (vS.x > 5.5) {
+        vec2 q = vec2(abs(vP.x) * 1.15, vP.y * 1.15 + 0.12 - sqrt(abs(vP.x)) * 0.62);
+        a = smoothstep(0.78, 0.7, length(q));
+      }
       else { a = smoothstep(1.0, 0.1, d + 0.25 * sin(vP.y * 5.0 + vS.z)); }
       if (a < 0.004) discard;
       a *= vC.a;
@@ -233,6 +243,7 @@ const DECAL = {
         a += band(d, r * fract(1.0 - uTime * 0.7), 0.08) * 0.6 + step(d, r) * 0.12;
         a += band(d, 0.35, 0.08);
       }
+      else if (vS.x > 6.5) { float turn = fract(0.25 - ang / 6.2831853); a = band(d, r, w) * mix(0.22, 1.0, step(turn, vS.z)); }
       else a = smoothstep(r, r * 0.85, d);
       a = min(a, 1.0) * vC.a;
       if (a < 0.003) discard;

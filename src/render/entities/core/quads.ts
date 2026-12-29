@@ -17,7 +17,7 @@ export class QuadBatch {
   private count = 0;
 
   constructor(scene: Scene, private capacity: number, layout: Record<string, number>, shader: { vertex: string; fragment: string },
-    options: { depthTest?: boolean; renderOrder: number; offset?: number }) {
+    options: { depthTest?: boolean; renderOrder: number; offset?: number; uniforms?: Record<string, { value: unknown }> }) {
     this.stride = Object.values(layout).reduce((a, b) => a + b, 0);
     this.buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * this.stride), this.stride);
     this.buffer.setUsage(DynamicDrawUsage);
@@ -31,7 +31,7 @@ export class QuadBatch {
       offset += size;
     }
     const material = new ShaderMaterial({
-      uniforms, vertexShader: pars + shader.vertex,
+      uniforms: { ...uniforms, ...options.uniforms }, vertexShader: pars + shader.vertex,
       fragmentShader: `uniform float uTime;\n${shader.fragment.replace('#output', '#include <tonemapping_fragment>\n#include <colorspace_fragment>')}`,
       transparent: true, side: DoubleSide, depthWrite: false, depthTest: options.depthTest ?? true,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,

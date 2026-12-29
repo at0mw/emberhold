@@ -5,6 +5,7 @@ import type { EntityLayer, Frame } from '../../shared/view';
 import { Actors } from './actors';
 import { Buildings } from './buildings';
 import { Fx } from './core/fx';
+import { Labels } from './core/labels';
 import { uniforms } from './core/materials';
 import { PartBatch, Pen } from './core/parts';
 import { Debris } from './debris';
@@ -17,6 +18,8 @@ import { unitModels } from './models/units';
 import { Nodes } from './nodes';
 import { Overlay } from './overlay';
 import { pick } from './pick';
+import { Pod, podParts } from './pod';
+import { View } from './view';
 
 /**
  * Everything that stands on the terrain. Models are redrawn from state each frame through
@@ -28,15 +31,19 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
     for (const model of Object.values(models)) batch.register(model.parts);
   }
   batch.register(props);
+  batch.register(podParts);
 
   const pen = new Pen(batch);
   const fx = new Fx(scene);
   const debris = new Debris(pen);
   const effects = new Effects(fx, debris);
-  const actors = new Actors(pen, fx, effects);
+  const labels = new Labels(scene);
+  const view = new View();
   const buildings = new Buildings(pen, fx, effects);
+  const actors = new Actors(pen, fx, effects, buildings);
+  const pod = new Pod(pen, fx, effects);
   const nodes = new Nodes(pen, fx);
-  const overlay = new Overlay(pen, fx, actors, buildings);
+  const overlay = new Overlay(pen, fx, labels, actors, buildings);
 
   const frustum = new Frustum(), viewProjection = new Matrix4(), sphere = new Sphere();
 
@@ -62,19 +69,24 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       clock += dt;
       const frame: Frame = { ...realFrame, dt, elapsed: clock };
       uniforms.uTime.value = clock;
+      fx.bloom = 1 - 0.55 * view.intimacy;
       fx.wind = 0.45 + state.weather.storm * 2.6;
       camera.updateMatrixWorld();
+      view.update(camera);
       frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
 
       batch.begin();
       fx.begin();
-      for (const event of frame.events) effects.handle(event, recoil(event));
-      nodes.update(state, frame, frustum, sphere);
-      buildings.update(state, frame);
-      actors.update(state, frame);
+      labels.begin();
+      for (const event of frame.events) effects.handle(event, recoil(event), (id) => actors.locate(id));
+      nodes.update(state, frame, frustum, sphere, view);
+      buildings.update(state, frame, session, view);
+      actors.update(state, frame, view);
+      pod.update(state, frame);
       debris.update(frame.dt);
-      overlay.update(game, session, realFrame.elapsed);
+      overlay.update(game, session, view, realFrame.elapsed, frame.dt);
       fx.end(frame.dt);
+      labels.end();
       batch.end();
     },
     pick: (ndc: Vector2, camera: Camera) => pick(ndc, camera, game.state, actors),

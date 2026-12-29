@@ -3,7 +3,7 @@ import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
 import { part } from './model';
-import { biped, type UnitModel } from './units';
+import { biped, type UnitModel } from './pose';
 
 /** Jagged crystal, growing along +y from its base. */
 function shard(s: Sculpt, r: number, h: number, put: Parameters<Sculpt['cone']>[4] & object, c: number = C.ice, glow = 0.12): void {

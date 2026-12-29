@@ -2,58 +2,11 @@ import { IcosahedronGeometry, Vector3 } from 'three';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
+import { armouryModel } from './armoury';
 import { coreModel } from './core';
 import { barrierModel, pylonModel, turretModel } from './defences';
+import { habitatModel } from './habitat';
 import { chimneySmoke, foundation, lampPost, lantern, part, snowdrift, window, type BuildingModel, type BuildingModels } from './model';
-
-const habitat: BuildingModel = {
-  height: 1.9,
-  parts: {
-    habitat: part((s) => {
-      foundation(s, 2);
-      // Log cabin on a plinth, padded with insulation panels.
-      s.block(1.42, 0.2, 1.3, C.steelDark, { y: 0.22, z: -0.1 }, 0.05);
-      for (let i = 0; i < 4; i++) s.block(1.42 - (i % 2) * 0.03, 0.19, 1.24, i % 2 ? C.timber : C.plank, { y: 0.4 + i * 0.175, z: -0.1 }, 0.055);
-      s.mirror((side) => { for (const z of [0.5, -0.7]) s.block(0.15, 0.78, 0.15, C.timberDark, { x: side * 0.68, y: 0.66, z }, 0.04); });
-      s.gable(1.36, 0.56, 1.18, C.timberLight, { y: 1.02, z: -0.1 });
-      // Steep roof under a fat snow cap.
-      s.mirror((side) => {
-        s.group({ x: side * 0.45, y: 1.3, z: -0.1, rz: side * -0.7 }, () => {
-          s.block(1.16, 0.09, 1.56, C.rust, {}, 0.03);
-          s.block(1.02, 0.17, 1.46, C.snow, { x: side * -0.04, y: 0.1 }, 0.08);
-        });
-        s.block(0.4, 0.16, 0.5, C.snow, { x: side * 0.72, y: 1.09, z: -0.35 + side * 0.25, rz: side * -0.7 }, 0.07);
-      });
-      s.block(0.3, 0.16, 1.5, C.snow, { y: 1.75, z: -0.1 }, 0.07);
-      // Porch, door and windows.
-      s.block(0.62, 0.1, 0.4, C.timberDark, { y: 0.2, z: 0.7 }, 0.03);
-      s.block(0.36, 0.56, 0.08, C.orange, { x: 0, y: 0.54, z: 0.54 }, 0.03).box(0.14, 0.14, 0.03, C.amber, { y: 0.66, z: 0.59, glow: 2.2 });
-      s.block(0.6, 0.06, 0.34, C.rust, { y: 0.92, z: 0.68, rx: 0.3 }, 0.02).block(0.56, 0.08, 0.3, C.snow, { y: 0.98, z: 0.67, rx: 0.3 }, 0.035);
-      lantern(s, { x: 0.27, y: 0.74, z: 0.66 }, 1.2);
-      s.mirror((side) => {
-        window(s, 0.22, 0.26, { x: side * 0.44, y: 0.68, z: 0.54 });
-        for (const z of [-0.42, 0.14]) window(s, 0.28, 0.28, { x: side * 0.72, y: 0.7, z, ry: side * Math.PI / 2 });
-      });
-      window(s, 0.2, 0.2, { y: 1.26, z: 0.5 });
-      window(s, 0.4, 0.28, { y: 0.7, z: -0.73, ry: Math.PI });
-      // Stove pipe, log pile, drift.
-      s.cyl(0.1, 0.1, 0.75, 7, C.iron, { x: 0.4, y: 1.7, z: -0.45 }).cyl(0.15, 0.12, 0.09, 7, C.copper, { x: 0.4, y: 2.08, z: -0.45 });
-      for (const [y, n] of [[0.24, 3], [0.38, 2]] as const) for (let i = 0; i < n; i++) {
-        s.cyl(0.075, 0.075, 0.42, 6, C.timberLight, { x: -0.82 + 0.0, y, z: 0.66 + (i - (n - 1) / 2) * 0.16, rz: Math.PI / 2 });
-      }
-      snowdrift(s, 0.3, { x: 0.78, y: 0.12, z: 0.76 });
-      snowdrift(s, 0.34, { x: -0.74, y: 0.1, z: -0.76, sy: 0.45 });
-    }),
-  },
-  draw(pen, { dt, on }, fx) {
-    pen.draw('habitat');
-    if (!fx || on < 0.05) return;
-    chimneySmoke(fx, pen.at(0.4, 2.12, -0.45), emitCount(2.6 * on, dt), 0.24, 0.1);
-    const p = pen.at(0, 0.6, 0.75);
-    fx.glow(p.x, p.y, p.z, 1.0, LIGHT.amber, 0.121 * on);
-    fx.decal(Ring.Pool, p.x, p.z, 2.4, LIGHT.amber, 0.104 * on);
-  },
-};
 
 const depot: BuildingModel = {
   height: 1.7,
@@ -187,65 +140,6 @@ const greenhouse: BuildingModel = {
   },
 };
 
-const barracks: BuildingModel = {
-  height: 2.6,
-  parts: {
-    barracks: part((s) => {
-      foundation(s, 3);
-      // Armoured hall.
-      s.block(2.1, 1.0, 2.0, C.steel, { x: -0.22, y: 0.65, z: -0.22 }, 0.12);
-      s.block(2.18, 0.2, 2.08, C.steelDark, { x: -0.22, y: 0.28, z: -0.22 }, 0.06).block(2.16, 0.12, 2.06, C.orange, { x: -0.22, y: 1.02, z: -0.22 }, 0.04);
-      s.gable(2.16, 0.72, 2.0, C.timber, { x: -0.22, y: 1.12, z: -0.22 });
-      s.mirror((side) => s.group({ x: -0.22 + side * 0.6, y: 1.48, z: -0.22, rz: side * -0.6 }, () => {
-        s.block(1.42, 0.1, 2.26, C.steelDark, {}, 0.03).block(1.24, 0.15, 2.12, C.snow, { x: side * -0.04, y: 0.1 }, 0.07);
-        for (const z of [-0.75, 0, 0.75]) s.block(1.46, 0.1, 0.12, C.rust, { y: 0.13, z }, 0.03);
-      }));
-      s.block(0.3, 0.16, 2.3, C.rust, { x: -0.22, y: 1.9, z: -0.22 }, 0.05);
-      // Blast door framed in light.
-      s.block(0.98, 0.84, 0.16, C.iron, { x: -0.22, y: 0.56, z: 0.78 }, 0.06).box(0.8, 0.7, 0.05, C.amber, { x: -0.22, y: 0.52, z: 0.85, glow: 1.8 });
-      s.mirror((side) => s.block(0.34, 0.66, 0.08, C.mustard, { x: -0.22 + side * 0.185, y: 0.5, z: 0.87 }, 0.03));
-      s.mirror((side) => s.box(0.3, 0.07, 0.03, C.iron, { x: -0.22 + side * 0.185, y: 0.36, z: 0.92, rz: side * 0.5 }));
-      s.box(0.42, 0.12, 0.05, C.lamp, { x: -0.22, y: 1.3, z: 0.8, glow: 2.2 }).cyl(0.16, 0.16, 0.06, 6, C.mustard, { x: -0.22, y: 1.55, z: 0.8, rx: Math.PI / 2 });
-      for (const z of [-0.8, -0.2, 0.4]) { window(s, 0.3, 0.2, { x: -1.29, y: 0.74, z, ry: -Math.PI / 2 }, C.iron); window(s, 0.3, 0.2, { x: 0.85, y: 0.74, z: z - 0.1, ry: Math.PI / 2 }, C.iron); }
-      window(s, 0.5, 0.22, { x: -0.22, y: 0.74, z: -1.24, ry: Math.PI }, C.iron);
-      // Corner watchtower.
-      s.group({ x: 1.02, z: 0.98 }, () => {
-        s.mirror((a) => s.mirror((b) => s.rod([a * 0.3, 0.1, b * 0.3], [a * 0.22, 1.5, b * 0.22], 0.05, C.timberDark)));
-        s.rod([-0.28, 0.4, 0.28], [0.26, 1.1, 0.24], 0.025, C.timberDark).rod([0.28, 0.4, 0.28], [-0.26, 1.1, 0.24], 0.025, C.timberDark);
-        s.block(0.7, 0.1, 0.7, C.timber, { y: 1.52 }, 0.03);
-        for (const [x, z, ry] of [[0, 0.31, 0], [0, -0.31, 0], [0.31, 0, Math.PI / 2], [-0.31, 0, Math.PI / 2]]) s.block(0.68, 0.24, 0.06, C.orange, { x, y: 1.7, z, ry }, 0.02);
-        s.mirror((a) => s.mirror((b) => s.box(0.05, 0.6, 0.05, C.timberDark, { x: a * 0.29, y: 1.95, z: b * 0.29 })));
-        s.cone(0.56, 0.4, 4, C.rust, { y: 2.4, ry: Math.PI / 4 }).cone(0.46, 0.34, 4, C.snow, { y: 2.5, ry: Math.PI / 4 });
-        s.cyl(0.1, 0.12, 0.18, 6, C.lamp, { y: 1.98, glow: 3.2 });
-      });
-      // Sandbags and a heater drum.
-      for (let i = 0; i < 4; i++) s.block(0.3, 0.14, 0.18, C.canvas, { x: -1.22 + i * 0.29, y: 0.22, z: 1.3, ry: hash(i) * 0.3 }, 0.06);
-      for (let i = 0; i < 3; i++) s.block(0.3, 0.14, 0.18, C.canvas, { x: -1.08 + i * 0.29, y: 0.35, z: 1.3, ry: -hash(i) * 0.3 }, 0.06);
-      s.cyl(0.13, 0.13, 0.3, 8, C.iron, { x: 0.4, y: 0.3, z: 1.2 }).cyl(0.11, 0.11, 0.04, 8, C.ember, { x: 0.4, y: 0.46, z: 1.2, glow: 3 });
-      s.cyl(0.1, 0.12, 0.7, 7, C.iron, { x: -0.8, y: 1.9, z: -0.8 }).cyl(0.15, 0.12, 0.1, 7, C.copper, { x: -0.8, y: 2.28, z: -0.8 });
-      s.cyl(0.025, 0.035, 1.9, 5, C.steelLight, { x: 1.1, y: 1.05, z: -1.1 });
-      snowdrift(s, 0.4, { x: 1.0, y: 0.1, z: -0.5, sy: 0.3 });
-    }),
-    // Banner, hinged at the pole.
-    'barracks.flag': part((s) => {
-      for (let i = 0; i < 4; i++) s.box(0.17, 0.42 - i * 0.03, 0.02, i === 1 || i === 2 ? C.mustard : C.orange, { x: 0.09 + i * 0.165, z: Math.sin(i * 1.4) * 0.03, ry: Math.cos(i * 1.4) * 0.25 });
-    }),
-  },
-  draw(pen, { t, dt, on, training }, fx) {
-    pen.draw('barracks');
-    pen.save().move(1.1, 1.74, -1.1).rotY(0.3 + Math.sin(t * 2.3) * 0.18).rotX(Math.sin(t * 3.1) * 0.08).draw('barracks.flag').restore();
-    if (!fx || on < 0.05) return;
-    chimneySmoke(fx, pen.at(-0.8, 2.35, -0.8), emitCount((training ? 5 : 2) * on, dt), 0.26, 0.3);
-    let p = pen.at(-0.22, 0.6, 1.05);
-    fx.glow(p.x, p.y, p.z, 1.2, LIGHT.amber, 0.138 * on);
-    fx.decal(Ring.Pool, p.x, p.z, 2.8, LIGHT.amber, 0.12 * on);
-    p = pen.at(1.02, 1.98, 0.98);
-    fx.glow(p.x, p.y, p.z, 0.8, LIGHT.gold, 0.22 * on);
-    p = pen.at(0.4, 0.55, 1.2);
-    for (let i = emitCount(7 * on, dt); i > 0; i--) fx.spawn({ ...p, vy: 0.7, life: 0.45, size: 0.14, grow: 0.3, color: LIGHT.gold, fade: LIGHT.ember, alpha: 0.7, shape: Shape.Flame });
-  },
-};
-
 const workshop: BuildingModel = {
   height: 3.2,
   parts: {
@@ -289,25 +183,25 @@ const workshop: BuildingModel = {
       s.rod([0, -0.1, 0], [0, -0.55, 0], 0.02, C.steelLight).block(0.16, 0.12, 0.12, C.mustard, { y: -0.58 }, 0.03).torus(0.07, 0.025, C.steelLight, { y: -0.7 }, 8, 4.4);
     }),
   },
-  draw(pen, { t, dt, on, training, trainProgress }, fx) {
+  draw(pen, { t, dt, on, fitting, fitProgress }, fx) {
     pen.draw('workshop');
-    const slide = on * (training ? Math.sin(t * 0.8) * 0.3 : Math.sin(t * 0.25) * 0.2);
+    const slide = on * (fitting ? Math.sin(t * 0.8) * 0.3 : Math.sin(t * 0.25) * 0.2);
     pen.save().move(0, 2.42, 1.12 + slide).draw('workshop.beam');
-    pen.move(training ? Math.sin(t * 1.3) * 0.7 : Math.sin(t * 0.3) * 1.1, 0, 0).draw('workshop.trolley').restore();
-    if (training && !pen.ghost) {
+    pen.move(fitting ? Math.sin(t * 1.3) * 0.7 : Math.sin(t * 0.3) * 1.1, 0, 0).draw('workshop.trolley').restore();
+    if (fitting && !pen.ghost) {
       // The walker being assembled rises on the pad.
       const cut = pen.look.cut;
-      pen.look.cut = 0.2 + trainProgress * 2.2;
+      pen.look.cut = 0.2 + fitProgress * 2.2;
       pen.save().move(-0.1, 0.2, 1.12).scale(0.85).move(0, 0.95, 0).draw('walker.torso').move(0.3, -0.05, 0).draw('walker.thigh').move(-0.6, 0, 0).draw('walker.thigh').restore();
       pen.look.cut = cut;
     }
     if (!fx || on < 0.05) return;
-    for (const x of [-1.35, -0.85]) chimneySmoke(fx, pen.at(x, 3.35, -1.5), emitCount((training ? 5 : 2) * on, dt), 0.32, 0.6);
+    for (const x of [-1.35, -0.85]) chimneySmoke(fx, pen.at(x, 3.35, -1.5), emitCount((fitting ? 5 : 2) * on, dt), 0.32, 0.6);
     const p = pen.at(-0.1, 0.7, 0.7);
     fx.glow(p.x, p.y, p.z, 1.7, LIGHT.ember, 0.132 * on);
     fx.decal(Ring.Pool, p.x, p.z + 0.4, 3.8, LIGHT.amber, 0.12 * on);
-    if (training && Math.sin(t * 7) > 0.2 && Math.random() < dt * 25) {
-      const w = pen.at(-0.1 + Math.sin(t * 1.3) * 0.5, 0.4 + trainProgress * 1.7, 1.4);
+    if (fitting && Math.sin(t * 7) > 0.2 && Math.random() < dt * 25) {
+      const w = pen.at(-0.1 + Math.sin(t * 1.3) * 0.5, 0.4 + fitProgress * 1.7, 1.4);
       fx.glow(w.x, w.y, w.z, 0.9, LIGHT.white, 0.9, Shape.Star);
       fx.burst(3, 1.3, 1.4, { ...w, life: 0.5, size: 0.05, color: LIGHT.gold, fade: LIGHT.ember, gravity: 5, bounce: true });
     }
@@ -315,6 +209,6 @@ const workshop: BuildingModel = {
 };
 
 export const buildingModels: BuildingModels = {
-  core: coreModel, habitat, depot, greenhouse, barracks, workshop,
+  core: coreModel, habitat: habitatModel, depot, greenhouse, barracks: armouryModel, workshop,
   pylon: pylonModel, turret: turretModel, barrier: barrierModel,
 };
