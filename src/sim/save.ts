@@ -1,6 +1,7 @@
 import { occupancyOf } from './walls';
-import { MAP_SIZE, NODES } from '../shared/config';
-import type { ResearchKind, NodeKind, ResourceNode } from '../shared/types';
+import { nothing } from './schedule';
+import { MAP_SIZE, NIGHT_START, NODES } from '../shared/config';
+import type { Load, ResearchKind, NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
 import { spreadAll } from './spring';
@@ -9,7 +10,7 @@ import { createRng } from './rng';
 import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 /** The oldest that can still be read. */
 export const OLDEST = 8;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
@@ -22,11 +23,11 @@ const NODE_KINDS = Object.keys(NODES) as NodeKind[];
  * caches. The checksum in front covers the text after it exactly.
  */
 export function writeWorld(w: World): string {
-  const { heat: _, thaw: __, explored, paved, units, enemies, buildings, nodes, stumps, sites, plans, burrows, ...state } = w.state;
+  const { heat: _, thaw: __, explored, paved, units, enemies, buildings, nodes, stumps, sites, loads, plans, burrows, ...state } = w.state;
   const world = JSON.stringify({
     state,
     units: [...units.values()], enemies: [...enemies.values()], buildings: [...buildings.values()],
-    sites: [...sites.values()], plans: [...plans.values()], burrows: [...burrows.values()], nodes: packNodes(nodes.values()),
+    sites: [...sites.values()], loads: [...loads.values()], plans: [...plans.values()], burrows: [...burrows.values()], nodes: packNodes(nodes.values()),
     stumps: [...stumps].flatMap(([tile, s]) => [tile, s.x, s.z, s.wait]),
     explored: packFlags(explored), paved: packFlags(paved),
     rng: w.rng.state(), peopleRng: w.peopleRng.state(), taken: [...w.taken], closeness: [...w.closeness],
@@ -45,6 +46,7 @@ export function readWorld(text: string): World | null {
     if (checksum(body) !== Number(found[2])) return null;
     const saved = JSON.parse(body, revive) as Saved;
     if (Number(found[1]) < 9) fromThreeAges(saved);
+    if (Number(found[1]) < 10) beforeStores(saved);
     return rebuild(saved);
   } catch {
     return null;
@@ -62,13 +64,20 @@ function fromThreeAges({ state }: Saved) {
   state.tier = isUnderWay ? 3 : 4;
 }
 
+/** Before version 10 nothing could be stolen, and every night began at the same hour. */
+function beforeStores(saved: Saved) {
+  saved.loads = [];
+  Object.assign(saved.waves, { hoard: 0, stolen: 0, taken: nothing() });
+  Object.assign(saved.state.weather, { duskAt: NIGHT_START, darkTomorrow: false });
+}
+
 type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'hearth' | 'fuelled' | 'hungry' | 'short' | 'saga' | 'fate' | 'seed' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
 const pickScalars = ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, fate, seed, heatDirty, nextId, lastAttackAlert, lastFreezeAlert }: World): Scalars =>
   ({ tick, waves, lanes, events, hearth, fuelled, hungry, short, saga, fate, seed, heatDirty, nextId, lastAttackAlert, lastFreezeAlert });
 
 interface Saved extends Scalars {
-  state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'stumps' | 'sites' | 'plans' | 'burrows'>;
-  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; plans: SimPlan[]; burrows: SimBurrow[];
+  state: Omit<World['state'], 'heat' | 'thaw' | 'explored' | 'paved' | 'units' | 'enemies' | 'buildings' | 'nodes' | 'stumps' | 'sites' | 'loads' | 'plans' | 'burrows'>;
+  units: SimUnit[]; enemies: SimEnemy[]; buildings: SimBuilding[]; sites: SimSite[]; loads: Load[]; plans: SimPlan[]; burrows: SimBurrow[];
   nodes: number[]; stumps: number[]; explored: number[]; paved: number[];
   rng: number; peopleRng: number; taken: string[]; closeness: [string, number][];
   navVersion: number; pathQueue: number[];
@@ -86,6 +95,7 @@ function rebuild(saved: Saved): World {
   state.enemies = byId(saved.enemies);
   state.buildings = byId(saved.buildings);
   state.sites = byId(saved.sites);
+  state.loads = byId(saved.loads);
   state.plans = byId(saved.plans);
   state.burrows = byId(saved.burrows);
   state.nodes = byId(unpackNodes(saved.nodes));

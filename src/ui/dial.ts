@@ -3,7 +3,7 @@ import { CLIMATE, DAY_LENGTH, NIGHT_START, SEASONS } from '../shared/config';
 import type { Component, HudContext } from './context';
 import { clock, degrees, h, setClass, setContent, setText, setVar } from './dom';
 import { icon } from './icons';
-import { isOmened, nextSeason, nightsAhead, SCALE, seasonLeft } from './times';
+import { count, DARK_TOMORROW, isOmened, nextSeason, nightsAhead, SCALE, seasonLeft } from './times';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RADIUS = 40;
@@ -13,6 +13,7 @@ const WAVE_WARNING_SECONDS = 20;
 
 /** Angle in degrees clockwise from the top; midday sits at the top of the dial. */
 const angleAt = (time: number) => (time - NIGHT_START / 2) * 360;
+const sky = (duskAt: number) => [arc('dial-night', duskAt + 0.012, 0.988, RADIUS), arc('dial-day', 0.012, duskAt - 0.012, RADIUS)];
 
 function arc(className: string, from: number, to: number, radius: number): SVGPathElement {
   const at = (time: number) => {
@@ -31,7 +32,7 @@ export function createDial({ state, tooltips }: HudContext): Component {
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('class', 'dial-ring');
   svg.setAttribute('aria-hidden', 'true');
-  svg.append(arc('dial-night', NIGHT_START + 0.012, 0.988, RADIUS), arc('dial-day', 0.012, NIGHT_START - 0.012, RADIUS));
+  let duskAt = 0;
 
   const day = h('b');
   const dayLabel = h('small', {}, 'Day');
@@ -54,12 +55,13 @@ export function createDial({ state, tooltips }: HudContext): Component {
   tooltips.attach(face, () => ({
     title: `Day ${state.weather.day}, ${SEASONS[state.season.kind].name}`, body: nightsAhead(state),
     facts: [`Day ${state.season.day} of ${state.season.length} in this season`, nextSeason(state.season), `Year ${state.season.year}`,
-      state.weather.isNight ? `Dawn in ${clock((1 - state.weather.timeOfDay) * DAY_LENGTH)}` : `Nightfall in ${clock((NIGHT_START - state.weather.timeOfDay) * DAY_LENGTH)}`],
+      state.weather.isNight ? `Dawn in ${clock((1 - state.weather.timeOfDay) * DAY_LENGTH)}` : `Nightfall in ${clock((state.weather.duskAt - state.weather.timeOfDay) * DAY_LENGTH)}`],
+    warning: state.weather.darkTomorrow ? DARK_TOMORROW : state.weather.duskAt < NIGHT_START ? 'A long dark. Night falls long before its time' : null,
   }));
   tooltips.attach(wave, () => ({
     title: isAtPeace(state) ? 'No raids' : `${state.wave.active || !state.weather.isNight ? 'Tonight' : 'This night'}: ${SCALE[state.wave.scale].name.toLowerCase()}`,
     body: state.deep.sealed ? 'The burrows are sealed. You can open them again under Great goals (Shift G).' : state.mode === 'peaceful' ? 'Nothing comes out of the burrows in this hold. Packs still sleep in the wilds.' : SCALE[state.wave.scale].about,
-    facts: state.wave.entries.length ? ['The arrows on the map point to where they climb out'] : [],
+    facts: state.wave.active ? ['At first light they run for their burrows, or burn', `${count(state.wave.enemiesRemaining, 'raider')} left`] : state.wave.entries.length ? ['The arrows on the map point to where they climb out'] : [],
     warning: isOmened(state) ? 'There are signs of a great raid tomorrow night' : null,
   }));
   tooltips.attach(cold, () => ({
@@ -91,6 +93,7 @@ export function createDial({ state, tooltips }: HudContext): Component {
     element: h('section', { class: 'almanac', label: 'Time and weather' }, wave, face, cold),
     update() {
       const { weather, wave: next } = state;
+      if (weather.duskAt !== duskAt) svg.replaceChildren(...sky(duskAt = weather.duskAt));
       setDay(weather.day);
       setPhase(SEASONS[state.season.kind].name);
       setTurning(nextSeason(state.season), () => [icon(state.season.next), nextSeason(state.season)]);
@@ -102,12 +105,12 @@ export function createDial({ state, tooltips }: HudContext): Component {
       setStorm(`${angleAt(weather.timeOfDay + stormIn).toFixed(0)}deg`);
 
       const quiet = next.scale === 'none' && !next.active;
-      const untilNight = (NIGHT_START - weather.timeOfDay) * DAY_LENGTH;
+      const untilNight = (weather.duskAt - weather.timeOfDay) * DAY_LENGTH;
       const omened = !next.active && isOmened(state);
-      setWaveLabel(next.active ? 'Hold the line' : weather.isNight ? 'Dawn in' : 'Nightfall in');
-      setWaveValue(next.active ? `${next.enemiesRemaining} left` : clock(weather.isNight ? (1 - weather.timeOfDay) * DAY_LENGTH : untilNight));
-      const word = isAtPeace(state) ? 'No raids' : omened ? 'Great raid tomorrow' : weather.isNight && !next.active && !quiet ? 'Raid beaten' : SCALE[next.scale].name;
-      const mark = omened ? 'warn' : word === 'Raid beaten' || word === 'No raids' ? 'calm' : SCALE[next.scale].icon;
+      setWaveLabel(next.active ? (weather.isNight ? 'Hold until dawn' : 'They run') : weather.isNight ? 'Dawn in' : 'Nightfall in');
+      setWaveValue(next.active && !weather.isNight ? `${next.enemiesRemaining} left` : clock(weather.isNight ? (1 - weather.timeOfDay) * DAY_LENGTH : untilNight));
+      const word = next.active ? (weather.isNight ? `${next.enemiesRemaining} left` : 'The sun is up') : isAtPeace(state) ? 'No raids' : weather.darkTomorrow && !weather.isNight ? 'Long dark tomorrow' : omened ? 'Great raid tomorrow' : weather.isNight && !next.active && !quiet ? 'Raid beaten' : SCALE[next.scale].name;
+      const mark = omened || word === 'Long dark tomorrow' ? 'warn' : word === 'Raid beaten' || word === 'No raids' ? 'calm' : SCALE[next.scale].icon;
       setScale(`${mark}${word}`, () => [icon(mark), word]);
       waveActive(next.active);
       greatSoon(omened || (next.scale === 'great' && (next.active || !weather.isNight)));

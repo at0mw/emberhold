@@ -61,6 +61,8 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
     case 'stormWarning': playSfx('storm'); break;
     case 'dawn': playSfx('dawn'); break;
     case 'underAttack': playSfx('alarm'); break;
+    case 'stolen': playSfx('alarm', event.at); break;
+    case 'darkness': playSfx('rumble'); break;
     case 'freezing': playSfx('freezing'); break;
     case 'coalLow': playSfx(event.secondsLeft <= EMBERS.warnings[1] ? 'coalCritical' : 'coalLow'); break;
     case 'relit': playSfx('ignite'); break;
@@ -79,7 +81,7 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
     case 'gameOver': playSfx('lost'); break;
     // Nightfall shares its moment with waveIncoming's horn; storm start and end are carried by the wind itself.
     // The book fills in silence; its news has already been heard.
-    case 'fellSick': case 'storyWritten': case 'nightfall': case 'stormStart': case 'stormEnd': break;
+    case 'aftermath': case 'fellSick': case 'storyWritten': case 'nightfall': case 'stormStart': case 'stormEnd': break;
   }
 }
 

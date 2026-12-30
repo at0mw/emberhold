@@ -125,7 +125,7 @@ describe('the text itself', () => {
     const spoilt = [
       '', '{}', 'null', '[]', 'hello', '{"game":"emberhold"}', `{"game":"emberhold","version":${SAVE_VERSION},"check":0,"world":{}}`,
       text.slice(0, -1), text.slice(0, text.length / 2), text.slice(1), `${text} `, 
-      ...[SAVE_VERSION - 2, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
+      ...[SAVE_VERSION - 3, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
       text.replace('"wood":300', '"wood":999'), text.replace('"worker"', '"warden"'), text.replace(/\d/g, '7'),
     ];
     expect(spoilt.every((bad) => bad !== text)).toBe(true);

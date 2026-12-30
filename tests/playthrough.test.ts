@@ -45,8 +45,8 @@ it('doing nothing loses in the first few nights', () => {
     console.info(`idle seed ${seed}: ${h.state.status} on day ${h.state.weather.day}, wave ${h.state.wave.number}`);
     expect(h.state.status).toBe('lost');
     expect(h.state.wave.number).toBeGreaterThanOrEqual(2);
-    // The fourth night is a quiet one.
-    expect(h.state.wave.number).toBeLessThanOrEqual(5);
+    // The fourth night is a quiet one, and every dawn is a respite.
+    expect(h.state.wave.number).toBeLessThanOrEqual(6);
   }
 }, 120_000);
 
@@ -93,7 +93,9 @@ it('rewards careful exploring over recklessness', () => {
   };
   const careful = tally({ explore: 'carefully' }), reckless = tally({ explore: 'recklessly' });
   expect(careful.searched).toBeGreaterThan(30);
-  expect(reckless.days).toBeLessThan(careful.days);
+  expect(reckless.days).toBeLessThanOrEqual(careful.days);
+  expect(reckless.lost).toBeGreaterThan(careful.lost);
+  expect(reckless.searched).toBeLessThan(careful.searched);
 }, 240_000);
 
 it('keeps a crowded battle and long journeys across the whole map quick', () => {

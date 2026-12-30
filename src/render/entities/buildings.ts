@@ -1,3 +1,4 @@
+import { sum, whereGoodsLie, type Lying } from '../../shared/stores';
 import { BUILDINGS, knows, isWall, buildingHp, wallGrade } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
@@ -78,6 +79,7 @@ export class Buildings {
   /** People indoors, by building. */
   private guests = new Map<number, Unit[]>();
   private tier: Tier | null = null;
+  private lying!: Lying;
   /** Tiles that walls run on to. */
   private joins: ReadonlySet<string> = new Set();
   /** Walls with somebody up on them. */
@@ -93,6 +95,7 @@ export class Buildings {
   update(state: Readonly<GameState>, frame: Frame, session: Session, view: View): void {
     this.stamp++;
     this.guests.clear();
+    this.lying = whereGoodsLie(state);
     for (const unit of state.units.values()) {
       if (unit.insideId === null) continue;
       const inside = this.guests.get(unit.insideId);
@@ -217,6 +220,7 @@ export class Buildings {
     p.stage = b.kind === 'hearth' ? state.hearth.stage : 0;
     p.raising = b.kind === 'hearth' ? state.hearth.raising : null;
     p.pressing = damp(p.pressing, b.pressing && b.workerIds.length ? 1 : 0, 1.5, dt);
+    if (b.kind === 'depot') p.stocked = damp(p.stocked, built ? sum(this.lying.store) / this.lying.room : 0, 2, dt);
     p.digging = (b.kind === 'mine' || b.kind === 'study') && b.workerIds.length > 0;
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.

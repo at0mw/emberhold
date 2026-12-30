@@ -29,6 +29,8 @@ export const SCALE: Record<WaveInfo['scale'], { name: string; icon: string; abou
   great: { name: 'Great raid', icon: 'warn', about: 'Everything they have, champions among them. Bring everyone in, and arm whoever can hold a rifle.' },
 };
 
+export const DARK_TOMORROW = 'A long dark tomorrow. Night will fall long before its time';
+
 /** What the nights have to do with it, in a sentence. */
 export const nightsAhead = ({ mode, weather, deep }: Readonly<GameState>) => (deep.sealed ? 'The burrows are sealed. Nothing will come out of them unless you open them again.' : mode === 'peaceful' ? 'No raids in this hold. Only the cold and the wilds.' : `${weather.day > 1 ? `${count(weather.day - 1, 'night')} behind you. ` : ''}There is no last night: hold out for as long as you like.`);
 

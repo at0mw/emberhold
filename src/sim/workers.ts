@@ -2,6 +2,7 @@ import { BUILDINGS, carryLimit, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODE
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { dig, paceAt } from './deposits';
+import { fetch } from './loot';
 import { study } from './research';
 import { tendDome } from './domes';
 import { finishStage, isUnfinished, raise } from './greatHearth';
@@ -45,7 +46,7 @@ function subjectOf(order: Order): number | null {
 }
 
 /** The kinds of order that villagers find for themselves. */
-export const isWork = ({ type }: Order) => type === 'gather' || type === 'build' || type === 'farm' || type === 'pave';
+export const isWork = ({ type }: Order) => type === 'gather' || type === 'build' || type === 'farm' || type === 'pave' || type === 'fetch';
 
 export const goIdle = (u: SimUnit) => setOrder(u, { type: 'idle', post: { x: u.x, z: u.z } });
 
@@ -77,6 +78,7 @@ export function updateWorker(w: World, u: SimUnit) {
     case 'build': return build(w, u, order);
     case 'farm': return farm(w, u, order);
     case 'pave': return layRoad(w, u, order);
+    case 'fetch': return fetch(w, u, order);
     case 'move': return walkTo(w, u, order);
     default:
       u.activity = 'idle';

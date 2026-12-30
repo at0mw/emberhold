@@ -1,4 +1,4 @@
-import { DAY_LENGTH, mealSize, NIGHT_START } from '../shared/config';
+import { DAY_LENGTH, mealSize } from '../shared/config';
 import { delve } from './below';
 import { sendHelp, tend, updateDowned } from './casualties';
 import { answerAlarm, updateTroop } from './combat';
@@ -101,7 +101,7 @@ function turnIn(w: World, u: SimUnit, tick: number) {
 export function isCurfewed(w: World, u: SimUnit) {
   const { curfew, weather } = w.state;
   return curfew && weather.isNight && (w.fuelled || !isDigger(u)) && fitsIndoors(u)
-    && u.orderedAt < (weather.day - 1 + NIGHT_START) * DAY_LENGTH;
+    && u.orderedAt < (weather.day - 1 + weather.duskAt) * DAY_LENGTH;
 }
 
 const isDigger = (u: SimUnit) => (isOwnMaster(u) ? u.priorities.coal !== 0 : u.order.type === 'gather' && u.order.kind === 'coalSeam');

@@ -1,4 +1,4 @@
-import { SEASONS } from '../shared/config';
+import { LONG_DARK, NIGHT_START, SEASONS } from '../shared/config';
 import type { Season, SeasonKind } from '../shared/types';
 import { smoothstep } from './geometry';
 
@@ -54,6 +54,18 @@ function drift(seed: number, year: number, i: number) {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return (((h ^ (h >>> 13)) >>> 0) / 4294967296) * 2 - 1;
 }
+
+/** Days into the year on which the first and second long dark may fall, and how many days they may come later. */
+const DARK_DAYS = [8, 11], DARK_SPREAD = 2;
+
+export function isLongDark(seed: number, day: number) {
+  const year = Math.floor((day - 1) / YEAR);
+  if (year + 1 < LONG_DARK.fromYear) return false;
+  const count = year + 1 >= LONG_DARK.twiceFromYear ? 2 : 1;
+  return DARK_DAYS.slice(0, count).some((from, i) => day === year * YEAR + from + Math.floor(((drift(seed, year, 20 + i) + 1) / 2) * (i ? 1 : DARK_SPREAD)));
+}
+/** Where in a day night falls. */
+export const duskOf = (seed: number, day: number) => (isLongDark(seed, day) ? LONG_DARK.duskAt : NIGHT_START);
 
 /** Days since the last blizzard began, and until the next will. */
 export function stormsAround(days: number, seed: number) {

@@ -1,5 +1,7 @@
 import { BUILDINGS, BURROWS, ENEMIES, MAX_RAIDERS, SEASONS, isWall } from '../shared/config';
 import type { Tier, Enemy, EnemyKind } from '../shared/types';
+import { sum } from '../shared/stores';
+import { nothing } from './schedule';
 import type { Scale } from './schedule';
 import { isAdult, isArmed, type World } from './world';
 
@@ -8,7 +10,7 @@ const WORTH: Record<EnemyKind, number> = { husk: 1, stalker: 1.8, breaker: 8 };
 const RANK_WORTH: Record<Enemy['rank'], number> = { 0: 1, 1: 2.2, 2: 5.5, 3: 9 };
 const SCALES: Record<Scale, number> = { none: 0, small: 0.55, raid: 1, great: 1.55 };
 /** Worth of an ordinary raid on a hold of strength 100, and how it grows: guns side by side count for more than one by one. */
-const MATCH = 62, GROWTH = 1.5;
+const MATCH = 120, GROWTH = 2;
 /** Nights that follow a guide, which nobody's raids stray further from than this. */
 const FIRST_YEAR = 10;
 const STRAY = { least: 0.55, most: 1.25 };
@@ -109,15 +111,17 @@ export function foretell(w: World, night: number, before: Scale): Scale {
   return roll < 0.28 ? 'none' : roll < 0.55 ? 'small' : 'raid';
 }
 
+export const killedSince = ({ state, waves }: World) => state.fallen.slice(waves.before?.fallen ?? 0).filter((f) => f.cause === 'killed').length;
+
 /** The morning after: how badly the night went decides how soon and how hard they come again. */
 export function takeStock(w: World) {
-  const { waves, state } = w;
+  const { waves } = w;
   if (!waves.before) return;
-  const { people, fallen, buildings } = waves.before;
-  const killed = state.fallen.slice(fallen).filter((f) => f.cause === 'killed').length;
-  const toll = killed / Math.max(1, people) + (waves.razed / Math.max(1, buildings)) * 0.6;
+  const { people, buildings } = waves.before, killed = killedSince(w);
+  const toll = killed / Math.max(1, people) + (waves.razed / Math.max(1, buildings)) * 0.6 + (sum(waves.taken) / Math.max(1, waves.hoard)) * 0.4;
   waves.before = null;
   waves.razed = 0;
+  waves.taken = nothing();
   if (toll === 0) waves.pressure = Math.min(PRESSURE.most, waves.pressure + PRESSURE.gain);
   else waves.pressure = Math.max(PRESSURE.least, waves.pressure * (1 - Math.min(0.5, toll * 1.6)));
   if (toll > 0.1) waves.breather = toll > 0.3 ? 3 : toll > 0.2 ? 2 : 1;

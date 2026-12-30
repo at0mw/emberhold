@@ -63,8 +63,8 @@ describe('the words', () => {
         read(lines.birth({ person: a, mother: woman, father: man, isFirst, sibling, isRaid, isStorm, population: 12 }));
       }
       for (const n of [0, 1, 2]) read(lines.grownUp(a, some(n)));
-      for (const isAlive of either) for (const lost of [0, 1, 2, 5]) for (const saved of [0, 1, 2]) for (const razed of [[], ['depot'], ['turret', 'turret', 'barrier', 'workshop']] as const) for (const isLight of either) for (const night of [1, 5, 10]) {
-        for (const hero of [null, { person: a, kills: 14, isAlive }]) read(lines.outcome({ number: night, enemies: 23, lost: some(lost), saved: some(saved), razed: [...razed], hero, isLight }));
+      for (const isAlive of either) for (const lost of [0, 1, 2, 5]) for (const saved of [0, 1, 2]) for (const razed of [[], ['depot'], ['turret', 'turret', 'barrier', 'workshop']] as const) for (const [isLight, fled, isRobbed] of [[false, 0, false], [true, 0, false], [true, 3, false], [true, 1, true], [false, 0, true]] as const) for (const night of [1, 5, 10]) {
+        for (const hero of [null, { person: a, kills: 14, isAlive }]) read(lines.outcome({ number: night, enemies: 23, lost: some(lost), saved: some(saved), razed: [...razed], hero, isLight, fled, isRobbed }));
       }
     }
     for (const guard of [null, all[0]]) read(lines.founding(all, guard));

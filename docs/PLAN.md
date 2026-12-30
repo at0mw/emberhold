@@ -160,7 +160,7 @@ Asked for by the owner: more kinds of wall, with solid walls apart from thermal 
 - **Comes by research**, one of the lines in round nine, which is best built first.
 - **To settle with the owner:** which kinds, and whether people can stand guard on top.
 
-## Round eight: hard nights, and mornings after (later)
+## Round eight: hard nights, and mornings after (built)
 From the owner, playing with cannons and walls: raids are still a bit easy, and when a defence does fail nothing stops the fall. It is on or off. The aim is the ground in between: nights that hurt, and holds that limp on and recover.
 
 - **Dawn ends the raid.** Today a raid lasts until its last raider is dead, whatever the hour. Instead, sunlight burns the frozen and the husks run for the nearest burrow, fast, dying on the way if they are slow. Losing the wall then means holding on until morning, not losing everything. Breakers and champions may stand the light a little longer.
@@ -176,7 +176,26 @@ From the owner, playing with cannons and walls: raids are still a bit easy, and 
 - **A morning after.** After a bad night comes a calmer day or two to mend and tend the wounded. `breather` in `src/sim/waves.ts` does some of this already; it must be shown to the player, and enough to matter.
 - **Told fairly.** How long until dawn is always on screen in a raid, and the story book remembers who held on.
 - **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
-- **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
+
+**As built.** Raids in `src/sim/waves.ts` and `raids.ts`, flight and targets in `enemies.ts`, theft and fetching in `loot.ts`, where goods lie in `src/shared/stores.ts`.
+
+- **Supplies are still one total.** Where they lie is worked out from it: the reserve in the Core first, then evenly in the storehouses up to their room (300 in the first age, 1200 in the last), and the rest in heaps by the Core. Heaps are quicker to rob. Nobody has to haul between stores.
+- **Only ordinary husks steal.** Each takes about 3% of what lies where it stands, 8 to 45. Once 35% of what there was at dusk has been taken they stop, and turn to breaking things. A storehouse that falls loses half of what was in it.
+- **Dropped goods** lie for two days. The nearest villager free to go fetches them, by day or once it is safe.
+- **At dawn** nobody else climbs out, and those about run half as fast again and burn after 2 seconds of sun, champions after 14, breakers after 18. Those that burn or get away are nobody's kill.
+- **The long dark** comes once a year from the second year and twice from the fourth. Night falls at 0.34 of the day, and raiders keep climbing out through the extra time. It is never quiet: a hold that was badly hurt just before gets a small raid.
+
+Measured with bots, 18 games of each kind to day 40, before and after. A hard night is one with somebody killed or three buildings gone; hard nights, deaths, buildings and supplies are for holds still standing at the end.
+
+| Kind of hold | Still standing | Hard nights of raids | Killed | Buildings lost | Supplies carried off |
+|---|---|---|---|---|---|
+| Grows steadily | 17, now 18 | 17 of 30, now 14 of 21 | 6, now 11 | 116, now 152 | 0, now 1200 |
+| Explores as well | 17, now 15 | 16 of 28, now 16 of 23 | 30, now 34 | 68, now 95 | 0, now 1160 |
+| Stays at ten people | 11, now 10 | 9 of 28, now 12 of 25 | 19, now 22 | 22, now 41 | 0, now 630 |
+
+There are fewer raids, probably because a bad night now buys more quiet ones. No hold fell before day 21.
+
+- **Settled with the owner:** the Core keeps a small reserve that cannot be stolen. The game as it comes is meant to be hard; an easy mode may be added later, and is not a priority.
 
 ## Round nine: research and five ages (built)
 From the owner: the ages run out far too soon for a game with no end, and the best thing about them, watching everything upgrade, might be better as something you research directly. Agreed: both. **Research improves one thing at a time; five ages are the rarer, bigger moments** when the whole hold changes.

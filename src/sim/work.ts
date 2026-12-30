@@ -5,6 +5,7 @@ import { comfortable, mealsPerDay } from './domes';
 import { isExplored } from './exploration';
 import { hasStudies } from './research';
 import { buildingCentre, buildingRect, CENTRE, distance, isTile, nodeRect, planRect, rectDistance, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
+import { updateLoads } from './loot';
 import { isUnfinished } from './greatHearth';
 import { findRoad, isNearHome as isRoadNearHome, wantsLayers } from './roads';
 import { freeFarmSlots, gatherOrder, goIdle, setOrder } from './workers';
@@ -72,6 +73,7 @@ export function updateWork(w: World) {
   if (w.tick % TICK_RATE !== 0) return;
   callHands(w);
   staffSites(w);
+  updateLoads(w);
 }
 
 /** Finds work for someone with none, and now and then thinks again about what they are doing. */
@@ -88,7 +90,7 @@ export function seekWork(w: World, u: SimUnit) {
   }
   const content = u.job !== null && isWorthwhile(w, u) && (u.job === 'coal' || !isUpToDig(w));
   // Whoever starts on a building sees it through, unless the fire is dying.
-  if (content && order.type === 'build' && w.fuelled) return;
+  if (content && (order.type === 'build' || order.type === 'fetch') && w.fuelled) return;
   const offers = offersFor(w, u).filter((o) => o.job === 'coal' || !isUpToDig(w));
   const current = offers.find((o) => o.job === u.job);
   const best = offers[0];
@@ -144,6 +146,7 @@ function isWorthwhile(w: World, u: SimUnit) {
     const node = nodes.get(order.nodeId!);
     return !!node && isSafe(w, node);
   }
+  if (order.type === 'fetch') { const load = w.state.loads.get(order.loadId); return !!load && isSafe(w, load); }
   if (order.type === 'pave') return order.tiles.length === 0 || isSafe(w, tileCentre(order.tiles[0]));
   if (order.type !== 'farm' && order.type !== 'build') return false;
   const b = buildings.get(order.buildingId);
@@ -151,7 +154,7 @@ function isWorthwhile(w: World, u: SimUnit) {
   return !!b && (order.type === 'farm' ? b.operational : isUnfinished(w, b) ? isSafe(w, buildingCentre(b)) : isCalm(w, b));
 }
 
-const isSafe = (w: World, at: Vec2) => w.enemyHash.nearest(at.x, at.z, SAFE_DISTANCE) === null;
+export const isSafe = (w: World, at: Vec2) => w.enemyHash.nearest(at.x, at.z, SAFE_DISTANCE) === null;
 const isNearHome = (at: Vec2) => distance(at, CENTRE) <= WORK_RADIUS;
 
 /** Everything someone could do now, what they would do first in front. */

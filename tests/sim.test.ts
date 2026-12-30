@@ -266,7 +266,10 @@ describe('movement', () => {
     bystander(h);
     const breached = () => h.events.some((e) => e.type === 'buildingDestroyed');
     const isInside = (e: Enemy) => e.x > tx - 3 && e.x < tx + 7 && e.z > ty - 3 && e.z < ty + 7;
-    h.run(waveTime(1) + 280, () => {
+    h.run(waveTime(1) + 18);
+    // They have until dawn, so the walls are worn already when they get there.
+    for (const b of h.buildings('barrier')) b.hp = 60;
+    h.run(38, () => {
       if (!breached()) expect([...h.state.enemies.values()].filter(isInside)).toHaveLength(0);
       return breached();
     });
@@ -339,7 +342,8 @@ describe('waves', () => {
       const h = harness(seed);
       for (let i = 0; i < guns; i++) armed(h);
       h.run(waveTime(1) + 70, () => h.events.some((e) => e.type === 'waveCleared'));
-      expect(h.state.kills, `seed ${seed}`).toBe(3);
+      // One may get away with an armful.
+      expect(h.state.kills, `seed ${seed}`).toBeGreaterThanOrEqual(2);
       expect(h.state.lost, `seed ${seed}`).toBe(0);
       expect(h.buildings('core')[0].hp).toBeGreaterThan(BUILDINGS.core.hp * 0.8);
       expect(h.events.filter((e) => e.type === 'waveIncoming')).toHaveLength(1);
@@ -364,6 +368,8 @@ describe('waves', () => {
   it('is lost when the core falls, after which nothing moves', () => {
     const h = harness();
     h.buildings('core')[0].hp = 1;
+    // With nothing lying about to steal, they turn on the Core itself.
+    Object.assign(h.state.stock, { food: 20, wood: 0, steel: 0, coal: 40 });
     // Or they would mend it.
     onlyDo(h);
     bystander(h);

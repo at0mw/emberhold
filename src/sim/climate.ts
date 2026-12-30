@@ -1,6 +1,6 @@
-import { CLIMATE, DAY_LENGTH, NIGHT_START, stormShare } from '../shared/config';
+import { CLIMATE, DAY_LENGTH, stormShare } from '../shared/config';
 import { smoothstep } from './geometry';
-import { seasonAt, seasonalChill, stormsAround, winterDepth } from './seasons';
+import { duskOf, isLongDark, seasonAt, seasonalChill, stormsAround, winterDepth } from './seasons';
 import { STORM_RAMP } from './tuning';
 import type { World } from './world';
 
@@ -10,7 +10,7 @@ export function updateClimate(w: World) {
   const { weather, time } = state;
   const day = Math.floor(time / DAY_LENGTH) + 1;
   const timeOfDay = (time / DAY_LENGTH) % 1;
-  const isNight = timeOfDay >= NIGHT_START;
+  const duskAt = duskOf(w.seed, day), isNight = timeOfDay >= duskAt;
 
   if (day !== weather.day) events.push({ type: 'dawn', day });
   if (isNight && !weather.isNight) events.push({ type: 'nightfall', day });
@@ -20,7 +20,10 @@ export function updateClimate(w: World) {
   const storm = stormAt(since);
   w.winter = winterDepth(days);
   const untilStorm = since < CLIMATE.stormDuration ? 0 : until;
-  if (day !== weather.day) turnSeason(w, days);
+  if (day !== weather.day) {
+    turnSeason(w, days);
+    for (const tomorrow of [false, true]) if (isLongDark(w.seed, day + (tomorrow ? 1 : 0))) events.push({ type: 'darkness', tomorrow });
+  }
   const wasUntil = weather.timeUntilStorm;
   if (time > 0) {
     if (untilStorm === 0 && wasUntil > 0) events.push({ type: 'stormStart' });
@@ -30,9 +33,11 @@ export function updateClimate(w: World) {
     }
   }
 
-  const nightness = smoothstep(NIGHT_START - 0.08, NIGHT_START + 0.04, timeOfDay) * (1 - smoothstep(0.93, 1, timeOfDay));
+  const nightness = smoothstep(duskAt - 0.08, duskAt + 0.04, timeOfDay) * (1 - smoothstep(0.93, 1, timeOfDay));
   weather.day = day;
   weather.timeOfDay = timeOfDay;
+  weather.duskAt = duskAt;
+  weather.darkTomorrow = isLongDark(w.seed, day + 1);
   weather.isNight = isNight;
   weather.storm = storm;
   weather.timeUntilStorm = untilStorm;

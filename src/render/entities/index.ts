@@ -20,6 +20,7 @@ import { nodeModels } from './models/nodes';
 import { props } from './models/props';
 import { siteModels } from './models/sites';
 import { unitModels } from './models/units';
+import { Loads } from './loads';
 import { Nodes } from './nodes';
 import { Overlay } from './overlay';
 import { Paving, pavingParts } from './paving';
@@ -60,6 +61,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const actors = new Actors(pen, fx, effects, buildings);
   const pod = new Pod(pen, fx, effects);
   const nodes = new Nodes(pen, fx);
+  const loads = new Loads(pen, fx);
   const paving = new Paving(pen, fx, streets);
   const sites = new Sites(pen, fx, labels, effects);
   const burrows = new Burrows(pen, fx, effects);
@@ -110,6 +112,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       }
       nodes.update(state, frame, view);
       paving.update(state, frame, view);
+      loads.update(state, view, clock);
       sites.update(state, frame, session, view, realFrame.elapsed);
       burrows.update(state, frame, view, session);
       plans.update(state, session, view, realFrame.elapsed);

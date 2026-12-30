@@ -4,7 +4,7 @@ import { reveal } from './exploration';
 import { rectDistance, type TileRect } from './geometry';
 import { spawnEnemy, DT, type SimBurrow, type SimEnemy, type World } from './world';
 import type { Spawn } from './schedule';
-import { isRaidDue, waveTime } from './waves';
+import { duskTime, isRaidDue } from './waves';
 
 /** Raiders come up this close to the middle, so that even the widest rises out of the hole itself. */
 const MOUTH = 1.1;
@@ -33,7 +33,7 @@ export const burrowAt = (w: World, { x, z }: Vec2): SimBurrow | undefined =>
 /** Tonight's rumble from shortly before nightfall until their last raider is out. */
 export function updateBurrows(w: World) {
   const { state, waves } = w;
-  const isNear = isRaidDue(w) && waveTime(waves.started + 1) - state.time <= BURROWS.warning;
+  const isNear = isRaidDue(w) && duskTime(w, waves.started + 1) - state.time <= BURROWS.warning;
   const burrows = [...state.burrows.values()];
   if (!isNear && !burrows.some((b) => b.stirring)) return;
   const busy = [...(isNear ? waves.upcoming : []), ...waves.pending.map((s) => s.entry)];

@@ -1,3 +1,4 @@
+import { KINDS } from '../shared/stores';
 import { toScreen, cameraAxes } from '../input/projection';
 import { ageName, newStudies } from '../shared/ages';
 import { costEntries } from '../input/entities';
@@ -5,18 +6,18 @@ import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
-import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH, isWall } from '../shared/config';
+import { BUILDINGS, BURROWS, CLIMATE, DAY_LENGTH, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH, isWall } from '../shared/config';
 import type { NextTier, GameEvent, ResearchKind, SeasonKind, Site, SkillKind, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
 import { fuelLeft, knownSeams } from '../input/fuel';
 import type { Beacon, Component, HudContext } from './context';
-import { button, degrees, h, setText } from './dom';
+import { button, clock, degrees, h, setText } from './dom';
 import { icon } from './icons';
 import { MILESTONES } from './milestones';
 import { describeEntries } from './minimap';
 import { bestShot } from './people';
-import { isOmen } from './times';
+import { count, isOmen } from './times';
 import { HAPPENING_ICON } from './happenings';
 import { face } from './portrait';
 
@@ -322,6 +323,17 @@ export function createAlerts(context: HudContext): Component {
     return true;
   }
 
+  /** What the night came to, and what comes of it. Nothing to tell of a clean one but the calm to come. */
+  function tellMorning({ fled, killed, razed, taken, quiet }: Extract<GameEvent, { type: 'aftermath' }>) {
+    const lost = KINDS.filter((kind) => taken[kind] >= 1).map((kind) => `${Math.round(taken[kind])} ${kind}`);
+    const cost = [...(killed ? [`${killed} dead`] : []), ...(razed ? [`${count(razed, 'building')} down`] : []), ...(lost.length ? [`${lost.join(', ')} gone`] : [])];
+    const news = [
+      cost.length ? `The night cost us: ${cost.join(', ')}` : fled ? 'We held until dawn and lost nothing' : '',
+      quiet && cost.length ? `They have had their fill. ${quiet === 1 ? 'Tonight' : `The next ${quiet} nights`} should be calmer` : '',
+    ].filter(Boolean);
+    if (news.length) toasts.show({ icon: cost.length ? 'warn' : 'calm', text: news.join('. '), tone: cost.length ? 'danger' : 'warm', key: 'morning', seconds: 14 });
+  }
+
   function handle(event: GameEvent, rescued: ReadonlySet<number>) {
     switch (event.type) {
       case 'nightfall':
@@ -339,10 +351,18 @@ export function createAlerts(context: HudContext): Component {
       }
       case 'waveCleared':
         for (const beacon of beacons) if (beacon.kind === 'wave') beacon.expires = 0;
-        return banners.show({ key: 'cleared', title: 'The hold stands', subtitle: 'The raid is broken', tone: 'warm' });
+        return banners.show({ key: 'cleared', title: 'The hold stands', subtitle: state.weather.isNight ? 'The raid is broken' : 'The sun has seen them off', tone: 'warm' });
       case 'dawn':
         if (event.day > 1 && state.season.day === 1) return banners.show({ key: 'dawn', title: SEASONS[state.season.kind].name, subtitle: TURNING[state.season.kind], tone: state.season.kind === 'mild' ? 'warm' : 'cold', seconds: 4.5 });
         return banners.show({ key: 'dawn', title: `Day ${event.day}`, subtitle: `${degrees(state.weather.ambient)} outside`, tone: 'warm', seconds: 3 });
+      case 'aftermath': return tellMorning(event);
+      case 'darkness':
+        return toasts.show(event.tomorrow
+          ? { icon: 'moon', text: 'The sun will hardly rise tomorrow. Night falls long before its time', tone: 'danger', key: 'dark', seconds: 16, action: 'Long dark tomorrow' }
+          : { icon: 'moon', text: `A long dark. Night falls in ${clock((state.weather.duskAt - state.weather.timeOfDay) * DAY_LENGTH)}`, tone: 'danger', key: 'dark', seconds: 12, replaces: true });
+      case 'stolen':
+        controller.lastAlert = { point: event.at, at: performance.now() };
+        return toasts.show({ icon: event.kind, text: `A thief is off with ${Math.round(event.amount)} ${event.kind}! Bring it down and it drops the lot`, tone: 'danger', point: event.at, key: 'stolen', quietFor: 12 });
       case 'quietNight':
         return banners.show({ key: 'night', title: 'A quiet night', subtitle: 'Nothing stirs in the burrows', tone: 'cold' });
       case 'hearthRaised':

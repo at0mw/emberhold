@@ -1,5 +1,5 @@
 import { matchSide, occupancyOf } from './walls';
-import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION, buildingHp } from '../shared/config';
+import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NIGHT_START, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION, buildingHp } from '../shared/config';
 import type {
   Building, BuildingKind, Burrow, Cost, DeepState, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
   Plan, Quest, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
@@ -14,6 +14,7 @@ import { createSchedule, type WaveSchedule } from './schedule';
 import { SpatialHash } from './spatial';
 import { createSaga, type Saga } from './story/saga';
 import { UNDER_ATTACK_THROTTLE } from './tuning';
+import { isStore, KINDS, whereGoodsLie } from '../shared/stores';
 import { createFate, type Fate } from './happenings/fate';
 
 export const DT = 1 / TICK_RATE;
@@ -61,6 +62,8 @@ export type Order =
   /** `tiles` still to lay before thinking again, `laid` 0..1 of the first of them, and the `last` one finished. */
   | { type: 'pave'; tiles: number[]; laid: number; last?: number; walking?: boolean }
   | { type: 'search'; siteId: number }
+  /** A load dropped by a thief. */
+  | { type: 'fetch'; loadId: number }
   /** To collapse a burrow or, if `deep`, to call up what is at the bottom of it. */
   | { type: 'delve'; burrowId: number; deep: boolean }
   /** Sent home by the player; lasts until the dawn after `day`. */
@@ -149,8 +152,10 @@ export interface SimEnemy extends Enemy, Mover {
   lair: { packId: number; at: Vec2 } | null;
   /** Middle of the burrow it came out of. With a `lair` as well it lives down there, and goes back when there is nobody to chase. */
   burrow: Vec2 | null;
-  /** Has lost interest and is on its way back down. */
-  leaving: boolean;
+  /** Seconds spent going through the hold's supplies. */
+  rummaging?: number;
+  /** The burrow it is running for. */
+  refuge?: Vec2 | null;
 }
 
 export interface SimBurrow extends Burrow {
@@ -268,8 +273,8 @@ export function createWorld(seed: number): World {
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(), stumps: new Map(),
       heat: new Float32Array(MAP_SIZE * MAP_SIZE), heatVersion: 0,
       explored: new Uint8Array(MAP_SIZE * MAP_SIZE), exploredVersion: 0, paved: new Uint8Array(MAP_SIZE * MAP_SIZE), pavedVersion: 0,
-      sites: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: EMBERS.startingTarget, steel: null },
-      weather: { timeOfDay: 0, day: 1, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
+      sites: new Map(), loads: new Map(), plans: new Map(), burrows: new Map(), story: [], targets: { food: null, wood: null, coal: EMBERS.startingTarget, steel: null },
+      weather: { timeOfDay: 0, day: 1, duskAt: NIGHT_START, darkTomorrow: false, isNight: false, storm: 0, timeUntilStorm: 0, ambient: 0 },
       wave: { number: 1, active: false, timeUntil: 0, entries: [], enemiesRemaining: 0, scale: 'raid' },
       powers: { overdrive: { cooldown: 0, active: 0 }, flare: { cooldown: 0, active: 0 } },
       kills: 0, lost: 0,
@@ -468,6 +473,19 @@ function crackHearth(w: World, b: SimBuilding): boolean {
   return true;
 }
 
+/** Of what was in a storehouse, lost with it. People save the rest. */
+const LOST_WITH_STORE = 0.5;
+
+/** Before it is gone, or it would hold nothing. */
+function spill(w: World) {
+  const { store } = whereGoodsLie(w.state);
+  for (const kind of KINDS) {
+    const lost = store[kind] * LOST_WITH_STORE;
+    w.state.stock[kind] -= lost;
+    w.waves.taken[kind] += lost;
+  }
+}
+
 export function hurtBuilding(w: World, b: SimBuilding, damage: number) {
   if (b.hp <= 0) return;
   b.hp -= damage;
@@ -478,6 +496,7 @@ export function hurtBuilding(w: World, b: SimBuilding, damage: number) {
   if (b.kind === 'hearth' && crackHearth(w, b)) return;
   b.hp = 0;
   w.waves.razed++;
+  if (isStore(b)) spill(w);
   removeBuilding(w, b);
   w.events.push({ type: 'buildingDestroyed', kind: b.kind, at });
 }

@@ -1,4 +1,4 @@
-import type { BuildingKind, GameState } from '../../../shared/types';
+import type { BuildingKind, GameState, ResourceKind } from '../../../shared/types';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
@@ -15,6 +15,12 @@ import { mineModel } from './mine';
 import { studyModel } from './study';
 import { gateModel, wallModel } from './walls';
 import { parkModel, treeModel } from './park';
+
+/** What piles up in front of a storehouse as it fills. */
+const STACKS: readonly (readonly [ResourceKind, number, number, number, number])[] = [
+  ['wood', -0.66, 0.22, 0.78, 0], ['food', -0.12, 0.22, 0.78, 0.15], ['steel', 0.3, 0.2, 0.84, 1.5], ['wood', -0.66, 0.48, 0.78, 0.05],
+  ['coal', -0.12, 0.44, 0.78, -0.1], ['steel', 0.3, 0.44, 0.84, 1.4], ['food', -0.6, 0.76, 0.78, 0.2], ['coal', -0.1, 0.66, 0.78, 0.3],
+];
 
 const depot: BuildingModel = {
   height: 1.7,
@@ -48,8 +54,13 @@ const depot: BuildingModel = {
       snowdrift(s, 0.3, { x: 0.3, y: 0.1, z: -0.84 });
     }),
   },
-  draw(pen, { on, tier }, fx) {
+  draw(pen, { on, tier, stocked }, fx) {
     dress(wear(pen, 'depot', tier), 'depot', tier);
+    // Filled from the back of the yard to the front, and then a second time on top.
+    for (let i = 0; i < Math.round(stocked * STACKS.length); i++) {
+      const [kind, x, y, z, turn] = STACKS[i];
+      pen.save().move(x, y, z).rotY(turn).draw(`carry.${kind}`).restore();
+    }
     if (!fx) return;
     const p = pen.at(-0.26, 0.9, 0.35);
     fx.glow(p.x, p.y, p.z, 1.1, LIGHT.amber, 0.154 * on);

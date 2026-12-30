@@ -1,14 +1,15 @@
-import { BARRIER, ENEMIES, RANKS, WALL_TOP, isWall } from '../shared/config';
+import { BARRIER, DAY_LENGTH, ENEMIES, RANKS, WALL_TOP, isWall } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { kingGone } from './below';
-import { climb } from './burrows';
+import { burrowAt, climb } from './burrows';
+import { dropLoot, isThief, isWorthRobbing, rob } from './loot';
 import { hurtUnit } from './casualties';
 import { buildingCentre, buildingRect, distance, rectDistance, inBounds, tileIndex } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
 import { returnToLair, ROAM, stir, wakePack } from './packs';
 import { wither } from './spring';
 import { blowTo, sightOf } from './woods';
-import { DT, healthOf, hurtBuilding, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
+import { DT, healthOf, hurtBuilding, isWarmAt, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
@@ -16,19 +17,22 @@ const LURE: Record<BuildingKind, number> = {
   park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 1, study: 1.1, wall: 0, gate: 0,
 };
 const EMITTER_LURE = 3;
+/** They wreck what stands around the Core before they turn on it. */
+const CORE_LURE = 1.6;
 /** Breakers are sent for whatever keeps the others out. */
 const BREAKER_LURE: Partial<Record<BuildingKind, number>> = { turret: 2.1, barrier: 0.2, wall: 0.2, gate: 0.2 };
-/** Stalkers go round the guns to what stands unwatched: in reach of a working one a place draws them this much less. */
-const GUARDED = 0.3, GUN_REACH = 9;
+/** They go round the guns to what stands unwatched: in reach of a working one a place draws them this much less. Breakers are sent for the guns themselves. */
+const WARY: Record<EnemyKind, number> = { husk: 0.6, stalker: 0.3, breaker: 1 }, GUN_REACH = 9;
+/** What stands outside the warmth draws them more, and goods more than fire. */
+const DARK = 1.35, PRIZE = 2.2;
 /** Distance at which prey is noticed. Breakers only care for walls and fires. */
 const SIGHT: Record<EnemyKind, number> = { husk: 4.5, stalker: 13, breaker: 0 };
 /** Creatures of the wilds hunt people and nothing else. */
 const WILD_SIGHT = 9, KING_SIGHT = 17;
 /** Seconds for which those from a burrow wait at its mouth for somebody to turn up. */
 const LINGER = 7;
-/** The last few alive at daybreak give up roaming and march on the Core, so no wave ends in a manhunt. */
-const STRAGGLERS = 5;
-const STRAGGLER_SIGHT = 3;
+/** By daylight they burn: this share of their health a second, once they have stood it for so long. They run faster than they came. */
+const SUN = { burn: 0.055, stands: 2, champion: 14, breaker: 18 }, FLIGHT = 1.45;
 /** The lit Core sears whatever claws at it, so the first night is survivable even by the unprepared. */
 const CORE_BURN = 2;
 const AGGRO_SECONDS = 3;
@@ -45,6 +49,7 @@ export function updateEnemies(w: World, tick: number) {
     if (climb(e)) continue;
     e.cooldown = Math.max(0, e.cooldown - DT);
     e.attacking = false;
+    if (e.leaving && !e.lair) { flee(w, e, tick); continue; }
     if ((tick + e.id) % LOOK_TICKS === 0) lookForPrey(w, e);
     const prey = e.targetUnit === null ? undefined : w.state.units.get(e.targetUnit);
     if (prey && !e.leaving && isPrey(prey) && w.state.time < e.aggroUntil) hunt(w, e, prey);
@@ -56,6 +61,34 @@ export function updateEnemies(w: World, tick: number) {
   }
 }
 
+/** Runs for the nearest burrow still open, with whatever it has. By night only thieves do. */
+function flee(w: World, e: SimEnemy, tick: number) {
+  const { weather } = w.state;
+  const inSun = weather.isNight ? 0 : weather.timeOfDay * DAY_LENGTH;
+  const stands = e.kind === 'breaker' ? SUN.breaker : e.rank > 1 ? SUN.champion : SUN.stands;
+  if (inSun > stands && (tick + e.id) % LOOK_TICKS === 0 && scorch(w, e, healthOf(e) * SUN.burn * LOOK_TICKS * DT)) return;
+  e.targetUnit = null;
+  e.speed = ENEMIES[e.kind].speed * FLIGHT;
+  if (!e.refuge || (burrowAt(w, e.refuge)?.closed ?? 1) > 0) {
+    const open = [...w.state.burrows.values()].filter((b) => b.closed === 0).sort((a, b) => distance(a, e) - distance(b, e))[0];
+    if (!open) return;
+    e.refuge = { x: open.x, z: open.z };
+  }
+  if (distance(e, e.refuge) < HOLE) { w.state.enemies.delete(e.id); return; }
+  if (!smashObstacle(w, e)) setGoal(w, e, { point: e.refuge });
+}
+/** Close enough to the middle of a burrow to be gone. */
+const HOLE = 1.3;
+
+/** Nobody's kill. Returns whether there is anything left. */
+function scorch(w: World, e: SimEnemy, damage: number): boolean {
+  if ((e.hp -= damage) > 0) return false;
+  dropLoot(w, e);
+  w.state.enemies.delete(e.id);
+  w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z } });
+  return true;
+}
+
 function goUnder(w: World, e: SimEnemy) {
   w.state.enemies.delete(e.id);
   if (e.id === w.state.deep.kingId) kingGone(w);
@@ -64,11 +97,9 @@ function goUnder(w: World, e: SimEnemy) {
 /** The frozen take no notice of children, the fallen or anyone behind a door. */
 const isPrey = (u: SimUnit) => u.kind !== 'child' && u.downed === null && !u.sheltered;
 
-const areStragglers = (w: World) => !w.state.weather.isNight && w.state.wave.enemiesRemaining <= STRAGGLERS;
-
 function lookForPrey(w: World, e: SimEnemy) {
   if (e.leaving || (e.lair && distance(e, e.lair.at) > ROAM)) return;
-  const sight = e.rank === 3 ? KING_SIGHT : e.lair ? WILD_SIGHT : areStragglers(w) ? Math.min(STRAGGLER_SIGHT, SIGHT[e.kind]) : SIGHT[e.kind];
+  const sight = e.rank === 3 ? KING_SIGHT : e.lair ? WILD_SIGHT : SIGHT[e.kind];
   if (sight === 0) return;
   const prey = w.unitHash.nearest(e.x, e.z, sight, (u) => isPrey(u) && distance(e, u) <= sightOf(w, u, sight));
   if (!prey) return;
@@ -108,6 +139,7 @@ function besiege(w: World, e: SimEnemy, tick: number) {
   if (!target) return;
   if (canStrike(e, target)) {
     clearGoal(e);
+    if (rob(w, e, target)) { faceToward(e, buildingCentre(target)); return; }
     strikeBuilding(w, e, target);
     return;
   }
@@ -147,14 +179,14 @@ function smashObstacle(w: World, e: SimEnemy) {
 }
 
 function chooseTarget(w: World, e: SimEnemy): SimBuilding | undefined {
-  const onlyCore = areStragglers(w);
-  const guns = e.kind === 'stalker' ? [...w.state.buildings.values()].filter((b) => b.kind === 'turret' && b.operational).map(buildingCentre) : [];
+  const wary = WARY[e.kind], guns = wary < 1 ? [...w.state.buildings.values()].filter((b) => b.kind === 'turret' && b.operational).map(buildingCentre) : [];
   let best: SimBuilding | undefined, bestScore = 0;
   for (const b of w.state.buildings.values()) {
-    if (onlyCore && b.kind !== 'core') continue;
+    const isPrize = isThief(e) && isWorthRobbing(w, b);
     const burning = b.operational && (b.kind === 'core' || b.kind === 'pylon');
     const at = buildingCentre(b), isGuarded = guns.some((gun) => distance(gun, at) < GUN_REACH);
-    const lure = ((e.kind === 'breaker' && BREAKER_LURE[b.kind]) || LURE[b.kind]) * (burning ? EMITTER_LURE : 1) * (isGuarded ? GUARDED : 1);
+    const lure = ((e.kind === 'breaker' && BREAKER_LURE[b.kind]) || (isPrize && PRIZE) || LURE[b.kind]) * (burning && !isPrize ? (b.kind === 'core' ? CORE_LURE : EMITTER_LURE) : 1) * (isGuarded ? wary : 1)
+      * (isWarmAt(w, at.x, at.z) ? 1 : DARK);
     // Each creature weighs each building slightly differently, so packs spread out.
     const taste = 0.8 + 0.4 * fraction(e.whim + b.id * 0.618);
     const loyalty = b.id === e.targetBuilding ? 1.25 : 1;
@@ -176,6 +208,7 @@ export function hurtEnemy(w: World, e: SimEnemy, damage: number, by: SimUnit | n
   e.hp -= damage;
   if (e.hp > 0) return false;
   e.hp = 0;
+  dropLoot(w, e);
   w.state.enemies.delete(e.id);
   w.state.kills++;
   w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z } });

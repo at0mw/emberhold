@@ -152,7 +152,12 @@ export interface Enemy {
   attacking: boolean;
   /** Tougher raiders, sent instead of ever more of them: 1 scarred, 2 a champion. 3 is the Hollow King alone. See RANKS. */
   rank: 0 | 1 | 2 | 3;
+  /** On its way back to a burrow, for good: with something of the hold's in its arms, or because the sun is up. */
+  leaving: boolean;
+  loot?: { kind: ResourceKind; amount: number } | null;
 }
+/** Dropped by a thief that was brought down. A villager fetches it, unless the snow covers it first. */
+export interface Load { id: number; x: number; z: number; kind: ResourceKind; amount: number; until: number }
 
 export interface Building {
   id: number;
@@ -211,6 +216,10 @@ export interface Weather {
   timeOfDay: number;
   /** 1-based. */
   day: number;
+  /** Where in today night falls: NIGHT_START, or much sooner on the day of a long dark. */
+  duskAt: number;
+  /** Whether a long dark comes tomorrow. */
+  darkTomorrow: boolean;
   isNight: boolean;
   /** 0 calm .. 1 full blizzard, smoothly ramped. */
   storm: number;
@@ -438,6 +447,7 @@ export interface GameState {
   paved: Uint8Array;
   pavedVersion: number;
   sites: Map<number, Site>;
+  loads: Map<number, Load>;
   plans: Map<number, Plan>;
   burrows: Map<number, Burrow>;
   /** The story book, oldest first. */
@@ -539,6 +549,12 @@ export type GameEvent =
   | { type: 'planted'; at: Vec2 }
   | { type: 'storyWritten'; entryId: number }
   | { type: 'waveCleared'; number: number }
+  /** A thief has got its arms full. */
+  | { type: 'stolen'; kind: ResourceKind; amount: number; at: Vec2 }
+  /** At dawn after a raid. `fled` were still there when the sun came up, `quiet` nights are to come. */
+  | { type: 'aftermath'; day: number; fled: number; killed: number; razed: number; taken: Stockpile; quiet: number }
+  /** A long dark was seen coming at dawn: the day before, or on the day. */
+  | { type: 'darkness'; tomorrow: boolean }
   | { type: 'stormWarning' | 'stormStart' | 'stormEnd' }
   | { type: 'nightfall' | 'dawn'; day: number }
   | { type: 'underAttack'; at: Vec2 }

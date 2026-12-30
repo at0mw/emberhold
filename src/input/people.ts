@@ -1,4 +1,4 @@
-import { BUILDINGS, BURROWS, DAY_LENGTH, NIGHT_START, UNITS } from '../shared/config';
+import { BUILDINGS, BURROWS, DAY_LENGTH, UNITS } from '../shared/config';
 import type { Building, GameState, Outfit, Person, Unit, UnitKind, Vec2 } from '../shared/types';
 
 type State = Readonly<GameState>;
@@ -13,7 +13,7 @@ export const isAlwaysOn = (unit: Unit) => unit.kind === 'walker' || (isSoldier(u
 const BACK_EARLY = BURROWS.warning + 15;
 /** Whether a soldier with nothing in hand is keeping watch, rather than wanting for work. */
 export const isOnWatch = ({ weather, wave }: State, unit: Unit) => isSoldier(unit)
-  && (isAlwaysOn(unit) || unit.waiting || wave.active || weather.isNight || (NIGHT_START - weather.timeOfDay) * DAY_LENGTH < BACK_EARLY);
+  && (isAlwaysOn(unit) || unit.waiting || wave.active || weather.isNight || (weather.duskAt - weather.timeOfDay) * DAY_LENGTH < BACK_EARLY);
 
 /** Children and the downed can be looked at, but not ordered about. */
 export const canAct = (unit: Pick<Unit, 'kind' | 'activity'>) => unit.kind !== 'child' && unit.activity !== 'downed';

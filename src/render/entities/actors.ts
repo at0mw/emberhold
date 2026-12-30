@@ -5,7 +5,7 @@ import { facing, LIP, moundHeight } from '../burrow-ground';
 import type { Buildings } from './buildings';
 import { Burrows } from './burrows';
 import { damp, dampAngle, isExplored, warmthAt } from './climate';
-import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
+import { emitCount, LIGHT, Shape, type Fx, Ring } from './core/fx';
 import { ramp } from './models/raiders';
 import { defaultLook, type Pen } from './core/parts';
 import { hash } from './core/sculpt';
@@ -125,6 +125,12 @@ export class Actors {
       v.dormant = e.dormant;
       v.pose.curl = e.dormant ? 1 : damp(v.pose.curl, 0, 9, frame.dt);
       v.frost = damp(v.frost, e.dormant ? 0.9 : 0, 3, frame.dt);
+      v.pose.carrying = e.loot?.kind ?? null;
+      // The one to bring down, even in the dark.
+      if (e.loot && view.sees(v.x, v.z, 1.5)) {
+        this.fx.decal(Ring.Solid, v.x, v.z, 0.62, LIGHT.amber, 0.7, 0.05);
+        this.fx.glow(v.x, 0.7, v.z, 0.8, LIGHT.amber, 0.12);
+      }
       v.top = actorModels[e.kind].height * RANKS[e.rank].size * (1 - v.pose.curl * 0.5) + v.lift - v.sunk;
     }
     for (const v of this.views.values()) {

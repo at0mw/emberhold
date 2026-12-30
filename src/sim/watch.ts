@@ -1,4 +1,4 @@
-import { BURROWS, DAY_LENGTH, NIGHT_START, WORK_RADIUS } from '../shared/config';
+import { BURROWS, DAY_LENGTH, WORK_RADIUS } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { buildingCentre, CENTRE, distance, tileAt, tileCentre } from './geometry';
 import { clearGoal } from './movement';
@@ -43,7 +43,7 @@ function isDue(w: World, u: SimUnit) {
   return left <= BURROWS.warning + TO_SPARE + (walk * WINDING) / u.speed;
 }
 
-const untilNightfall = ({ state: { time, weather } }: World) => (weather.day - 1 + NIGHT_START) * DAY_LENGTH - time;
+const untilNightfall = ({ state: { time, weather } }: World) => (weather.day - 1 + weather.duskAt) * DAY_LENGTH - time;
 
 /** On duty until morning. Those the player sent somewhere stay there. */
 function report(w: World, u: SimUnit) {

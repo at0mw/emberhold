@@ -77,6 +77,8 @@ export const husk: UnitModel = {
     const { raise, blow } = swing(pose, 1), breath = Math.sin(t * 2.1 + seed * 6) * 0.03 * (1 - limp), roll = Math.sin(stride);
     pen.rotZ(roll * 0.1 * pace).rotX(0.5 + pace * 0.1 + breath - raise * 0.42 + blow * 0.3 + curl * 0.75 - limp * 0.45).rotY(roll * 0.16 * pace - raise * 0.4 + blow * 0.35).draw('husk.torso');
     wearRank(pen, 'husk', pose);
+    // Whatever it has stolen rides on its back.
+    if (pose.carrying) pen.save().move(0, 0.38, -0.36).scale(1.25).draw(`carry.${pose.carrying}`).restore();
     // The head hangs from the front of the shoulders and always looks ahead.
     pen.save().move(0, 0.45, 0.2).rotX(-0.42 - pace * 0.08 + raise * 0.3 - blow * 0.2 + curl * 0.75 - limp * 0.5).rotY(Math.sin(t * 0.7 + seed * 9) * 0.3 * (1 - pace) * (1 - curl)).draw('husk.head');
     const hat = HATS[Math.floor(hash(seed * 17) * HATS.length)];

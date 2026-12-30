@@ -14,7 +14,7 @@ const SAMPLE = 5;
 /** What a Depot can dig deeper for, see DEEP_DIGGING. */
 export const RUNS_DEEP: Partial<Record<ResourceKind, boolean>> = { coal: true };
 
-/** `lasting` places never give out: a Depot stands by with the tools for it. */
+/** `lasting` places never give out: a Storehouse stands by with the tools for it. */
 export interface Nearby { left: number; places: number; lasting: number }
 
 /** Veins anyone has seen that no Mine stands on, the nearest first. */

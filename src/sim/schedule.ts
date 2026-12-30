@@ -1,4 +1,4 @@
-import type { Enemy, EnemyKind, Vec2, WaveInfo } from '../shared/types';
+import type { Enemy, EnemyKind, Stockpile, Vec2, WaveInfo } from '../shared/types';
 
 export type Scale = WaveInfo['scale'];
 /** `entry` is the middle of a burrow. */
@@ -25,10 +25,14 @@ export interface WaveSchedule {
   breather: number;
   /** Buildings torn down since the last raid began, and what there was then. */
   razed: number;
+  /** What there was to steal at dusk, how much has been carried off since, and what of it is gone for good. */
+  hoard: number; stolen: number; taken: Stockpile;
   before: { people: number; fallen: number; buildings: number } | null;
 }
 
+export const nothing = (): Stockpile => ({ food: 0, wood: 0, coal: 0, steel: 0 });
+
 export const createSchedule = (): WaveSchedule => ({
   started: 0, pending: [], upcoming: [], horde: { husk: 0, stalker: 0, breaker: 0 }, champions: 0, tonight: 'small', tomorrow: 'small', planned: 1,
-  greatOn: 10, certain: 0, pressure: 1, breather: 0, razed: 0, before: null,
+  greatOn: 10, certain: 0, pressure: 1, breather: 0, razed: 0, hoard: 0, stolen: 0, taken: nothing(), before: null,
 });

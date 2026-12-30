@@ -122,6 +122,8 @@ export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
 export const NIGHT_START = 0.62;
+/** Now and then the sun hardly comes up: night falls this early, and what comes out of the ground has all that time. Every year from the second, in the cold. */
+export const LONG_DARK = { duskAt: 0.34, fromYear: 2, twiceFromYear: 4 };
 export const MAX_POPULATION = 60;
 export const FOUNDERS = 5;
 export const FOUNDER_POOL = 10;
@@ -178,7 +180,7 @@ export interface Weapon { damage: number; range: number; cooldown: number; splas
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
   habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
-  depot: { name: 'Depot', description: 'Drop-off point. From the Furnace Age, one beside a coal seam digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
+  depot: { name: 'Storehouse', description: 'Keeps supplies off the snow, where a thief needs longer to get at them, and saves people the walk to the Core. From the Furnace Age, one beside a coal seam digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
   greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6, grows: 'food' },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
@@ -368,7 +370,7 @@ export const BARRIER = { burn: 2, burnFloor: 0.35, rechargePerSecond: 20, rechar
 /** Eaten in the mild days; more in winter. */
 export const FOOD_PER_PERSON_PER_DAY = 8;
 /**
- * Seams run out, but from the second age on a Depot within `reach` of one goes down after the rest: it then never gives out.
+ * Seams run out, but from the second age on a Storehouse within `reach` of one goes down after the rest: it then never gives out.
  * Below `dregs` of what it held, such a seam is dug at `pace` for the age. Steel for good comes from a Mine instead.
  */
 export const DEEP_DIGGING = { reach: 6, dregs: 0.15, pace: { 1: 0, 2: 0.55, 3: 0.7, 4: 0.85, 5: 1 } as Record<Tier, number> };

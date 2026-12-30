@@ -260,11 +260,14 @@ export const raid = (night: number, enemies: Record<EnemyKind, number>, entries:
 
 interface Outcome {
   number: number; enemies: number; lost: Person[]; saved: Person[]; razed: BuildingKind[];
-  hero: { person: Person; kills: number; isAlive: boolean } | null; isLight: boolean;
+  hero: { person: Person; kills: number; isAlive: boolean } | null;
+  /** Still about at first light, when they ran. */
+  fled: number; isRobbed: boolean; isLight: boolean;
 }
 
-export const outcome = ({ number: night, enemies, lost, saved, razed, hero, isLight }: Outcome) => {
-  const until = isLight ? ['It was daylight before the last of them fell', 'The sun was up by the time it was over'][night % 2]
+export const outcome = ({ number: night, enemies, lost, saved, razed, hero, isLight, fled, isRobbed }: Outcome) => {
+  const until = fled > 0 ? ['We held until the sun came up, and then they ran', 'First light sent the rest of them running for their holes'][night % 2]
+    : isLight ? ['It was daylight before the last of them fell', 'The sun was up by the time it was over'][night % 2]
     : ['The last of them fell before dawn', 'It was over while it was still dark', 'The shooting stopped well before morning'][night % 3];
   const deed = hero ? `${hero.person.first} put down ${number(hero.kills)} of them` : null;
   const ruins = razed.length > 0 ? `They tore down ${buildings(razed)}` : null;
@@ -282,7 +285,14 @@ export const outcome = ({ number: night, enemies, lost, saved, razed, hero, isLi
       `${until}. ${capital(names(saved))} went down and got up again, and nobody was lost.`,
       `Everyone lived through the ${ordinal(night)} night, though it was close for ${names(saved)}.${ruins ? ` ${ruins}.` : ''}`,
       `${deed ?? until}, ${saved.length === 1 ? `${saved[0].first} was` : `${names(saved)} were`} carried in, and by the end of it all of us were still here.`,
-      `A hard night for ${names(saved)}, but not the last. ${deed ? `${deed}.` : `All ${number(enemies)} of the frozen are dead.`}`,
+      `A hard night for ${names(saved)}, but not the last. ${deed ? `${deed}.` : fled > 0 ? 'What was left of them ran from the sun.' : `All ${number(enemies)} of the frozen are dead.`}`,
+    ];
+  }
+  if (isRobbed) {
+    return [
+      `${until}. Everybody is here, but the stores are lighter than they were at dusk.`,
+      `They came for the stores on the ${ordinal(night)} night, and got away with some of them. Nobody was lost.${ruins ? ` ${ruins}.` : ''}`,
+      `There were tracks from the stores to the burrows in the morning, deep ones, from carrying.${deed ? ` ${deed}, or there would have been more.` : ''}`,
     ];
   }
   if (razed.length > 0) {
@@ -294,7 +304,7 @@ export const outcome = ({ number: night, enemies, lost, saved, razed, hero, isLi
   }
   return [
     `${until}. ${deed ? `${deed}, and n` : 'N'}obody went down.`,
-    `All ${number(enemies)} are dead and all of us are not.${deed ? ` ${deed}.` : ''}`,
+    fled > 0 ? `${until}. All of us are here to see it.` : `All ${number(enemies)} are dead and all of us are not.${deed ? ` ${deed}.` : ''}`,
     `The ${ordinal(night)} night passed without a loss.${deed ? ` ${deed} and asked for seconds at supper.` : ''}`,
     `${deed ? `${deed}. ` : ''}By the end there was only trampled snow, and everybody answered the roll.`,
     `Not one person fell on the ${ordinal(night)} night.${hero && hero.kills > enemies * 0.4 ? ` That is mostly thanks to ${hero.person.first}, who put down ${number(hero.kills)}.` : ''}`,
@@ -367,8 +377,8 @@ const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> =
     `${who ? `${who} finished the first home` : 'The first home is finished'}. It is a small room with a warm floor, and people keep finding reasons to go in.`,
   ],
   depot: (at, who) => [
-    `${who ? `${who} put up` : 'The hold has'} a depot to the ${bearing(at)}, which takes a good few steps off every load.`,
-    `There is a depot to the ${bearing(at)} now. The path to it was trodden flat by evening.`,
+    `${who ? `${who} put up` : 'The hold has'} a storehouse to the ${bearing(at)}, which takes a good few steps off every load.`,
+    `There is a storehouse to the ${bearing(at)} now. The path to it was trodden flat by evening.`,
   ],
   greenhouse: (_at, who) => [
     `The first greenhouse is standing.${who ? ` ${who} fitted the last pane.` : ''} It smells of earth in there, and people breathe in twice.`,

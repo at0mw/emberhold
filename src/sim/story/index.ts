@@ -1,3 +1,4 @@
+import { sum } from '../../shared/stores';
 import { BURROWS, HEARTH } from '../../shared/config';
 import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResearchKind, ResourceNode, Vec2 } from '../../shared/types';
 import { buildingCentre, CENTRE, distance } from '../geometry';
@@ -258,6 +259,7 @@ function tell(w: World, e: GameEvent) {
       }
       return;
     }
+    case 'aftermath': if (saga.raid) saga.raid.dawn = { fled: e.fled, stolen: sum(e.taken) }; return;
     case 'waveCleared':
       buryTheRest(w);
       return tellOutcome(w);
@@ -335,7 +337,7 @@ function tellOutcome(w: World) {
   const lost = fallen.slice(raid.fallen).filter((f) => f.cause !== 'age');
   const saved = [...new Set(raid.saved)].filter((id) => units.has(id));
   write(w, 'raidWon', lost.length > 0 ? 'costly raid' : raid.downed.length > 0 ? 'hard raid' : raid.razed.length > 0 ? 'rough raid' : 'clean raid', lines.outcome({
-    number: raid.number, enemies: Object.values(w.waves.horde).reduce((a, b) => a + b, 0),
+    number: raid.number, fled: raid.dawn?.fled ?? 0, isRobbed: (raid.dawn?.stolen ?? sum(w.waves.taken)) >= 20, enemies: Object.values(w.waves.horde).reduce((a, b) => a + b, 0),
     lost: lost.map((f) => f.person), saved: saved.map((id) => units.get(id)!.person), razed: raid.razed,
     hero: hero && { person: hero.person, kills: hero.kills, isAlive: units.has(hero.id) }, isLight: !weather.isNight,
   }), { people: [...(hero ? [hero] : []), ...lost, ...saved.map((id) => ({ id })).filter((p) => p.id !== hero?.id)], at: CENTRE });

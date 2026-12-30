@@ -183,7 +183,7 @@ export const runningOut = (isWreck: boolean, at: Vec2, left: number, hasTools: b
   const what = isWreck ? 'wreck' : 'seam', where = `to the ${bearing(at)}`;
   const rest = left === 0 ? `It was the last good one near home.` : left === 1 ? 'There is one good one left near home.' : `There are ${number(left)} good ones left near home.`;
   const advice = isWreck ? 'A Mine on an iron vein would never leave us short.'
-    : hasTools ? `A Depot beside it would let us go down after the rest.` : `The rest lies deeper than our tools go. They say a Furnace Age forge could make better ones.`;
+    : hasTools ? `A storehouse beside it would let us go down after the rest.` : `The rest lies deeper than our tools go. They say a Furnace Age forge could make better ones.`;
   return [
     isWreck ? `The hauler ${where} is stripped nearly to the ribs. ${rest} ${advice}` : `The seam ${where} is more stone than coal now. ${rest} ${advice}`,
     `There is not much more to be had from the ${what} ${where}. ${rest} ${advice}`,
@@ -191,7 +191,7 @@ export const runningOut = (isWreck: boolean, at: Vec2, left: number, hasTools: b
 };
 
 export const deepSeam = (at: Vec2) => [
-  `The drill at the Depot broke through the floor of the seam to the ${bearing(at)}, and there is coal below it as far down as a lamp will go. It is slow work, but it will not run out.`,
+  `The drill at the storehouse broke through the floor of the seam to the ${bearing(at)}, and there is coal below it as far down as a lamp will go. It is slow work, but it will not run out.`,
 ];
 
 export const collapse = (at: Vec2, crew: Person[], nights: number) => {

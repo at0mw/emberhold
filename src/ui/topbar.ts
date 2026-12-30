@@ -2,6 +2,7 @@ import { fuelLeft, isDying } from '../input/fuel';
 import { EMBERS } from '../shared/config';
 import { isWaiting } from '../input/jobs';
 import { bareVeins, growing, nearby, RUNS_DEEP } from '../input/supplies';
+import { whereGoodsLie } from '../shared/stores';
 import type { ResourceKind } from '../shared/types';
 import { idleWorkers } from '../input/entities';
 import type { Component, HudContext } from './context';
@@ -33,7 +34,16 @@ export function createResources(context: HudContext): Component {
       ...(days !== null ? [`At this pace, ${days < 1 ? 'less than a day' : days > 20 ? 'more than 20 days' : `about ${count(Math.round(days), 'day')}`} of ${VERB[kind]} there`] : []),
       ...(kind === 'wood' && growing(state) > 0 ? [`${count(growing(state), 'young tree')} growing near home`] : []),
       ...(kind === 'steel' ? mineFacts() : []),
-      ...(lasting > 0 ? [`${lasting === 1 ? 'One has' : `${lasting} have`} a Depot close by, and will never run out`] : RUNS_DEEP[kind] && places > 0 ? [`${state.tier > 1 ? 'A' : 'From the Furnace Age, a'} Depot beside one keeps it going for good`] : [])];
+      ...(lasting > 0 ? [`${lasting === 1 ? 'One has' : `${lasting} have`} a Storehouse close by, and will never run out`] : RUNS_DEEP[kind] && places > 0 ? [`${state.tier > 1 ? 'A' : 'From the Furnace Age, a'} Storehouse beside one keeps it going for good`] : [])];
+  }
+  /** Where it lies, for whoever wonders what a thief could get at. */
+  function storeFacts(kind: ResourceKind): string[] {
+    const { reserve, yard, store, stores } = whereGoodsLie(state), some = (n: number) => Math.round(n);
+    return [
+      ...(some(reserve[kind]) ? [`${some(reserve[kind])} safe inside the Core`] : []),
+      ...(some(store[kind] * stores) ? [`${some(store[kind] * stores)} in ${count(stores, 'storehouse')}`] : []),
+      ...(some(yard[kind]) ? [`${some(yard[kind])} in the open by the Core, easy to steal`] : []),
+    ];
   }
   function mineFacts(): string[] {
     const mines = [...state.buildings.values()].filter((b) => b.kind === 'mine' && b.progress >= 1).length, bare = bareVeins(state).length;
@@ -59,6 +69,7 @@ export function createResources(context: HudContext): Component {
       facts: [
         `${signed(income.perMinute(kind))} per minute`,
         ...(kind === 'coal' ? [`Burning ${Math.round(state.coalBurn * 60)}/min`, `Lasts ${Number.isFinite(fuelLeft(state)) ? clock(fuelLeft(state)) : 'indefinitely'}`] : []),
+        ...storeFacts(kind),
         ...groundFacts(kind),
         ...(state.targets[kind] !== null ? [`Keeping at least ${state.targets[kind]}`] : []), 'Click to set how much to keep',
       ],

@@ -15,7 +15,7 @@ export interface Saga {
   /** Day on which something that is only worth telling now and then was last told. */
   toldOn: Record<string, number>;
   /** The night's attack so far. */
-  raid: { number: number; kills: [number, number][]; fallen: number; downed: number[]; saved: number[]; razed: BuildingKind[] } | null;
+  raid: { number: number; kills: [number, number][]; fallen: number; downed: number[]; saved: number[]; razed: BuildingKind[]; /** Still about when the sun came up, and what they had taken by then. */ dawn?: { fled: number; stolen: number } } | null;
   /** People lost beyond those told of one by one, for one line about them all. */
   dead: { person: Person; id: number }[];
   /** People who went down from the cold in the current storm. */

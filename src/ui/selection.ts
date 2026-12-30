@@ -1,3 +1,4 @@
+import { KINDS, sum, whereGoodsLie } from '../shared/stores';
 import { ageNeeds, ageRefusal, hearthRefusal } from '../shared/ages';
 import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF, knows } from '../shared/config';
 import type { NextTier, Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
@@ -457,6 +458,10 @@ export function createSelection(context: HudContext): Component {
       return householdStory(residents, state, freeBeds(building));
     }
     if (isWall(building.kind)) return building.hp < buildingHp(state, building.kind) * 0.99 ? 'Damaged. Builders mend it once it is quiet' : building.kind === 'gate' ? 'Opens for your people, and only for them' : `${WALL_MADE_OF[wallGrade(state)]}. Nobody gets through, not even your own`;
+    if (building.kind === 'depot') {
+      const { store, room, yard } = whereGoodsLie(state), held = Math.round(sum(store)), kinds = KINDS.filter((kind) => store[kind] >= 1);
+      return `Holds ${held} of ${room}${kinds.length ? `: ${kinds.map((kind) => `${Math.round(store[kind])} ${kind}`).join(', ')}` : ''}.${sum(yard) >= 1 ? ` ${Math.round(sum(yard))} more lie in the open by the Core` : ''}`;
+    }
     if (building.kind === 'park') return 'Somewhere to sit under the lanterns';
     if (building.kind === 'tree') return 'Lit from dusk to dawn';
     if (building.outfitting.length) return `Fitting out ${state.units.get(building.outfitting[0].unitId)?.person.first ?? 'someone'}`;

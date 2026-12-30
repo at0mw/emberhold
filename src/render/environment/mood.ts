@@ -68,7 +68,9 @@ export class Mood {
     this.season.update(state, dt);
     this.spring = MathUtils.damp(this.spring, spring, 1.6, dt);
     const { timeOfDay, storm } = state.weather;
-    const time = MathUtils.euclideanModulo(timeOfDay, 1);
+    // On the day of a long dark the sun goes through its whole day in a hurry.
+    const at = MathUtils.euclideanModulo(timeOfDay, 1), { duskAt } = state.weather;
+    const time = at < duskAt ? (at / duskAt) * NIGHT_START : NIGHT_START + ((at - duskAt) / (1 - duskAt)) * (1 - NIGHT_START);
     const next = Math.max(1, KEYS.findIndex((k) => k.at > time));
     const a = KEYS[next - 1], b = KEYS[next];
     const t = MathUtils.smoothstep(time, a.at, b.at);
