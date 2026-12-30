@@ -4,6 +4,7 @@ import type { Candidate, GameState, Person, TraitKind } from '../src/shared/type
 import { createSimulation } from '../src/sim';
 import { createWorld } from '../src/sim/world';
 import { createChild, createFounders, createPassengers } from '../src/sim/people/generate';
+import { companyOf } from '../src/input/people';
 import { CENTRE, chooseFounders, harness, ids } from './helpers';
 
 const OPPOSITES: [TraitKind, TraitKind][] = [['hardy', 'frail'], ['thickBlooded', 'coldSensitive'], ['cheerful', 'gloomy']];
@@ -123,4 +124,15 @@ it('nobody in a founding pool could be mistaken for another', () => {
     const scarves = new Set(pool.map((p) => p.look.coat));
     expect(scarves.size).toBeGreaterThanOrEqual(6);
   }
+});
+
+describe('leafing through people', () => {
+  it('goes through those selected together, and otherwise through everyone of the same sort', () => {
+    const h = harness(1, true, true), ids = [...h.state.units.values()].filter((u) => u.kind === 'worker').map((u) => u.id);
+    expect(ids.length).toBeGreaterThan(2);
+    expect(companyOf(h.state, [ids[2], ids[0]], ids[0])).toEqual([ids[2], ids[0]]);
+    expect(companyOf(h.state, [ids[2], ids[0]], ids[1])).toEqual(ids);
+    expect(companyOf(h.state, [ids[0], 99999], ids[0])).toEqual(ids);
+    expect(companyOf(h.state, ids, 99999)).toEqual([]);
+  });
 });

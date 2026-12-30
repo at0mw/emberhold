@@ -11,10 +11,10 @@ import { wither } from './spring';
 import { blowTo, sightOf } from './woods';
 import { DT, healthOf, hurtBuilding, isWarmAt, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
-/** How strongly each structure draws the frozen; a burning emitter counts triple. */
+/** How strongly each structure draws the frozen; a burning emitter counts triple. A hole in the ground is nothing new to them: Mines stand far out, and without steel nothing else is built again. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 1, study: 1.1, wall: 0, gate: 0,
+  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 0.3, study: 1.1, wall: 0, gate: 0,
 };
 const EMITTER_LURE = 3;
 /** They wreck what stands around the Core before they turn on it. */

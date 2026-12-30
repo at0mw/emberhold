@@ -82,6 +82,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
         if (!repeat) session.heatOverlay = !session.heatOverlay;
         return;
       case 'Space': event.preventDefault(); if (!repeat) controller.toggleFreeze(); return;
+      case 'BracketLeft': case 'BracketRight': event.preventDefault(); controller.leaf(code === 'BracketLeft' ? -1 : 1); return;
       case 'Period': event.preventDefault(); controller.cycleIdle(shiftKey); return;
       case 'Delete': case 'Backspace': event.preventDefault(); if (!repeat) controller.requestDemolish(); return;
       case 'Equal': case 'NumpadAdd': session.speed = Math.min(3, session.speed + 1) as 1 | 2 | 3; return;

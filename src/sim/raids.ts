@@ -17,6 +17,7 @@ const STRAY = { least: 0.55, most: 1.25 };
 const GUIDED = 0.75, FIRST_WINTER = 0.82;
 /** Of husks, whoever else comes. */
 const FEWEST = 3;
+/** No hold draws more than the most, however rich. What sort of night it is and how the last ones went count after that, so that a hard-pressed hold is eased however big it is. */
 const LEAST = 14, MOST = 700;
 /** Beyond so many they come tougher rather than more numerous. */
 const CROWD = { from: 34, perNight: 0.7 };
@@ -56,7 +57,7 @@ export function strengthOf(w: World) {
 function budget(w: World, scale: Scale, night: number) {
   const { season } = w.state;
   const years = Math.min(HARDEST, 1 + (season.year - 1) * HARDER_PER_YEAR);
-  const match = MATCH * (strengthOf(w) / 100) ** GROWTH * w.waves.pressure * SEASONS[season.kind].raids * years * SCALES[scale];
+  const match = Math.min(MOST, MATCH * (strengthOf(w) / 100) ** GROWTH) * w.waves.pressure * SEASONS[season.kind].raids * years * SCALES[scale];
   if (night > FIRST_YEAR) return Math.max(LEAST * SCALES[scale], Math.min(MOST, match));
   // A little less while the first winter is a test of its own.
   const guide = worthOf(waveComposition(night)) * (scale === 'small' ? 0.8 : 1) * (night > 5 ? FIRST_WINTER : 1);
@@ -126,4 +127,4 @@ export function takeStock(w: World) {
   else waves.pressure = Math.max(PRESSURE.least, waves.pressure * (1 - Math.min(0.5, toll * 1.6)));
   if (toll > 0.1) waves.breather = toll > 0.3 ? 3 : toll > 0.2 ? 2 : 1;
 }
-const PRESSURE = { least: 0.55, most: 2.4, gain: 0.07 };
+const PRESSURE = { least: 0.35, most: 2.4, gain: 0.07 };

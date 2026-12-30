@@ -1,5 +1,5 @@
 /* ---- Main job ---- */
-.person { grid-template-areas: "face self gifts" "thoughts thoughts gifts" "family family family" "jobs jobs jobs" "actions actions actions"; }
+.person { grid-template-areas: "face self gifts" "thoughts thoughts gifts" "family family family" "jobs jobs jobs" "actions actions actions" "leaves leaves leaves"; }
 .jobs { grid-area: jobs; min-width: 0; }
 .many .jobs { margin-top: 0.6em; }
 .jobs-now { display: flex; align-items: center; gap: 0.7em; min-height: 1.75em; margin-bottom: 0.2em; }
@@ -153,3 +153,10 @@
   .jobs { flex-wrap: wrap; }
   .duties { order: -1; flex: 0 0 100%; margin-bottom: 0.3em; }
 }
+
+.leaves { grid-area: leaves; display: flex; align-items: center; gap: 0.5em; }
+.leaves > span { width: 5em; text-align: center; color: var(--muted); }
+.leaf-turn, .leaf-all { display: flex; align-items: center; justify-content: center; gap: 0.5em; min-height: 1.9em; padding: 0 0.7em; background: rgb(159 214 255 / 0.08); }
+.leaf-turn { width: 5em; font-size: 1.05em; font-weight: 700; }
+.leaf-turn:hover, .leaf-all:hover { background: rgb(255 196 107 / 0.18); }
+.leaf-all { margin-left: auto; }

@@ -9,7 +9,7 @@ import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnoug
 import { knownSeams, stokers } from './fuel';
 import { EVERYTHING, isHeld, isWaiting, prioritiseCommands, withMainJob } from './jobs';
 import { createErrands, type Heading } from './errands';
-import { canAct, canWork, freeBeds, isAlwaysOn, isSoldier } from './people';
+import { canAct, canWork, companyOf, freeBeds, isAlwaysOn, isSoldier } from './people';
 import { toScreen } from './projection';
 
 export type PingKind = 'move' | 'work' | 'attack' | 'search' | 'explore';
@@ -83,6 +83,12 @@ export interface Controller {
   isPlaying(): boolean;
   send(command: Command): boolean;
   select(ids: Iterable<number>, additive?: boolean): void;
+  /** Those the one selected person can be leafed through with, and whether they were selected together. */
+  company(): { ids: number[]; chosen: boolean };
+  /** On to the next of them, or back to the one before. */
+  leaf(by: 1 | -1): void;
+  /** Select all of them again. */
+  rejoin(): void;
   /** Select someone and look at them. */
   visit(id: number): void;
   /** Selected people who can take orders. 'hands' are those to put to work, villagers first: soldiers always on guard only if there is nobody else. */
@@ -168,6 +174,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
   let jobGiven = false;
   /** Selected just before a burrow was. */
   let chosen: number[] = [];
+  /** The last people selected together, for as long as it is one of them who is looked at. */
+  let together: number[] = [];
 
   const controller: Controller = {
     session, game, groups,
@@ -227,7 +235,26 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       session.placing = null;
       session.paving = null;
       session.woods = null;
+      const people = [...session.selection].filter((id) => state.units.has(id));
+      if (people.length > 1) together = people;
+      else if (!together.includes(people[0])) together = [];
       if (incoming.length) playSfx('select');
+    },
+
+    company() {
+      const [id] = session.selection;
+      const ids = session.selection.size === 1 ? companyOf(state, together, id) : [];
+      return { ids, chosen: ids.length > 1 && ids.every((other) => together.includes(other)) };
+    },
+
+    leaf(by) {
+      const { ids } = controller.company(), [id] = session.selection;
+      if (ids.length > 1) controller.select([ids[(ids.indexOf(id) + by + ids.length) % ids.length]]);
+    },
+
+    rejoin() {
+      const { ids, chosen: isChosen } = controller.company();
+      if (isChosen) controller.select(ids);
     },
 
     visit(id) {

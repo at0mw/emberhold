@@ -138,7 +138,7 @@ Built: the wall in timber, stone and plate, the gate, the Walls line of research
 
 - The walkway is built with the wall, on the side of the Core. Where that guess is wrong, as round an outpost, "Swap side" in the wall's panel moves it along the whole straight run. Building it by hand was considered and turned down as clutter (agreed with the owner).
 
-Still to do: braces and heated faces.
+Braces and heated faces come with round eleven, as research.
 
 Asked for by the owner: more kinds of wall, with solid walls apart from thermal barriers and far tougher. Today the Thermal Barrier (1,000 health, 8 steel) is the only wall there is, and does every job.
 
@@ -240,7 +240,7 @@ The names are agreed with the owner; what each age opens is a first draft. Days 
 
 What an age asks for is in `TIERS`, and the words for it in `src/shared/ages.ts`: goods, so many things studied (5, 13, 21), and any one of its deeds. The Furnace Age asks for goods alone.
 
-Left out for now, to be added if they are missed: homes that need no Core heat for a night, pipes under the roads, a sickbay, wall braces and heated faces, lights that show raiders sooner.
+Left out here and now planned: see round eleven.
 
 ### What moves
 - **Improvements that come with the age today** move to research: roads, comfort, and buildings changing one by one. The Core's own reach and heat stay with the age.
@@ -293,3 +293,37 @@ The plan it was built from:
 Best built before or with round eight, so that harder nights arrive together with a way back.
 
 **Settled with the owner:** going back to a save does not rule out achievements. One Fire gets a few of its own.
+
+## The final balance (done)
+Raids stopped being nights to remember and became a grind: from about day 14 nearly every one of them hurt the bots badly. Three things in `src/sim/raids.ts` and `enemies.ts` were behind it, and are changed.
+
+- **The most a raid can be worth** now applies to what the hold draws, before the sort of night and how the last nights went are counted in, and again at the end. Before, a hold of fifty overshot it so far that easing off did nothing, and a small raid could come close to a great one.
+- **Raids ease off further** for a hold that keeps being badly hurt (`PRESSURE.least` from 0.55 to 0.35). They grow with good nights as before.
+- **Mines draw raiders far less.** They stand far out, fell in nearly every raid, and without steel no gun is built again.
+
+Bots on 40 fresh maps, 8 for each style, before and after:
+
+| Kind of hold | Alive on day 50 | Buildings lost, days 31 to 40, storehouses aside |
+|---|---|---|
+| Grows steadily | 5, now 8 | 69, now 30 |
+| Explores as well | 6, now 6 | 34, now 27 |
+| Walls, guards on top | 5, now 6 | 30, now 6 |
+| Stays at about twelve people | 3, now 5 | 17, now 10 |
+| People find their own work | 6, now 6 | 64, now 38 |
+| All | 25, now 31 | |
+
+Eight games a style is few: only the total and the buildings say much. The buildings are for holds still standing. Still so: bots rarely have a night without any damage after day 10, small holds are the likeliest to fall, and no bot reached the Aurora Age by day 60, for which the King has to be beaten.
+
+## Round eleven: more to study (planned)
+Asked for by the owner. More steps for the lines there are, each one seen in the hold once it is known. The lists below are a first proposal.
+
+- **Homes: banked stoves.** Homes stay warm for one night without the Core or a pylon.
+- **Streets: pipes under the roads.** Paving close to a source of heat carries some of it along.
+- **Care: a sickbay.** A place where the ill and the wounded mend faster, and keep a fever from their housemates.
+- **Walls: braces.** Timber struts behind a wall, which then stands more blows, breakers' most of all.
+- **Walls: heated faces.** The outside of a wall glows and burns whoever claws at it, for coal while it does. Never the whole answer: barriers must stay worth building.
+- **Guns or walls: watch lights.** Lamps that show raiders sooner, so that guns and guards begin earlier.
+
+To settle while building: what each costs and which age it belongs to, whether the Aurora Age should then ask for more than 21 studies, and that none of them becomes a must.
+
+Beside this, small things for the hand: leafing through people one by one with [ and ] or the arrows on their card (done).

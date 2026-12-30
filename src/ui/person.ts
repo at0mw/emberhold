@@ -91,11 +91,21 @@ export function drawPerson(context: HudContext, unit: Unit) {
     return activityOf(now, controller);
   }
 
+  // At the bottom, which stays put from one person to the next, so that a click needs no aiming.
+  const place = h('span');
+  const setPlace = setText(place);
+  const back = button({ class: 'leaf-turn', label: 'The one before', onclick: () => controller.leaf(-1) }, '‹', h('kbd', {}, '['));
+  const on = button({ class: 'leaf-turn', label: 'The next one', onclick: () => controller.leaf(1) }, h('kbd', {}, ']'), '›');
+  const all = button({ class: 'leaf-all', onclick: () => controller.rejoin() }, icon('population'), 'Back to all of them');
+  const alone = setHidden(all);
+  const leaves = h('nav', { class: 'leaves', label: 'Others' }, back, place, on, all);
+  const only = setHidden(leaves);
+
   const element = h('div', { class: 'person' },
     button({ class: 'person-portrait', label: `Look at ${person.first}`, onclick: () => { const now = state.units.get(id); if (now) stage.focus(now); } }, frame.node),
     h('div', { class: 'person-self' }, h('h2', {}, person.first, ' ', h('span', {}, person.last), age), status, hp.node, warmth.node, morale.node, fever.node, growing?.node),
     h('div', { class: 'person-gifts' }, h('p', { class: 'story' }, person.story), child ? null : skills.node, traitChips(person.traits, tooltips)),
-    thoughts, family, jobs?.node, actions.node);
+    thoughts, family, jobs?.node, actions.node, leaves);
 
   return {
     nodes: [element],
@@ -122,6 +132,10 @@ export function drawPerson(context: HudContext, unit: Unit) {
       if (!child) skills.update(person);
       setFamily([person.homeId, person.partnerId, ...childrenOf(state, id).map((kid) => kid.id), ...person.parentIds.filter((parent) => state.units.has(parent))].join(), drawFamily);
       for (const { unit: find, set } of relations) { const relative = find(); if (relative) set(relative); }
+      const { ids, chosen } = controller.company();
+      only(ids.length < 2);
+      alone(!chosen);
+      setPlace(`${ids.indexOf(id) + 1} of ${ids.length}`);
       jobs?.update();
       actions.update();
     },

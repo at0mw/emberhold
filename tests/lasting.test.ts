@@ -61,6 +61,24 @@ describe('raids', () => {
       for (const ranks of Object.values(horde)) for (const n of ranks) expect(Number.isInteger(n) && n >= 0).toBe(true);
     }
   });
+
+  it('ease off for a hard-pressed hold however big and rich it is, and stay smaller on a small night', () => {
+    const w = inside(harness(1, true, true));
+    Object.assign(w.state.stock, { food: 9000, wood: 9000, coal: 9000, steel: 9000 });
+    w.state.hearth.stage = 5;
+    w.state.tier = 5;
+    const [someone] = [...w.state.units.values()].filter((u) => u.kind === 'worker');
+    w.state.weather.day = 45;
+    for (let id = 5000; id < 5160; id++) w.state.units.set(id, { ...someone, id });
+    const WORTH = { husk: 1, stalker: 1.8, breaker: 8 }, RANK = [1, 2.2, 5.5];
+    const worth = (scale: 'small' | 'raid', pressure: number) => {
+      w.waves.pressure = pressure;
+      return Object.entries(gather(w, scale, 45)).reduce((sum, [kind, ranks]) => sum + ranks.reduce((a, n, rank) => a + n * RANK[rank] * WORTH[kind as keyof typeof WORTH], 0), 0);
+    };
+    expect(strengthOf(w)).toBeGreaterThan(300);
+    expect(worth('raid', 0.35)).toBeLessThan(worth('raid', 1) * 0.5);
+    expect(worth('small', 0.8)).toBeLessThan(worth('raid', 0.8) * 0.75);
+  });
 });
 
 describe('seasons', () => {

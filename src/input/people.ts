@@ -3,6 +3,16 @@ import type { Building, GameState, Outfit, Person, Unit, UnitKind, Vec2 } from '
 
 type State = Readonly<GameState>;
 
+/** Those to leaf through from somebody: whoever was selected together with them, or else everyone of their sort. */
+export function companyOf({ units }: Pick<State, 'units'>, chosen: readonly number[], id: number): number[] {
+  const one = units.get(id);
+  if (!one) return [];
+  const together = chosen.filter((other) => units.has(other));
+  if (together.length > 1 && together.includes(id)) return together;
+  const sort = (unit: Unit) => (unit.kind === 'child' ? 0 : isSoldier(unit) ? 1 : 2);
+  return [...units.values()].filter((unit) => sort(unit) === sort(one)).map((unit) => unit.id);
+}
+
 export const isSoldier = (unit: Pick<Unit, 'kind'>) => unit.kind !== 'worker' && unit.kind !== 'child';
 /** Pilots are bolted into their walkers and children play; everyone else can hold a tool. */
 export const canWork = (unit: Pick<Unit, 'kind'>) => unit.kind !== 'child' && unit.kind !== 'walker';

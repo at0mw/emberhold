@@ -50,6 +50,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Click or drag  ·  double click', 'Select  ·  all of that kind'],
     ['V  ·  B', 'Villagers  ·  soldiers in view, twice for all'],
     ['Ctrl or Cmd + 1-9  ·  Alt + 1-9', 'Set a group  ·  call it up, twice to jump there'],
+    ['[  ·  ]', 'With one person selected: the one before  ·  the next'],
     ['Period', 'Next idle person, or one told to wait'],
     ['T  Y  U  ·  I', 'Arm: rifle, pyro, walker  ·  stand down'],
     ['J  ·  C', 'Assign a home  ·  go home'],
