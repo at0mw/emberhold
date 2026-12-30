@@ -1,4 +1,4 @@
-import { BUILDINGS, type BuildingDef, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS } from '../shared/config';
+import { BUILDINGS, type BuildingDef, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS, buildingHp, isWall } from '../shared/config';
 import type { JobKind, NodeKind, Priority, ResourceKind, ResourceNode, SkillKind, Vec2 } from '../shared/types';
 import { isCurfewed } from './behaviour';
 import { comfortable, mealsPerDay } from './domes';
@@ -242,10 +242,13 @@ export const nextSource = (w: World, u: SimUnit, kind: NodeKind, exclude?: numbe
 /** Bad damage first, then new buildings, then roads, then light damage. */
 const SITE_NEEDS = { bad: URGENT_REPAIR_NEED, site: BUILDING_NEED, light: REPAIR_NEED };
 
+/** Tiles further someone will walk to a stretch of wall about to fall than to a sound one. */
+const WORST_FIRST = 40;
+
 /** How a building wants working on, if it does. Barriers get most of the way by themselves. */
 function urgency(w: World, b: SimBuilding): keyof typeof SITE_NEEDS | null {
   if (isUnfinished(w, b)) return 'site';
-  const health = b.hp / BUILDINGS[b.kind].hp;
+  const health = b.hp / buildingHp(w.state, b.kind);
   if (health >= DEFENCE_DAMAGED) return null;
   if (b.kind === 'barrier') return health < WORTH_REPAIRING ? 'light' : null;
   if (health < BADLY_DAMAGED || b.kind === 'turret' || b.kind === 'barracks') return 'bad';
@@ -264,7 +267,9 @@ function findSite(w: World, u: SimUnit, crew: Map<number, number>): SimBuilding 
     const need = urgency(w, b), hands = crew.get(b.id) ?? 0;
     if (!need) continue;
     const isSite = need === 'site';
-    const cost = distance(u, buildingCentre(b)) + hands * 8 - SITE_NEEDS[need] * 1000;
+    // Of a wall, the worst stretch first.
+    const wear = !isSite && isWall(b.kind) ? (b.hp / buildingHp(w.state, b.kind)) * WORST_FIRST : 0;
+    const cost = distance(u, buildingCentre(b)) + wear + hands * 8 - SITE_NEEDS[need] * 1000;
     if (hands >= (!isSite ? REPAIR_CREW : b.kind === 'hearth' ? HEARTH_CREW : CREW) || cost >= least || !isOpenToAll(w, u, b) || (!isSite && !isCalm(w, b))) continue;
     best = b;
     least = cost;

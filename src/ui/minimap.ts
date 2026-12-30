@@ -225,7 +225,7 @@ export function createMinimap({ state, session, stage, controller, beacons, tool
     inTiles();
     for (const building of state.buildings.values()) {
       const { size: tiles } = BUILDINGS[building.kind];
-      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : GREENERY.has(building.kind) && (building.kind !== 'arboretum' || building.operational) ? '#8fcf8a' : building.operational ? '#ffe2ad' : '#8ba3b8';
+      ctx.fillStyle = building.kind === 'barrier' ? '#7fd4ff' : building.kind === 'wall' ? '#c9b8a4' : building.kind === 'gate' ? '#ffb45c' : GREENERY.has(building.kind) && (building.kind !== 'arboretum' || building.operational) ? '#8fcf8a' : building.operational ? '#ffe2ad' : '#8ba3b8';
       if (session.selection.has(building.id)) ctx.fillStyle = '#ffffff';
       ctx.fillRect(building.tx - shown.x, building.ty - shown.z, tiles, tiles);
     }

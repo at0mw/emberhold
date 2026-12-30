@@ -1,4 +1,5 @@
-import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION } from '../shared/config';
+import { occupancyOf } from './walls';
+import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION, buildingHp } from '../shared/config';
 import type {
   Building, BuildingKind, Burrow, Cost, DeepState, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
   Plan, Quest, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
@@ -134,6 +135,8 @@ export interface SimUnit extends Unit, Mover {
 }
 
 export interface SimEnemy extends Enemy, Mover {
+  /** A stretch of wall it has settled for, not being able to reach the way in. */
+  breaching?: number | null;
   id: number;
   cooldown: number;
   targetBuilding: number | null;
@@ -333,14 +336,14 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2, rank: Enemy['ran
 
 export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number, finished = false): SimBuilding {
   const building: SimBuilding = {
-    id: w.nextId++, kind, tx, ty, hp: BUILDINGS[kind].hp * (finished ? 1 : 0.1), progress: finished ? 1 : 0,
+    id: w.nextId++, kind, tx, ty, hp: buildingHp(w.state, kind) * (finished ? 1 : 0.1), progress: finished ? 1 : 0,
     operational: false, heading: 0, outfitting: [], residentIds: [], workerIds: [], pressing: false,
     cooldown: 0, targetId: null, builders: 0, lastHurt: -Infinity,
   };
   w.state.buildings.set(building.id, building);
   const rect = footprint(kind, tx, ty);
   clearGrowth(w, rect);
-  w.nav.occupy(rect, building.id, kind === 'barrier' ? 'barrier' : 'building');
+  w.nav.occupy(rect, building.id, occupancyOf(kind));
   dropPlansOn(w, rect);
   w.heatDirty = true;
   w.comfort.clear();

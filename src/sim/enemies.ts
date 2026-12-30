@@ -1,9 +1,9 @@
-import { BARRIER, ENEMIES, RANKS } from '../shared/config';
+import { BARRIER, ENEMIES, RANKS, isWall } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { kingGone } from './below';
 import { climb } from './burrows';
 import { hurtUnit } from './casualties';
-import { buildingCentre, buildingRect, distance, rectDistance } from './geometry';
+import { buildingCentre, buildingRect, distance, rectDistance, inBounds, tileIndex } from './geometry';
 import { chase, clearGoal, faceToward, setGoal } from './movement';
 import { returnToLair, ROAM, stir, wakePack } from './packs';
 import { wither } from './spring';
@@ -13,11 +13,11 @@ import { DT, healthOf, hurtBuilding, type SimBuilding, type SimEnemy, type SimUn
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 1, study: 1.1,
+  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 1, study: 1.1, wall: 0, gate: 0,
 };
 const EMITTER_LURE = 3;
 /** Breakers are sent for whatever keeps the others out. */
-const BREAKER_LURE: Partial<Record<BuildingKind, number>> = { turret: 2.1, barrier: 0.2 };
+const BREAKER_LURE: Partial<Record<BuildingKind, number>> = { turret: 2.1, barrier: 0.2, wall: 0.2, gate: 0.2 };
 /** Stalkers go round the guns to what stands unwatched: in reach of a working one a place draws them this much less. */
 const GUARDED = 0.3, GUN_REACH = 9;
 /** Distance at which prey is noticed. Breakers only care for walls and fires. */
@@ -105,9 +105,33 @@ function besiege(w: World, e: SimEnemy, tick: number) {
   if (!smashObstacle(w, e)) setGoal(w, e, { rect: buildingRect(target) });
 }
 
+/** Seconds of getting nowhere in a crowd before a raider takes to the wall beside it. */
+const IMPATIENT = 0.8;
+
+/** Those who cannot get at the gate for the others start on whatever wall is within reach, until it falls. */
+function wallInstead(w: World, e: SimEnemy): SimBuilding | undefined {
+  const isInReach = (b: SimBuilding | undefined) => b !== undefined && (isWall(b.kind) || b.kind === 'barrier') && canStrike(e, b);
+  const begun = e.breaching == null ? undefined : w.state.buildings.get(e.breaching);
+  if (isInReach(begun)) return begun;
+  e.breaching = null;
+  if (e.stuck < IMPATIENT) return undefined;
+  const x = Math.floor(e.x), y = Math.floor(e.z);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const b = inBounds(x + dx, y + dy) ? w.state.buildings.get(w.nav.occupantAt(tileIndex(x + dx, y + dy))) : undefined;
+      if (!isInReach(b)) continue;
+      e.breaching = b!.id;
+      return b;
+    }
+  }
+  return undefined;
+}
+
 /** Attacks whatever structure stands in the way. */
 function smashObstacle(w: World, e: SimEnemy) {
-  const obstacle = e.blockedBy === null ? undefined : w.state.buildings.get(e.blockedBy);
+  let obstacle = e.blockedBy === null ? undefined : w.state.buildings.get(e.blockedBy);
+  if (obstacle) e.breaching = null;
+  else obstacle = wallInstead(w, e);
   if (!obstacle) return false;
   strikeBuilding(w, e, obstacle);
   return true;

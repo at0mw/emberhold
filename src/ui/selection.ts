@@ -1,4 +1,4 @@
-import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
+import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF } from '../shared/config';
 import type { Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { studyStatus } from './research';
@@ -106,7 +106,7 @@ export function createSelection(context: HudContext): Component {
         const now = findEntity(state, id);
         if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan' || now.type === 'burrow') return;
         const amount = now.type === 'node' ? now.value.amount : now.value.hp;
-        hp.set(amount / maxHp(now), `${Math.ceil(amount)} / ${maxHp(now)}`, now.type !== 'node' && amount / maxHp(now) < 0.35);
+        hp.set(amount / maxHp(now, state), `${Math.ceil(amount)} / ${Math.round(maxHp(now, state))}`, now.type !== 'node' && amount / maxHp(now, state) < 0.35);
         setStatus(statusOf(now));
         if (now.type !== 'building') return;
         cold(!now.value.operational);
@@ -395,7 +395,7 @@ export function createSelection(context: HudContext): Component {
         update() {
           const now = findEntity(state, id);
           if (now?.type !== 'building') return;
-          setHp(now.value.hp / maxHp(now));
+          setHp(now.value.hp / maxHp(now, state));
           cold(!now.value.operational);
         },
       };
@@ -447,6 +447,7 @@ export function createSelection(context: HudContext): Component {
       const residents = building.residentIds.map((id) => state.units.get(id)).filter((unit) => unit !== undefined);
       return householdStory(residents, state, freeBeds(building));
     }
+    if (isWall(building.kind)) return building.hp < buildingHp(state, building.kind) * 0.99 ? 'Damaged. Builders mend it once it is quiet' : building.kind === 'gate' ? 'Opens for your people, and only for them' : `${WALL_MADE_OF[wallGrade(state)]}. Nobody gets through, not even your own`;
     if (building.kind === 'park') return 'Somewhere to sit under the lanterns';
     if (building.kind === 'tree') return 'Lit from dusk to dawn';
     if (building.outfitting.length) return `Fitting out ${state.units.get(building.outfitting[0].unitId)?.person.first ?? 'someone'}`;

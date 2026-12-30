@@ -8,6 +8,8 @@ import { costEntries, isExplored, isWarm, missingFor, notEnough } from './entiti
 
 const UNSEEN = { ok: false, reason: 'Nobody has explored here yet. Send someone to look first' } as const;
 
+const GATE_LEFT = 'This closes it off, so a gate goes in';
+
 /** Tiles from which a vein draws in a Mine being placed. */
 const VEIN_PULL = 5;
 
@@ -28,7 +30,7 @@ export function wallLine(from: Tile, to: Tile): Tile[] {
 }
 
 /** Things set down in rows by dragging: a wall must have no gaps, an avenue should leave room to walk through. */
-export const SPACING: Partial<Record<BuildingKind, number>> = { barrier: 1, tree: 2 };
+export const SPACING: Partial<Record<BuildingKind, number>> = { barrier: 1, wall: 1, tree: 2 };
 
 /** Keeps session.placing in step with the pointer and turns it into build orders, or outlines while planning. */
 export function createPlacement(controller: Controller) {
@@ -61,6 +63,7 @@ export function createPlacement(controller: Controller) {
       if (placing.tiles.length < 2) {
         const { size, needsHeat } = BUILDINGS[placing.kind];
         const [{ tx, ty }] = placing.tiles;
+        if (placing.tiles[0].gate) return { text: GATE_LEFT, bad: false };
         const age = ageNeeded(placing.kind, game.state.tier);
         if (age) return { text: `To be built in the ${age}`, bad: false };
         if (isAmenity(placing.kind)) {
@@ -71,8 +74,9 @@ export function createPlacement(controller: Controller) {
         return cold ? { text: 'Too cold to run here', bad: true } : null;
       }
       const count = placing.tiles.filter((tile) => tile.valid).length;
+      const gates = placing.tiles.filter((tile) => tile.gate).length;
       const total = costEntries(BUILDINGS[placing.kind].cost).map(([kind, amount]) => `${amount * count} ${kind}`).join(', ');
-      return { text: `${count} × ${BUILDINGS[placing.kind].name}: ${total}`, bad: false };
+      return { text: `${count} × ${BUILDINGS[placing.kind].name}: ${total}${gates ? `. ${GATE_LEFT}` : ''}`, bad: false };
     },
 
     track(ground: Vec2 | null) {
@@ -93,6 +97,10 @@ export function createPlacement(controller: Controller) {
         if (valid) affordable--;
         return { ...tile, valid };
       });
+      if (placing.kind === 'wall') {
+        const sound = placing.tiles.filter((tile) => tile.valid);
+        game.gatesAmong(sound).forEach((gate, i) => { sound[i].gate = gate; });
+      }
       // A wall may cross obstacles; only a wholly blocked one is worth complaining about.
       if (placing.tiles.length > 1 && placing.tiles.some((tile) => tile.valid)) problem = null;
     },

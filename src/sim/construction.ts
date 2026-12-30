@@ -4,6 +4,7 @@ import { burrowRefusal } from './burrows';
 import { hearthRefusal } from './greatHearth';
 import { provoke } from './waves';
 import { buildingCentre, distance, eachTile, footprint, inBounds, type TileRect } from './geometry';
+import { plugRefusal, wallOrGate } from './walls';
 import { addBuilding, credit, type SimBuilding, type World } from './world';
 
 /** The bare vein a Mine there would stand squarely on. */
@@ -15,7 +16,7 @@ const veinUnder = (w: World, tx: number, ty: number) => {
 /** Why a building cannot stand in a place, whatever the age and its cost. */
 export function siteRefusal(w: World, kind: BuildingKind, tx: number, ty: number): string | null {
   const vein = kind === 'mine' ? veinUnder(w, tx, ty) : undefined;
-  return groundRefusal(w, footprint(kind, tx, ty), vein) ?? (kind === 'mine' && !vein ? 'A Mine has to stand on an iron vein' : null);
+  return groundRefusal(w, footprint(kind, tx, ty), vein) ?? plugRefusal(w, kind, tx, ty) ?? (kind === 'mine' && !vein ? 'A Mine has to stand on an iron vein' : null);
 }
 
 /** Why nothing can stand on some ground, or null when it is clear but for `under`. */
@@ -46,8 +47,10 @@ export function placeRefusal(w: World, kind: BuildingKind, tx: number, ty: numbe
 /** Pays for a building and marks out its site; the caller has checked that both are possible. */
 export function breakGround(w: World, kind: BuildingKind, tx: number, ty: number): SimBuilding {
   credit(w, BUILDINGS[kind].cost, -1);
-  const site = addBuilding(w, kind, tx, ty);
-  w.events.push({ type: 'buildingPlaced', kind, at: buildingCentre(site) });
+  const raised = kind === 'wall' ? wallOrGate(w, tx, ty) : kind;
+  const site = addBuilding(w, raised, tx, ty), at = buildingCentre(site);
+  w.events.push({ type: 'buildingPlaced', kind: raised, at });
+  if (raised !== kind) w.events.push({ type: 'gateLeft', at });
   if (kind === 'hearth') provoke(w);
   return site;
 }

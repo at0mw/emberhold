@@ -3,8 +3,8 @@ import type { Component, HudContext } from './context';
 import { button, h, setClass, setHidden, setText, setVar } from './dom';
 import { icon } from './icons';
 
-const SLOTS = 18;
-const COLUMNS = 6;
+const SLOTS = 21;
+const COLUMNS = 7;
 const REFRESH_SECONDS = 0.12;
 
 export function createCommandGrid({ session, controller, tooltips }: HudContext): Component {

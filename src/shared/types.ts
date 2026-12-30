@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine' | 'study';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine' | 'study' | 'wall' | 'gate';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -29,8 +29,8 @@ export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring' | 'deep';
 
 /** Steps of research, see RESEARCH. */
 export type ResearchKind =
-  | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts';
-export type ResearchLine = 'homes' | 'heat' | 'digging' | 'guns';
+  | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts' | 'stoneWalls' | 'platedWalls';
+export type ResearchLine = 'homes' | 'heat' | 'digging' | 'guns' | 'walls';
 export interface ResearchState {
   /** 0..1 for every step begun, which is to say paid for; at 1 it is known for good. */
   steps: Partial<Record<ResearchKind, number>>;
@@ -481,6 +481,8 @@ export type Command =
   | { type: 'curfew'; on: boolean }
   /** Puts a step last in line to be studied, or first with `next`; `on: false` takes it out again. What was begun keeps. */
   | { type: 'research'; kind: ResearchKind; on: boolean; next?: boolean }
+  /** Hangs a gate in a stretch of wall, or walls one up again. */
+  | { type: 'gate'; buildingId: number; on: boolean }
   | { type: 'upgradeTier' }
   /** Pays for the next stage of the Great Hearth; people with building work raise it. A great raid comes that night. */
   | { type: 'raiseHearth' }
@@ -533,6 +535,8 @@ export type GameEvent =
   /** Once per threshold in EMBERS.warnings each time the stock falls that low, and at dusk if it will not last the night. */
   | { type: 'coalLow'; secondsLeft: number; tonight: boolean }
   | { type: 'relit' }
+  /** A stretch of wall that would have shut people in or out went up as a gate. */
+  | { type: 'gateLeft'; at: Vec2 }
   | { type: 'researched'; kind: ResearchKind; at: Vec2 }
   | { type: 'tierUp'; tier: Tier }
   | { type: 'hearthRaised'; stage: number; at: Vec2 }
@@ -558,6 +562,8 @@ export interface GamePort {
   canReplant(tx: number, ty: number): CommandResult;
   /** As canPlace, canPave or canReplant, but ignoring the age and refusing overlap with other plans. */
   canPlan(kind: Plan['kind'], tx: number, ty: number): CommandResult;
+  /** Which of a run of wall, built in that order, would go up as gates because they would otherwise shut people in or out. */
+  gatesAmong(tiles: readonly { tx: number; ty: number }[]): boolean[];
   /** 0..COMFORT.most: how pleasant the surroundings of a point are at the current age. */
   comfortAt(x: number, z: number): number;
 }

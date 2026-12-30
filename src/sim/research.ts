@@ -2,6 +2,7 @@ import { RESEARCH, researchRefusal, researchShort } from '../shared/config';
 import type { ResearchKind } from '../shared/types';
 import { buildingCentre } from './geometry';
 import { tellResearch } from './story';
+import { strengthen } from './walls';
 import { credit, DT, type SimBuilding, type SimUnit, type World } from './world';
 
 /** Lines a step up, or takes it and whatever builds on it out again. Returns null or a player-facing reason. */
@@ -38,8 +39,11 @@ export function study(w: World, b: SimBuilding, effort: number): boolean {
   const [now] = research.queue, { cost, work } = RESEARCH[now];
   if (research.steps[now] === undefined) credit(w, cost, -1);
   const progress = (research.steps[now] ?? 0) + (effort * DT) / work;
-  research.steps[now] = Math.min(1, progress);
-  if (progress < 1) return true;
+  if (progress < 1) {
+    research.steps[now] = progress;
+    return true;
+  }
+  strengthen(w, () => { research.steps[now] = 1; });
   research.queue.shift();
   w.heatDirty = true;
   const scholars = b.workerIds.map((id) => w.state.units.get(id)).filter((u): u is SimUnit => u !== undefined);

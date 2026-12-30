@@ -1,10 +1,11 @@
-import { BUILDINGS } from '../../shared/config';
+import { BUILDINGS, isWall } from '../../shared/config';
 import type { Session } from '../../shared/session';
-import type { BuildingKind, GameState, Plan, Tier, Vec2 } from '../../shared/types';
+import type { BuildingKind, GameState, Plan, Vec2 } from '../../shared/types';
 import { Ring, type Fx, type RGB } from './core/fx';
 import { defaultLook, type Pen } from './core/parts';
 import { buildingModels } from './models/buildings';
 import { idlePose } from './models/model';
+import { linksAt, wallTiles } from './models/walls';
 import type { View } from './view';
 
 /** An idea is cool blue; approved, it warms towards the hold's own light. */
@@ -18,7 +19,9 @@ export class Plans {
   constructor(private pen: Pen, private fx: Fx) {}
 
   update(state: Readonly<GameState>, session: Session, view: View, t: number): void {
+    if (!state.plans.size) return;
     const strength = session.planning ? 1 : 0.5;
+    const joins = wallTiles(state, [...state.plans.values()].filter(({ kind }) => kind === 'wall' || kind === 'gate'));
     for (const plan of state.plans.values()) {
       const size = planSize(plan), { x, z } = planCentre(plan);
       if (!view.sees(x, z, size + 1.5)) continue;
@@ -28,7 +31,7 @@ export class Plans {
       else if (plan.kind === 'sapling') this.sapling(x, z, colour, bright);
       else {
         this.fx.decal(Ring.Tile, x, z, size / 2 - 0.04, colour, 0.6 * bright, 0.05, 0.85, 0.03);
-        this.outline(plan.kind, x, z, colour, bright, state.tier, t);
+        this.outline(plan.kind, x, z, colour, bright, state, t, isWall(plan.kind) ? linksAt(joins, plan.tx, plan.ty) : 0);
       }
       if (chosen || hover) this.fx.decal(Ring.Brackets, x, z, size / 2 + 0.12 + (chosen ? Math.sin(t * 3) * 0.02 : 0), colour, chosen ? 1 : 0.65, 0.09, 0.8, 0.12);
     }
@@ -58,27 +61,27 @@ export class Plans {
   }
 
   /** What the player is about to build, solid enough to judge. */
-  ghost(kind: BuildingKind, x: number, z: number, valid: boolean, tier: Tier, t: number): void {
+  ghost(kind: BuildingKind, x: number, z: number, valid: boolean, state: Readonly<GameState>, t: number, links = 0): void {
     const { pen } = this, look = pen.look = defaultLook();
     [look.r, look.g, look.b] = valid ? [0.45, 1.25, 0.6] : [1.5, 0.2, 0.12];
-    this.model(kind, x, z, tier, t);
+    this.model(kind, x, z, state, t, links);
   }
 
   /** The real model as a drawing of itself. */
-  outline(kind: BuildingKind, x: number, z: number, colour: RGB, strength: number, tier: Tier, t: number): void {
+  outline(kind: BuildingKind, x: number, z: number, colour: RGB, strength: number, state: Readonly<GameState>, t: number, links = 0): void {
     const { pen } = this, look = pen.look = defaultLook();
     [look.r, look.g, look.b] = colour;
     look.glow = strength;
     // The ghost shader reads frost as "drawn on paper" rather than "about to stand here".
     look.frost = 1;
-    this.model(kind, x, z, tier, t * 0.25);
+    this.model(kind, x, z, state, t * 0.25, links);
   }
 
-  private model(kind: BuildingKind, x: number, z: number, tier: Tier, t: number): void {
+  private model(kind: BuildingKind, x: number, z: number, state: Readonly<GameState>, t: number, links = 0): void {
     const { pen } = this;
     pen.ghost = true;
     pen.start(x, z);
-    buildingModels[kind].draw(pen, { ...idlePose(tier), t }, null);
+    buildingModels[kind].draw(pen, { ...idlePose(state.tier), known: isWall(kind) ? state.research.steps : {}, links, t }, null);
     pen.ghost = false;
   }
 }

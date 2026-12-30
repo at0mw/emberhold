@@ -1,5 +1,5 @@
 import { playSfx } from '../audio';
-import { BUILDINGS, UNITS } from '../shared/config';
+import { BUILDINGS, UNITS, buildingHp } from '../shared/config';
 import type { Building, GameState, Vec2 } from '../shared/types';
 import { canChallenge, canCollapse } from './burrows';
 import type { Controller } from './controller';
@@ -33,7 +33,7 @@ export function intentFor(controller: Controller, targetId: number | null, groun
       const { kind, hp, progress } = target.value;
       const def = BUILDINGS[kind];
       const carrying = def.dropOff && workers.some((id) => state.units.get(id)!.carrying);
-      if (progress < 1 || hp < def.hp || def.farmSlots || carrying) return 'build';
+      if (progress < 1 || hp < buildingHp(state, kind) || def.farmSlots || carrying) return 'build';
     }
     if (home && home.progress >= 1) return 'home';
     if (target?.type === 'plan' && workers.length) return 'build';

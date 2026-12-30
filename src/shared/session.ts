@@ -14,8 +14,8 @@ export interface Session {
   hoverId: number | null;
   /** Units a selection box being dragged would pick up if released now. */
   boxed: ReadonlySet<number>;
-  /** Ghosts under the cursor; barriers may be dragged into a line, hence an array. */
-  placing: { kind: BuildingKind; tiles: { tx: number; ty: number; valid: boolean }[] } | null;
+  /** Ghosts under the cursor; walls may be dragged into a line, hence an array. `gate` marks a stretch of wall that will have to be one. */
+  placing: { kind: BuildingKind; tiles: { tx: number; ty: number; valid: boolean; gate?: boolean }[] } | null;
   /** Laying or lifting paving; `tiles` are under the cursor or along the stretch being dragged. */
   paving: { lift: boolean; tiles: { tx: number; ty: number; valid: boolean }[] } | null;
   /** Working on the woods: clearing trees, letting marked ones stand, or replanting, over the area being dragged out. */

@@ -14,6 +14,7 @@ import { orderEquip } from './outfits';
 import { liftPaving, readTiles } from './paving';
 import { approve, erasePlans, markTiles, outline } from './plans';
 import { usePower } from './powers';
+import { rehang } from './walls';
 import { setGuardDuty } from './watch';
 import { isOwnMaster, mostWilling, prioritise, resumeWork, seekWork, setTarget } from './work';
 import { planResearch } from './research';
@@ -67,6 +68,7 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'acceptPod': return result(acceptPod(w, command.candidateId));
     case 'curfew': w.state.curfew = !!command.on; return OK;
     case 'research': return research(w, command);
+    case 'gate': return withBuilding(w, command.buildingId, (b) => result(rehang(w, b, !!command.on)));
     case 'upgradeTier': return upgradeTier(w);
     case 'raiseHearth': return result(raise(w));
     case 'choose': return result(choose(w, command.happeningId, command.choiceId));

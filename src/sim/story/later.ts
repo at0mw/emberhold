@@ -240,6 +240,8 @@ const FOUND: Record<ResearchKind, string> = {
   sledges: 'that a load slides more easily than it lifts. Nobody will say how long it took to think of sledges',
   longBarrels: 'how to bore a longer barrel. The guns can see further into the dark now, and so can everyone behind them',
   blastShells: 'how to make a shell that bursts. The first one was tried a long way from the hold, and still broke a window',
+  stoneWalls: 'how to lay stone in the frost so that it holds. The old palisades came down for firewood, and nobody was sorry',
+  platedWalls: 'how to hang steel plate on a stone wall, with a light along the top. It is the first wall anyone has called handsome',
   piercingBolts: 'how to make a bolt that does not stop at the first thing it meets. There is a very neat hole through three trees',
 };
 export const research = (kind: ResearchKind, scholars: Person[]) => [`${scholars.length > 0 ? names(scholars) : 'The study'} worked out ${FOUND[kind]}.`];

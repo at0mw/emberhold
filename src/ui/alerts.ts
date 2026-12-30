@@ -5,7 +5,7 @@ import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
-import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH } from '../shared/config';
+import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH, isWall } from '../shared/config';
 import type { GameEvent, SeasonKind, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
@@ -421,11 +421,14 @@ export function createAlerts(context: HudContext): Component {
         toasts.clear('coal');
         return banners.show({ key: 'fire', title: 'The fire burns again', subtitle: Number.isFinite(fuelLeft(state)) ? `Coal for ${Math.round(fuelLeft(state))} seconds. Keep it coming` : 'Keep the coal coming', tone: 'warm' });
       case 'buildingDestroyed':
-        return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} lost`, tone: 'danger', point: event.at, key: `lost-${event.kind}`, quietFor: event.kind === 'barrier' || event.kind === 'tree' ? 10 : 0 });
+        return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} lost`, tone: 'danger', point: event.at, key: `lost-${event.kind}`, quietFor: event.kind === 'barrier' || event.kind === 'tree' || isWall(event.kind) ? 10 : 0 });
       case 'buildingComplete':
-        if (event.kind === 'barrier' || event.kind === 'tree') return;
+        if (event.kind === 'barrier' || event.kind === 'tree' || isWall(event.kind)) return;
+        
         if (event.kind === 'hearth') return;
         return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} complete`, tone: 'warm', point: event.at, key: `built-${event.kind}`, quietFor: 3 });
+      case 'gateLeft':
+        return toasts.show({ icon: 'gate', text: 'A gate went into the wall, so that nobody is shut in', tone: 'warm', point: event.at, key: 'gate-left', quietFor: 5 });
       case 'researched':
         return banners.show({ key: 'research', title: RESEARCH[event.kind].name, subtitle: RESEARCH[event.kind].description, tone: 'warm', seconds: 5 });
       case 'tierUp':

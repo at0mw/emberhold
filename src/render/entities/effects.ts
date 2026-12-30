@@ -1,4 +1,4 @@
-import { BUILDINGS, FLARE, UNITS } from '../../shared/config';
+import { BUILDINGS, FLARE, UNITS, isWall } from '../../shared/config';
 import type { BuildingKind, EnemyKind, GameEvent, SiteKind, UnitKind, Vec2 } from '../../shared/types';
 import type { Debris } from './debris';
 import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
@@ -194,11 +194,22 @@ export class Effects {
     this.scorch(x, z, radius * 0.9, 3.5);
   }
 
+  /** Pieces fall out of a wall. */
+  crumble({ x, z }: Vec2, grade: number, pieces = 4): void {
+    this.debris.throw('rubble', pieces, { x, y: 0.7, z }, 0.3, 1.7, 0.17, RUBBLE_TINTS);
+    this.fx.burst(5, 0.9, 0.7, { x, y: 0.6, z, life: 1.3, size: 0.3, grow: 2.2, color: grade ? [0.36, 0.4, 0.46] : [0.34, 0.27, 0.22], alpha: 0.4, matter: 1, shape: Shape.Smoke, drag: 1.4, wind: 0.5 });
+  }
+
   private collapse(kind: BuildingKind, at: Vec2): void {
     const { size } = BUILDINGS[kind], r = size / 2;
     if (kind === 'barrier') {
       this.fx.burst(12, 1.8, 2.4, { x: at.x, y: 0.7, z: at.z, life: 0.6, size: 0.09, color: LIGHT.amber, shape: Shape.Shard, gravity: 5, spin: 9 });
       this.debris.throw('rubble', 5, { x: at.x, y: 0.6, z: at.z }, 0.2, 1.8, 0.16, RUBBLE_TINTS);
+      return;
+    }
+    if (isWall(kind)) {
+      this.crumble(at, 1, 9);
+      this.puffRing(at, 0.6, 12);
       return;
     }
     this.debris.throw('rubble', 9 + size * 7, { x: at.x, y: 0.5 + size * 0.25, z: at.z }, r, 2 + size * 0.5, 0.22 + size * 0.05, RUBBLE_TINTS);

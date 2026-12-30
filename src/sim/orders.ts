@@ -1,4 +1,4 @@
-import { BUILDINGS } from '../shared/config';
+import { BUILDINGS, buildingHp } from '../shared/config';
 import { orderDelve } from './below';
 import { bedside, startTending } from './casualties';
 import { isExplored, UNSEEN } from './exploration';
@@ -58,7 +58,7 @@ const WORN = 0.7;
 function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
   const def = BUILDINGS[b.kind];
   // A little wear does not turn a gardener into a builder.
-  if (isUnfinished(w, b) || b.hp < def.hp * (def.farmSlots ? WORN : 1)) {
+  if (isUnfinished(w, b) || b.hp < buildingHp(w.state, b.kind) * (def.farmSlots ? WORN : 1)) {
     setOrder(u, { type: 'build', buildingId: b.id });
     return null;
   }

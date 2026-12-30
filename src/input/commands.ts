@@ -1,5 +1,6 @@
-import { ARBORETUM, BUILDINGS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, MINE, PAVING, POD, TIERS, toolFactor, UNITS, WOODS } from '../shared/config';
+import { ARBORETUM, BUILDINGS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, MINE, PAVING, POD, TIERS, toolFactor, UNITS, WOODS, buildingHp, isWall, wallGrade, WALL_MADE_OF } from '../shared/config';
 import type { BuildingKind, Cost, GameState, Outfit, ResourceKind, Tier } from '../shared/types';
+import { playSfx } from '../audio';
 import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
 import type { Controller } from './controller';
 import { findHearth, hearthCost, raidWarning, stageWarmth } from './hearth';
@@ -29,11 +30,12 @@ export interface CommandSpec {
 }
 
 export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop', 'park', 'tree'];
-const GRID = 6;
+const GRID = 7;
 /** Two rows of five, which follow the number keys. Beside them what stands apart, and below them everything else. */
-const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? (kind === 'hearth' ? GRID * 2 - 1 : kind === 'mine' ? GRID * 3 - 1 : kind === 'study' ? GRID * 3 - 2 : GRID - 1) : Math.floor(i / 5) * GRID + (i % 5); };
+const SIDE_SLOTS: Partial<Record<BuildingKind, number>> = { wall: GRID - 2, arboretum: GRID - 1, study: GRID * 2 - 2, hearth: GRID * 2 - 1, mine: GRID * 3 - 1 };
+const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? SIDE_SLOTS[kind]! : Math.floor(i / 5) * GRID + (i % 5); };
 const ROAD_SLOT = GRID * 2, WOODS_SLOT = ROAD_SLOT + 1, ORDER_SLOT = ROAD_SLOT + 2;
-const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum', 'mine', 'study'];
+const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum', 'mine', 'study', 'wall'];
 
 export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
 /** 1 to 3 alone set the speed of time, so those build with Shift. The others do either way. */
@@ -47,7 +49,8 @@ const tierLock = (required: Tier, current: Tier) => (required > current ? `Requi
 
 function buildingFacts(kind: BuildingKind, state: Readonly<GameState>): string[] {
   const def = BUILDINGS[kind], { tier } = state, gun = gunOf(state, kind);
-  const facts = [`${def.hp} hp`];
+  const facts = [`${Math.round(buildingHp(state, kind))} hp`];
+  if (kind === 'wall') facts.push(WALL_MADE_OF[wallGrade(state)], 'Leaves a gate wherever people would be shut in');
   if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${heatRadius(state, kind)}`, `${Math.round(coalPerSecond(state, kind) * 60)} coal/min`);
   if (gun) facts.push(`${Math.round(gun.damage / gun.cooldown)} dps`, `Range ${gun.range}`, ...(gun.splash ? ['Shots burst'] : gun.pierces ? ['Shots go through'] : []));
@@ -61,7 +64,7 @@ function buildingFacts(kind: BuildingKind, state: Readonly<GameState>): string[]
   }
   if (def.needsHeat) facts.push('Needs heat');
   if (kind === 'hearth') facts.push(`Warms ${stageWarmth(1).radius} tiles around without coal`, `Can be raised ${HEARTH.stages - 1} times`);
-  if (kind === 'barrier') facts.push('Drag to draw a line');
+  if (kind === 'barrier' || kind === 'wall') facts.push('Drag to draw a line');
   if (kind === 'tree') facts.push('Drag to plant a row');
   if (isAmenity(kind)) facts.push(...amenityFacts(kind, tier), ...(tier < 3 ? ['Grows nicer by itself with each age'] : []));
   return facts;
@@ -187,6 +190,15 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       cost: tier.cost, missing: missingFor(state.stock, tier.cost),
       locked: state.tierProgress === null ? null : 'Already advancing', active: state.tierProgress !== null, tone: 'tier',
       run: () => controller.upgradeTier(),
+    });
+  }
+  if (isWall(building.kind)) {
+    const isGate = building.kind === 'gate', { cost } = BUILDINGS[isGate ? 'wall' : 'gate'];
+    commands.push({
+      id: 'gate', slot: 0, hotkey: digitKey('1'), icon: isGate ? 'wall' : 'gate', label: isGate ? 'Wall it up' : 'Hang a gate',
+      description: isGate ? 'Make it solid again. Only where there is another way through.' : 'Let your people through here. Raiders will make for it, as the weaker spot.',
+      facts: [], cost, missing: missingFor(state.stock, cost), locked: unfinished, active: false,
+      run: () => { if (controller.send({ type: 'gate', buildingId: building.id, on: !isGate })) playSfx('click'); },
     });
   }
   if (building.kind !== 'core') {

@@ -188,6 +188,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. In the Fusion Age it becomes a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
   mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Digs faster with each age. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧I', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
   study: { name: 'Study', description: 'A quiet room with desks for 3. People here work out better ways of doing things, one at a time, for the whole hold. Needs heat.', hotkey: '⇧U', size: 4, hp: 400, cost: { wood: 130 }, buildTime: 24, tier: 1, needsHeat: true, farmSlots: 3, grows: 'knowledge' },
+  wall: { name: 'Wall', description: 'Solid to everybody, and far tougher than a Thermal Barrier, but it neither burns nor mends itself. Build it within reach of your guns: raiders gather in safety before one that nobody shoots from.', hotkey: '⇧K', size: 1, hp: 1400, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
+  gate: { name: 'Gate', description: 'Opens for your people and nobody else. Weaker than the wall beside it, and raiders know it.', hotkey: '', size: 1, hp: 850, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
 };
 
 /** What makes somebody good at the work there. */
@@ -408,7 +410,7 @@ export interface ResearchDef {
   /** A hold has one or the other, for good. */
   instead?: ResearchKind;
 }
-export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: { name: 'Homes' }, heat: { name: 'Heat' }, digging: { name: 'Digging and hauling' }, guns: { name: 'Guns' } };
+export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: { name: 'Homes' }, heat: { name: 'Heat' }, digging: { name: 'Digging and hauling' }, guns: { name: 'Guns' }, walls: { name: 'Walls' } };
 /** Applies to the whole hold at once, with nothing to upgrade building by building. */
 export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   stoves: { line: 'homes', name: 'Iron stoves', description: 'Habitats stay liveable in 10° more cold.', look: 'A tall iron flue on every home', cost: { wood: 120 }, work: 150, tier: 1 },
@@ -420,11 +422,13 @@ export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   longBarrels: { line: 'guns', name: 'Long barrels', description: 'Autocannons reach 1.5 tiles further.', look: 'Longer barrels on every Autocannon', cost: { wood: 60, steel: 45 }, work: 170, tier: 1 },
   blastShells: { line: 'guns', name: 'Blast shells', description: 'Autocannon shots burst, and hurt everything within 1.2 tiles. Best against packs.', look: 'Wide black muzzles', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'piercingBolts' },
   piercingBolts: { line: 'guns', name: 'Piercing bolts', description: 'Autocannon shots hit 25% harder and go on through everything in line. Best against big ones.', look: 'Slim barrels between glowing rails', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'blastShells' },
+  stoneWalls: { line: 'walls', name: 'Stone walls', description: 'Walls and gates take over twice as much before they fall.', look: 'Every palisade rebuilt in stone and iron', cost: { wood: 200, steel: 120 }, work: 320, tier: 2 },
+  platedWalls: { line: 'walls', name: 'Plated walls', description: 'Walls and gates take twice as much again. Made for great raids.', look: 'Lit steel plate along every wall', cost: { steel: 420, coal: 200 }, work: 520, tier: 3, needs: 'stoneWalls' },
 };
 /** By how much. */
 const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25 };
 
-type Learned = Pick<Readonly<GameState>, 'research'>;
+type Learned = { readonly research: Pick<GameState['research'], 'steps'> };
 export const knows = ({ research }: Learned, kind: ResearchKind) => (research.steps[kind] ?? 0) >= 1;
 /** °C on a home's floor below which nobody can live in it. */
 export const homeComfort = (state: Learned) => CLIMATE.comfort - (knows(state, 'stoves') ? GAINS.stoves : 0) - (knows(state, 'insulation') ? GAINS.insulation : 0);
@@ -441,6 +445,15 @@ export function gunOf(state: Learned, kind: BuildingKind): Weapon | undefined {
   if (knows(state, 'blastShells')) return { ...weapon, range, splash: GAINS.blast };
   return knows(state, 'piercingBolts') ? { ...weapon, range, damage: weapon.damage * GAINS.bolt, pierces: true } : { ...weapon, range };
 }
+
+/** What walls are made of: 0 timber, 1 stone, 2 plate. */
+export const wallGrade = (state: Learned) => (knows(state, 'platedWalls') ? 2 : knows(state, 'stoneWalls') ? 1 : 0);
+const WALL_STRENGTH = [1, 2.3, 4.6];
+export const WALL_MADE_OF = ['Sharpened timber', 'Stone and iron', 'Steel plate on stone'];
+export const isWall = (kind: BuildingKind) => kind === 'wall' || kind === 'gate';
+/** Whether people can walk through it while raiders cannot. */
+export const letsThrough = (kind: BuildingKind) => kind === 'barrier' || kind === 'gate';
+export const buildingHp = (state: Learned, kind: BuildingKind) => BUILDINGS[kind].hp * (isWall(kind) ? WALL_STRENGTH[wallGrade(state)] : 1);
 
 /** Why a step cannot be lined up now, or null. */
 export function researchRefusal({ research: { steps, queue }, tier }: Pick<Readonly<GameState>, 'research' | 'tier'>, kind: ResearchKind): string | null {

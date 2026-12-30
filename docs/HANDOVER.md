@@ -6,21 +6,21 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/research https://github.com/at0mw/emberhold.git
+git clone -b feat/walls https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/research`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/walls`, `git pull`, `npm ci`.
 
 Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 8).
 
 ## Where it stopped
-On 30 December 2026: stage three, the Mine and the first part of research are finished, with no work half done.
+On 30 December 2026: stage three, the Mine, the first part of research and the first part of walls are finished, with no work half done.
 
-- **Next:** let the owner try the Study, then the rest of round nine: more lines of research and the five ages. Then walls.
-- **Last checks**, on a Mac: all 234 tests and the production build. The Study was placed, worked, saved and loaded in a real browser, in a staged situation only.
+- **Next:** let the owner try the walls and the Study, then the rest of round nine: more lines of research and the five ages.
+- **Last checks**, on a Mac: all 248 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. No raid on a wall has been watched by eye.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -37,7 +37,8 @@ On 30 December 2026: stage three, the Mine and the first part of research are fi
 | `feat/living-woods` | "Stage two" below, on top of `feat/living-world`: built and tested, not yet played by the owner. |
 | `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. |
 | `feat/steel-mine` | Iron veins and the Mine, on top of `feat/what-lies-below`: built and tested, not yet played by the owner. Its Mine shortcut, Shift M, hides the big map; fixed on `feat/research` (now Shift I). |
-| `feat/research` | The Study and four lines of research, on top of `feat/steel-mine`: built and tested, not yet played by the owner. Current work. |
+| `feat/research` | The Study and four lines of research, on top of `feat/steel-mine`: built and tested, not yet played by the owner. |
+| `feat/walls` | Solid walls, gates and the Walls line of research, on top of `feat/research`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -47,7 +48,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 1. **Stage one: endless hold.** Done: endless and peaceful, seasons, happenings, ageing, goals, Great Hearth, spring, deposits that run out, upkeep, drums, speed keys, save export and import, buildings that change with the age.
 2. **Stage two: living woods** (PLAN rounds three and four). Done: regrowth, replanting, felling areas, the Arboretum and Synthesiser, and woods that people and raiders can walk through and hide in. Rules in `src/sim/woods.ts` and `src/sim/domes.ts`, numbers in `WOODS` and `ARBORETUM`.
 3. **Stage three: what lies below** (PLAN round five). Done: quests, collapsing burrows, the Hollow King, and the choice to seal the burrows or leave them open. Rules in `src/sim/below.ts` and `src/sim/quests.ts`, numbers in `BURROWS.collapse`, `answerOn`, `DEEP` and `QUEST`.
-4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
+4. **Stage four: walls** (PLAN round seven). First part done; left are braces, heated faces and perhaps guards on top. Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
 7. **Stage seven: research and five ages** (PLAN round nine). First part done: the Study, learning and four lines. The rest is to do. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
@@ -117,7 +118,22 @@ Research, 48 raided games each to day 25, the same maps:
 
 That bot builds its Study once the Furnace Age is under way. Building it first, for the same wood, kept holds in the first age about four days longer, so the in-game hint waits as well.
 
+Walls, 48 raided games each to day 15. The finished timber ring was a gift on day 6, so its price is not in these numbers:
+
+| Cannons | Wall | Lost | Buildings lost a game |
+|---|---|---|---|
+| 7.5 tiles out | none | 4 | 7.1 |
+| 7.5 tiles out | 10 tiles out | 3 | 6.5 |
+| 7.5 tiles out | 11 tiles out | 7 | 6.9 |
+| 7.5 tiles out | 13 tiles out | 7 | 5.7 |
+| 7.5 tiles out | 17 tiles out | 10 | 5.8 |
+| 10 tiles out | none | 13 | 4.2 |
+| 10 tiles out | 13 tiles out | 7 | 3.5 |
+
+A few games either way are noise. Doubling the wall's health changed nothing that could be told from it. The walled-in style (`bunker`), 24 games each: all lost by day 35, behind barriers or behind walls.
+
 ## Not tuned or not checked
+- **Walls:** stone and plate have hardly been measured, only timber. More people died with a wall than without, mostly those the bot itself sends out while raiders stand at the gate.
 - **Research is new.** It did no harm by day 25, but a gain was not shown either, nor one kind of shot being better than the other. All eight steps are known by about day 25 with one or two scholars; more lines will fill the days after.
 - The bot takes on quests but never goes out for them, never collapses a burrow and never calls up the King. How those feel over a long game, and whether their rewards are worth it, only play will tell.
 - **Mines are new.** The bot uses up wrecks close by before it digs. Turning to the Mine at once, with wrecks still near, cost holds their first guns: 4 of 32 lost by day 16 instead of 1 or 2. Villagers choosing for themselves simply go to the nearer of the two, so watch the first ten days in real play.

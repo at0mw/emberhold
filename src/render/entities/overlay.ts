@@ -1,4 +1,5 @@
-import { BUILDINGS, COMFORT, DOWNED, FLARE, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS } from '../../shared/config';
+import { linksAt, wallTiles } from './models/walls';
+import { BUILDINGS, COMFORT, DOWNED, FLARE, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS, isWall, buildingHp } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GamePort, GameState, Vec2 } from '../../shared/types';
 import { actorRadius, isEnemy, type Actors, type ActorView } from './actors';
@@ -140,7 +141,7 @@ export class Overlay {
       if (heat) this.fx.decal(Ring.Dashed, x, z, heat, LIGHT.amber, 0.75, 0.13, 0.4);
       if (def.weapon) this.fx.decal(Ring.Dashed, x, z, gunOf(state, b.kind)!.range, LIGHT.red, 0.7, 0.11, 0.4);
     }
-    const health = b.hp / def.hp, view = this.buildings.views.get(b.id);
+    const health = b.hp / buildingHp(state, b.kind), view = this.buildings.views.get(b.id);
     const w = 0.5 + def.size * 0.42;
     let y = heightOf(b.kind, state) + 0.4 - (view?.pose.open ?? 0) * 0.7;
     if (b.progress < 1) this.fx.bar(x, y, z, w, 0.16, WORK, b.progress);
@@ -181,11 +182,13 @@ export class Overlay {
     // Where a Mine could go.
     if (placing.kind === 'mine') for (const n of state.nodes.values()) if (n.kind === 'ironVein' && isExplored(state, n.x, n.z) && !mineOn(state, n)) this.fx.decal(Ring.Dashed, n.x, n.z, 2.4 + 0.12 * Math.sin(t * 3), LIGHT.gold, 0.9, 0.12, 0.5);
     const def = BUILDINGS[placing.kind], half = def.size / 2;
+    const joins = isWall(placing.kind) ? wallTiles(state, placing.tiles.filter((tile) => tile.valid)) : null;
     for (const [i, tile] of placing.tiles.entries()) {
+      const kind = tile.gate ? 'gate' : placing.kind, links = joins ? linksAt(joins, tile.tx, tile.ty) : 0;
       const x = tile.tx + half, z = tile.ty + half, idea = session.planning, c = tile.valid ? (idea ? IDEA : LIGHT.green) : LIGHT.red;
       this.fx.decal(Ring.Brackets, x, z, half, c, 1, 0.08, 0.8, 0.08);
-      if (idea) this.plans.outline(placing.kind, x, z, tile.valid ? IDEA : REFUSED, 1.25, state.tier, t);
-      else this.plans.ghost(placing.kind, x, z, tile.valid, state.tier, t);
+      if (idea) this.plans.outline(kind, x, z, tile.valid ? IDEA : REFUSED, 1.25, state, t, links);
+      else this.plans.ghost(kind, x, z, tile.valid, state, t, links);
       if (i > 0) continue;
       const heat = heatReach(placing.kind, state);
       if (heat) {

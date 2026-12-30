@@ -3,14 +3,16 @@ import type { Vec2 } from '../shared/types';
 import { eachTile, inBounds, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
 
 export type Side = 'unit' | 'enemy';
-export type Occupancy = 'node' | 'building' | 'barrier';
+export type Occupancy = 'node' | 'building' | 'barrier' | 'gate' | 'wall';
 
 const TILES = MAP_SIZE * MAP_SIZE;
 const SQRT2 = Math.SQRT2;
 const BLOCKED = 0;
 const OPEN = 1;
 /** Cost for the frozen to route through a structure, i.e. the detour in tiles they accept before smashing it. */
-const ENEMY_COST = { building: 24, barrier: 16 };
+const ENEMY_COST = { building: 24, barrier: 16, gate: 14, wall: 30 };
+/** Ground smaller than this may be walled off without a gate. */
+const POCKET = 6;
 /** Half-width kept clear when testing straight lines, so smoothed paths do not graze corners. */
 const LINE_CLEARANCE = 0.25;
 
@@ -68,7 +70,7 @@ export class NavGrid {
   occupy(rect: TileRect, id: number, type: Occupancy) {
     eachTile(rect, (t) => {
       this.occupant[t] = id;
-      this.cost.unit[t] = type === 'barrier' ? OPEN : BLOCKED;
+      this.cost.unit[t] = type === 'barrier' || type === 'gate' ? OPEN : BLOCKED;
       this.cost.enemy[t] = type === 'node' ? BLOCKED : ENEMY_COST[type];
     });
     this.version++;
@@ -129,6 +131,79 @@ export class NavGrid {
       }
     }
     return false;
+  }
+
+  /** Whether people could still walk up to `rect` with `lost` built over. */
+  hasWayTo(rect: TileRect, lost: TileRect) {
+    for (let y = rect.y0 - 1; y <= rect.y1 + 1; y++) {
+      for (let x = rect.x0 - 1; x <= rect.x1 + 1; x++) if (touches(x, y, rect) && this.isWalkable(x, y, lost)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether building over `lost` would cut one piece of ground worth the name off from another, for people.
+   * Spreads out from every side at once until all have met, so that it only gets far when something is really shut in.
+   */
+  divides(lost: TileRect): boolean {
+    const { seen, bfs: owner } = this, id = ++this.searchId;
+    const fronts: number[][] = [], sizes: number[] = [], leader: number[] = [];
+    for (let y = lost.y0 - 1; y <= lost.y1 + 1; y++) {
+      for (let x = lost.x0 - 1; x <= lost.x1 + 1; x++) {
+        if (!touches(x, y, lost) || !this.isWalkable(x, y, lost)) continue;
+        const t = tileIndex(x, y);
+        seen[t] = id;
+        owner[t] = fronts.length;
+        leader.push(fronts.length);
+        fronts.push([t]);
+        sizes.push(1);
+      }
+    }
+    const root = (i: number): number => (leader[i] === i ? i : root(leader[i]));
+    let apart = fronts.length;
+    while (apart > 1) {
+      for (let i = 0; i < fronts.length; i++) {
+        if (leader[i] !== i) continue;
+        const next: number[] = [], front = fronts[i];
+        for (const t of front) {
+          const x = t % MAP_SIZE, y = (t - x) / MAP_SIZE;
+          for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+            if (!this.isWalkable(nx, ny, lost)) continue;
+            const n = tileIndex(nx, ny);
+            if (seen[n] !== id) { seen[n] = id; owner[n] = i; sizes[i]++; next.push(n); continue; }
+            const other = root(owner[n]);
+            if (other === i) continue;
+            leader[other] = i;
+            sizes[i] += sizes[other];
+            next.push(...fronts[other]);
+            fronts[other] = [];
+            apart--;
+          }
+        }
+        fronts[i] = next;
+        if (apart <= 1) return false;
+        if (next.length > 0) continue;
+        // Nowhere left to go: this side is on its own. A mere pocket does not count.
+        if (sizes[i] >= POCKET) return true;
+        leader[i] = -1;
+        apart--;
+      }
+    }
+    return false;
+  }
+
+  /** Runs `fn` with a way to pretend that tiles are built over, and forgets it all again. */
+  supposing<T>(fn: (block: (tile: number) => void) => T): T {
+    const { unit } = this.cost, before = new Map<number, number>();
+    try {
+      return fn((tile) => { before.set(tile, unit[tile]); unit[tile] = BLOCKED; });
+    } finally {
+      for (const [tile, cost] of before) unit[tile] = cost;
+    }
+  }
+
+  private isWalkable(x: number, y: number, lost: TileRect) {
+    return inBounds(x, y) && this.cost.unit[tileIndex(x, y)] === OPEN && !(x >= lost.x0 && x <= lost.x1 && y >= lost.y0 && y <= lost.y1);
   }
 
   /** Closest open tile to a point, restricted to where `from` can walk (or the main region when boxed in). */

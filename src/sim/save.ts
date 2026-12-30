@@ -1,3 +1,4 @@
+import { occupancyOf } from './walls';
 import { MAP_SIZE, NODES } from '../shared/config';
 import type { NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, planRect, siteRect } from './geometry';
@@ -81,7 +82,7 @@ function rebuild(saved: Saved): World {
 
   // Veins first: a Mine stands on top of one.
   for (const n of state.nodes.values()) occupyNode(w, n);
-  for (const b of state.buildings.values()) w.nav.occupy(buildingRect(b), b.id, b.kind === 'barrier' ? 'barrier' : 'building');
+  for (const b of state.buildings.values()) w.nav.occupy(buildingRect(b), b.id, occupancyOf(b.kind));
   for (const s of state.sites.values()) w.nav.occupy(siteRect(s), s.id, 'node');
   for (const p of state.plans.values()) eachTile(planRect(p), (t) => { w.planned.set(t, p.id); });
   w.nav.version = saved.navVersion;

@@ -1,4 +1,4 @@
-import { BUILDINGS, carryLimit, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH, toolFactor } from '../shared/config';
+import { BUILDINGS, carryLimit, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH, toolFactor, buildingHp } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { dig, paceAt } from './deposits';
@@ -194,7 +194,8 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
     return;
   }
   const def = BUILDINGS[b.kind];
-  if (!isUnfinished(w, b) && b.hp >= def.hp) {
+  const most = buildingHp(w.state, b.kind);
+  if (!isUnfinished(w, b) && b.hp >= most) {
     afterBuilding(w, u);
     return;
   }
@@ -212,15 +213,16 @@ function build(w: World, u: SimUnit, order: OrderOf<'build'>) {
     return;
   }
   if (b.progress >= 1) {
-    b.hp = Math.min(def.hp, b.hp + GATHER.repairHpPerSecond * effort);
+    // Stone and plate are mended in bigger pieces.
+    b.hp = Math.min(most, b.hp + GATHER.repairHpPerSecond * (most / def.hp) * effort);
     return;
   }
   const gained = Math.min(1 - b.progress, effort / def.buildTime);
   b.progress += gained;
-  b.hp = Math.min(def.hp, b.hp + gained * def.hp * 0.9);
+  b.hp = Math.min(most, b.hp + gained * most * 0.9);
   if (b.progress < 1 - 1e-9) return;
   b.progress = 1;
-  if (def.hp - b.hp < 0.01) b.hp = def.hp;
+  if (most - b.hp < 0.01) b.hp = most;
   if (def.heat) w.heatDirty = true;
   w.comfort.clear();
   w.events.push({ type: 'buildingComplete', kind: b.kind, at: buildingCentre(b) });

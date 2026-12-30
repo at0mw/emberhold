@@ -1,3 +1,4 @@
+import { gatesAmong } from './walls';
 import { TICK_RATE } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import type { Simulation } from '../shared/view';
@@ -62,6 +63,7 @@ function operate(world: World): Simulation {
     canPave: (tx, ty) => verdict(paveRefusal(world, tx, ty)),
     canReplant: (tx, ty) => verdict(replantRefusal(world, tx, ty)),
     canPlan: (kind, tx, ty) => verdict(planRefusal(world, kind, tx, ty)),
+    gatesAmong: (tiles) => gatesAmong(world, tiles),
     comfortAt: (x, z) => surroundings(world, { x, z } satisfies Vec2).comfort,
     drainEvents: () => world.events.splice(0),
   };

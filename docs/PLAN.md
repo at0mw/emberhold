@@ -128,7 +128,16 @@ First ideas, to be chosen from:
 | Raids | A great raid without a loss, a champion brought down by hand |
 | Below | A burrow collapsed, what sends the raiders faced |
 
-## Round seven: walls (later)
+## Round seven: walls (first part built)
+Built: the wall in timber, stone and plate, the gate, the Walls line of research, visible damage, and guards who go to a wall under attack. Settled along the way:
+
+- One kind of wall, rebuilt everywhere in the better material once the Study has it, instead of three to choose from.
+- The stretch that would shut people in or out goes up as a gate by itself, and the pointer says so beforehand.
+- Walls do not count towards the size of a raid. They did at first, and a finished ring drew far bigger raids: a hidden tax.
+- A wall beyond the reach of the guns is worse than none, because raiders gather there in safety. The description says to build within reach.
+
+Still to do: braces and heated faces, and whether people can stand guard on top, which is for the owner to decide.
+
 Asked for by the owner: more kinds of wall, with solid walls apart from thermal barriers and far tougher. Today the Thermal Barrier (1,000 health, 8 steel) is the only wall there is, and does every job.
 
 - **Walls stop, barriers burn.** A wall is solid to everyone, your own people too, and takes far more punishment than a barrier. A Thermal Barrier stays the clever one: your people pass through, the frozen burn on it, and it recharges, but it gives way much sooner.

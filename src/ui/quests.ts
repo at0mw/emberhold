@@ -49,7 +49,7 @@ export function createKing({ state, stage }: HudContext): Component {
     update() {
       const king = state.enemies.get(state.deep.kingId ?? -1);
       hide(!king);
-      if (king) setLevel(Math.max(0, king.hp / maxHp({ type: 'enemy', value: king })));
+      if (king) setLevel(Math.max(0, king.hp / maxHp({ type: 'enemy', value: king }, state)));
     },
   };
 }

@@ -41,6 +41,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Shift + F', 'Clear woods, plant saplings, or let trees stand'],
     ['Shift + T', 'The Arboretum, from the Furnace Age'],
     ['Shift + I  ·  Shift + U', 'The Mine, on an iron vein  ·  the Study'],
+    ['Shift + K, then drag', 'A solid wall. Click a stretch to hang a gate in it'],
     ['Shift + H', 'The Great Hearth, in the last age'],
     ['Delete', 'Demolish (twice), or rub out an outline'],
   ]],

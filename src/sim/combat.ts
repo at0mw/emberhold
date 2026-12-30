@@ -1,6 +1,6 @@
 import { ENEMIES, gunOf, UNITS, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
-import { wallAhead } from './barriers';
+import { wallAhead, wallToMan } from './barriers';
 import { delve } from './below';
 import { buildingCentre, distance, doorstep, turnToward } from './geometry';
 import { homeOf, rest, wake } from './homes';
@@ -65,7 +65,9 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
     order.post = postOf(w, u);
     order.posted = true;
   }
-  if (standGuard(w, u, weapon, order.post) === 'relocated') order.post = { x: u.x, z: u.z };
+  const wall = u.waiting ? null : wallToMan(w, u, order.post);
+  if (wall) standGuard(w, u, weapon, wall);
+  else if (standGuard(w, u, weapon, order.post) === 'relocated') order.post = { x: u.x, z: u.z };
 }
 
 /** Puts down whatever they were working on to fight near `alarm`, and picks it up again afterwards. */

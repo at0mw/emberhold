@@ -394,6 +394,14 @@ const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> =
     `${who ? `${who} set the last beam of` : 'The hold has'} a mine to the ${bearing(at)}. The first bucket came up full, and so did the second, and nobody could find the bottom.`,
     `There is a mine on the vein to the ${bearing(at)} now. It is cold, dull work, and there will be steel for as long as anyone wants it.`,
   ],
+  wall: (at) => [
+    `The first stretch of wall went up to the ${bearing(at)}. People keep walking over to lean on it.`,
+    `There is a wall to the ${bearing(at)} now. It hums at nobody and burns nothing. It is simply in the way, which is all anyone asked of it.`,
+  ],
+  gate: (at) => [
+    `The hold has a gate, to the ${bearing(at)}. It has been opened and shut a great many times already, mostly to hear the bolt.`,
+    `A gate was hung in the wall to the ${bearing(at)}. Everybody going out says good luck to it.`,
+  ],
   study: (_at, who) => [
     `${who ? `${who} hung the door of the study` : 'The study has its door'}. Inside there are three desks, a stove, and every book that came down in the pods, which is not many.`,
     'There is a study now, with a telescope poking out of the roof. The first thing written on the wall was a list of everything that could be better.',

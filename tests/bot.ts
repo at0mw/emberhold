@@ -1,4 +1,4 @@
-import { BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
+import { buildingHp, BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
 import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResearchKind, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
 import { CENTRE, findSpot, type Harness } from './helpers';
 
@@ -38,10 +38,14 @@ export interface BotStyle {
   most?: number;
   /** Builds a Study and works through all of it, choosing this for the guns. */
   studies?: 'blastShells' | 'piercingBolts';
+  /** Puts a solid wall round everything, gates in all four sides; in a bunker, walls instead of barriers. */
+  walls?: boolean;
+  /** How far out the first cannons stand. */
+  gunsAt?: number;
 }
 
 /** Plays through the public command interface only, thinking once per second like a steady human. */
-export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION, studies }: BotStyle = {}) {
+export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION, studies, walls: walled = false, gunsAt = 7.5 }: BotStyle = {}) {
   const { sim, state } = h;
 
   const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -265,7 +269,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const [b] = h.buildings('study');
     if (!b) return h.buildings('habitat').length > 2 && place('study', { x: CENTRE, z: CENTRE }, 4);
     if (b.progress < 1) return false;
-    const order: ResearchKind[] = ['steelPicks', 'longBarrels', 'tallPylons', 'stoves', studies, 'bankedFires', 'sledges', 'insulation'];
+    const order: ResearchKind[] = ['steelPicks', 'longBarrels', ...(walled ? ['stoneWalls'] as const : []), 'tallPylons', 'stoves', studies, ...(walled ? ['platedWalls'] as const : []), 'bankedFires', 'sledges', 'insulation'];
     for (const kind of order) if (!state.research.queue.includes(kind)) sim.dispatch({ type: 'research', kind, on: true });
     const [now] = state.research.queue;
     if (!now || !b.operational || state.wave.active || b.workerIds.length >= (state.population > 20 ? 2 : 1)) return false;
@@ -317,24 +321,36 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   /** A wall round the Core with the guns in boxes along it, as one closed line; mended first thing every morning. */
   function fortify() {
     const { day } = state.weather;
-    const guns = h.buildings('turret'), walls = h.buildings('barrier').length;
+    const guns = h.buildings('turret'), fence = walled ? 'wall' : 'barrier', walls = h.buildings(fence).length;
     if (h.buildings('habitat').length < 1 || h.buildings('greenhouse').length < 1 || (day > 2 && h.buildings('habitat').length < 2)) {
       const kind = h.buildings('habitat').length < 1 || h.buildings('greenhouse').length > 0 ? 'habitat' : 'greenhouse';
       return place(kind, { x: CENTRE, z: CENTRE }, 8);
     }
-    const line = (guns.length > 2 ? [...guns.flatMap(boxAround), ...AROUND_CORE] : guns.flatMap(boxAround)).filter(([x, y]) => sim.canPlace('barrier', x, y).ok);
+    const line = (guns.length > 2 ? [...guns.flatMap(boxAround), ...AROUND_CORE] : guns.flatMap(boxAround)).filter(([x, y]) => sim.canPlace(fence, x, y).ok);
     if (guns.length < Math.min(BUNKER_GUNS, day + 1) && (guns.length < 3 || line.length === 0 || walls > guns.length * 14)) {
       const [dx, dy] = GUN_POSTS[guns.length];
       return place('turret', { x: CENTRE + dx, z: CENTRE + dy }, 0, 2, 0);
     }
-    if (line.length === 0 || !affordable(BUILDINGS.barrier.cost)) return false;
+    if (line.length === 0 || !affordable(BUILDINGS[fence].cost)) return false;
     const [tx, ty] = line[0];
-    return sim.dispatch({ type: 'build', kind: 'barrier', tx, ty, workerIds: crew({ x: tx, z: ty }, 1) }).ok;
+    return sim.dispatch({ type: 'build', kind: fence, tx, ty, workerIds: crew({ x: tx, z: ty }, 1) }).ok;
+  }
+  /** One side after another, a few stretches at a time, once there is wood to spare. */
+  function rampart() {
+    if (!walled || (state.tier === 1 && state.tierProgress === null) || state.weather.day < 4 || state.wave.active || state.stock.wood < 170 + saving.wood!) return false;
+    if (h.buildings('wall').filter((b) => b.progress < 1).length > 3) return false;
+    const middle = Math.floor(CENTRE);
+    for (const b of h.buildings('wall')) {
+      const x = Math.abs(b.tx - middle), y = Math.abs(b.ty - middle);
+      if (b.progress >= 1 && Math.min(x, y) === 0 && sim.dispatch({ type: 'gate', buildingId: b.id, on: true }).ok) return true;
+    }
+    const next = AROUND_HOLD.find(([x, y]) => sim.canPlace('wall', x, y).ok);
+    return next !== undefined && sim.dispatch({ type: 'build', kind: 'wall', tx: next[0], ty: next[1], workerIds: crew({ x: next[0], z: next[1] }, 1) }).ok;
   }
   /** Two people on whatever has suffered most, in the middle of a fight too: they are behind the wall. */
   function mend() {
-    const worn = [...state.buildings.values()].filter((b) => b.progress >= 1 && b.hp < BUILDINGS[b.kind].hp * 0.6 && fromHold({ x: b.tx, z: b.ty }) < 11)
-      .sort((a, b) => a.hp / BUILDINGS[a.kind].hp - b.hp / BUILDINGS[b.kind].hp)[0];
+    const worn = [...state.buildings.values()].filter((b) => b.progress >= 1 && b.hp < buildingHp(state, b.kind) * 0.6 && fromHold({ x: b.tx, z: b.ty }) < 11)
+      .sort((a, b) => a.hp / buildingHp(state, a.kind) - b.hp / buildingHp(state, b.kind))[0];
     if (!worn) return;
     const at = { x: worn.tx, z: worn.ty }, hands = workers().filter((u) => fromHold(u) < 12);
     const busy = hands.filter((u) => u.targetId !== null && state.buildings.has(u.targetId) && jobOf(u) !== 'farm').length;
@@ -343,9 +359,9 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   }
   const BUNKER_GUNS = 6;
   const GUN_POSTS = [[6, 6], [-6, -6], [6, -6], [-6, 6], [7, 0], [-7, 0], [0, 7]];
-  const RING = 5;
-  const AROUND_CORE = Array.from({ length: (2 * RING + 1) ** 2 }, (_, i) => [i % (2 * RING + 1) - RING, Math.floor(i / (2 * RING + 1)) - RING])
-    .filter(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) === RING).map(([x, y]) => [Math.floor(CENTRE) + x, Math.floor(CENTRE) + y]);
+  const ringOf = (reach: number) => Array.from({ length: (2 * reach + 1) ** 2 }, (_, i) => [i % (2 * reach + 1) - reach, Math.floor(i / (2 * reach + 1)) - reach])
+    .filter(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) === reach).map(([x, y]) => [Math.floor(CENTRE) + x, Math.floor(CENTRE) + y]);
+  const AROUND_CORE = ringOf(5), AROUND_HOLD = ringOf(17);
   const boxAround = ({ tx, ty }: { tx: number; ty: number }) => Array.from({ length: 16 }, (_, i) => [tx - 1 + (i % 4), ty - 1 + Math.floor(i / 4)])
     .filter(([x, y]) => x < tx || y < ty || x > tx + 1 || y > ty + 1);
 
@@ -353,7 +369,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     if ([...state.buildings.values()].filter((b) => b.progress < 1).length >= (bunker ? 4 : 2)) return;
     if (bunker) { if (!state.wave.active) fortify(); return; }
     const goals = wantedBuildings();
-    if (settled && (warmUp() || learn() || mine() || digDeep())) return;
+    if (settled && (warmUp() || learn() || mine() || digDeep() || rampart())) return;
     if (settled && ambition()) return;
     for (const kind of PRIORITY) {
       const have = h.buildings(kind).length;
@@ -362,7 +378,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
       const saving = state.tier === 1 && state.tierProgress === null && h.buildings('turret').length >= 4 ? TIERS[2].cost.steel! : 0;
       if (have > 0 && state.stock.steel < saving + (BUILDINGS[kind].cost.steel ?? 0)) continue;
       if (kind === 'pylon' && state.stock.coal < 300) continue;
-      if (kind === 'turret') place(kind, settled && have >= 10 ? ringPoint(9.5, have) : guardPoint(7.5, have), 0);
+      if (kind === 'turret') place(kind, settled && have >= 10 ? ringPoint(9.5, have) : guardPoint(gunsAt, have), 0);
       else if (kind === 'barrier') place(kind, settled && have >= 24 ? ringPoint(13, have) : guardPoint(12, have), 0, 2, 0);
       else if (kind !== 'park' && kind !== 'tree') place(kind, { x: CENTRE, z: CENTRE }, kind === 'pylon' ? 14 : 4);
       // Out of the way of homes still to come, but near enough to be enjoyed from them.

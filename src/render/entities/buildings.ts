@@ -1,4 +1,4 @@
-import { BUILDINGS, knows } from '../../shared/config';
+import { BUILDINGS, knows, isWall, buildingHp, wallGrade } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
@@ -15,6 +15,7 @@ import { hearthHeight } from './models/hearth';
 import { WALL_ANGLES } from './models/habitat';
 import { idlePose, type BuildingPose, type HomePose } from './models/model';
 import { coatColour } from './models/people';
+import { linksAt, wallTiles, woundOf } from './models/walls';
 import { fireIn, gutter } from '../embers';
 import type { Upgrade } from '../upgrade';
 import type { View } from './view';
@@ -58,7 +59,13 @@ const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'd
 const HOVER_DELAY = 0.22;
 const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum', 'study']);
 /** What shows on them once it has been worked out. */
-const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation'], pylon: ['tallPylons', 'bankedFires'], turret: ['longBarrels', 'blastShells', 'piercingBolts'] };
+const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation'], pylon: ['tallPylons', 'bankedFires'], turret: ['longBarrels', 'blastShells', 'piercingBolts'], wall: ['stoneWalls', 'platedWalls'], gate: ['stoneWalls', 'platedWalls'] };
+
+/** Someone of the hold about to go through a gate, or on their way through. */
+function isAnyoneAt(state: Readonly<GameState>, { x, z }: Vec2): boolean {
+  for (const u of state.units.values()) if (u.insideId === null && Math.hypot(u.x - x, u.z - z) < 1.25) return true;
+  return false;
+}
 
 const approach = (value: number, goal: boolean, step: number): number => (goal ? Math.min(1, value + step) : Math.max(0, value - step));
 const ease = (k: number): number => k * k * (3 - 2 * k);
@@ -70,6 +77,8 @@ export class Buildings {
   /** People indoors, by building. */
   private guests = new Map<number, Unit[]>();
   private tier: Tier | null = null;
+  /** Tiles that walls run on to. */
+  private joins: ReadonlySet<string> = new Set();
 
   constructor(private pen: Pen, private fx: Fx, private effects: Effects, private upgrade: Upgrade) {}
 
@@ -82,6 +91,7 @@ export class Buildings {
       if (inside) inside.push(unit); else this.guests.set(unit.insideId, [unit]);
     }
     const overdrive = state.powers.overdrive.active > 0 ? 1 : 0;
+    this.joins = wallTiles(state);
     for (const b of state.buildings.values()) {
       const v = this.track(b, state, frame, overdrive);
       this.look(b, v, state, session, view);
@@ -151,7 +161,8 @@ export class Buildings {
     let v = this.views.get(b.id);
     const { dt } = frame;
     const built = b.progress >= 1, fire = fireIn(b, state);
-    if (!v) {
+    // A wall that has become a gate, or the other way about, is a new thing to look at.
+    if (!v || v.kind !== b.kind) {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
         id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, low: false, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0, finds: -1,
@@ -175,6 +186,13 @@ export class Buildings {
     if (built && v.finds >= 0 && finds > v.finds) this.effects.renewed(v, BUILDINGS[b.kind].size);
     v.finds = finds;
     p.known = state.research.steps;
+    if (isWall(b.kind)) {
+      const health = b.hp / buildingHp(state, b.kind);
+      if (built && v.built && woundOf(health) > woundOf(p.health)) this.effects.crumble(v, wallGrade(state));
+      p.health = built ? health : 1;
+      p.links = linksAt(this.joins, b.tx, b.ty);
+      if (b.kind === 'gate') p.ajar = damp(p.ajar, isAnyoneAt(state, v) ? 1 : 0, 7, dt);
+    }
     p.heading = dampAngle(p.heading, b.heading, 14, dt);
     p.recoil = Math.max(0, p.recoil - dt * 6);
     p.fitting = b.outfitting.length > 0 && b.operational;
@@ -232,7 +250,7 @@ export class Buildings {
   /** Smoke below 65% health, open flames below 40%. */
   private damage(b: Building, v: BuildingView, height: number): void {
     const { hp, size } = BUILDINGS[b.kind], health = b.hp / hp;
-    if (health > 0.65 || b.kind === 'barrier') return;
+    if (health > 0.65 || b.kind === 'barrier' || isWall(b.kind)) return;
     const { dt, seed } = v.pose, sites = Math.ceil(size * (health < 0.4 ? 1.4 : 0.7));
     for (let i = 0; i < sites; i++) {
       const x = v.x + (hash(seed * 91 + i) - 0.5) * size * 0.7, z = v.z + (hash(seed * 57 + i * 3) - 0.5) * size * 0.7;

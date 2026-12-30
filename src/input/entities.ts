@@ -1,4 +1,4 @@
-import { BUILDINGS, CLIMATE, DEEP, ENEMIES, MAP_SIZE, NODES, RANKS, SITES } from '../shared/config';
+import { BUILDINGS, CLIMATE, DEEP, ENEMIES, MAP_SIZE, NODES, RANKS, SITES, buildingHp } from '../shared/config';
 import type { Building, Burrow, Cost, Enemy, GameState, Plan, ResourceKind, ResourceNode, Site, Stockpile, Tier, Unit, Vec2 } from '../shared/types';
 import { fullHealth, fullName, isOnWatch } from './people';
 import { buildingName, planCentre, planName } from './plans';
@@ -43,10 +43,10 @@ export function buildingCentre(building: Building): Vec2 {
   return { x: building.tx + half, z: building.ty + half };
 }
 
-export function maxHp(entity: Entity): number {
+export function maxHp(entity: Entity, state: State): number {
   switch (entity.type) {
     case 'unit': return fullHealth(entity.value);
-    case 'building': return BUILDINGS[entity.value.kind].hp;
+    case 'building': return buildingHp(state, entity.value.kind);
     case 'enemy': return ENEMIES[entity.value.kind].hp * RANKS[entity.value.rank].hp;
     case 'node': return entity.value.maxAmount;
     case 'site': case 'burrow': case 'plan': return 1;

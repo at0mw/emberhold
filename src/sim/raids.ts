@@ -1,4 +1,4 @@
-import { BUILDINGS, BURROWS, ENEMIES, MAX_RAIDERS, SEASONS } from '../shared/config';
+import { BUILDINGS, BURROWS, ENEMIES, MAX_RAIDERS, SEASONS, isWall } from '../shared/config';
 import type { Enemy, EnemyKind } from '../shared/types';
 import type { Scale } from './schedule';
 import { isAdult, isArmed, type World } from './world';
@@ -38,12 +38,12 @@ const worthOf = (counts: Record<EnemyKind, number>) => KINDS.reduce((sum, kind) 
 /** Full stores can be smelled a long way off: so much stock draws as much as one more point of strength. */
 const HOARD = { each: 170, most: 110 };
 
-/** What there is to come for, more than what there is to hold it off with: leaving a rich hold unguarded does not make it safe. */
+/** Walls count for nothing, or every stretch of them would call down more to batter it. What there is to come for, more than what there is to hold it off with: leaving a rich hold unguarded does not make it safe. */
 export function strengthOf(w: World) {
   const { state } = w;
   let strength = Math.min(40, state.weather.day * 0.8) + state.hearth.stage * 5 + (state.tier - 1) * 6;
   for (const u of state.units.values()) if (isAdult(u)) strength += u.kind === 'walker' ? 5.5 : isArmed(u) ? 2.6 : 1.3;
-  for (const b of state.buildings.values()) if (b.progress >= 1) strength += b.kind === 'turret' ? 2 : b.kind === 'barrier' ? 0.2 : BUILDINGS[b.kind].size * 0.5;
+  for (const b of state.buildings.values()) if (b.progress >= 1) strength += b.kind === 'turret' ? 2 : b.kind === 'barrier' ? 0.2 : isWall(b.kind) ? 0 : BUILDINGS[b.kind].size * 0.5;
   const { food, wood, coal, steel } = state.stock;
   return strength + Math.min(HOARD.most, (food + wood + coal + steel) / HOARD.each);
 }
