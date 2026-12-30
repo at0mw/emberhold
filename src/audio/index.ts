@@ -73,6 +73,7 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
     case 'seasonChanged': playSfx(event.season === 'mild' ? 'thawing' : 'chilling'); break;
     case 'quietNight': playSfx('quiet'); break;
     case 'recovered': playSfx('revived'); break;
+    case 'researched': playSfx('goal'); break;
     case 'tierUp': playSfx('tierUp'); break;
     case 'power': playSfx(event.power); break;
     case 'gameOver': playSfx('lost'); break;

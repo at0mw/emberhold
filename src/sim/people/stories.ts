@@ -1,10 +1,13 @@
 import type { SkillKind } from '../../shared/types';
 
-/** A past. `skill` is what it made someone good at, `side` what rubbed off along the way. */
-export interface Background { skill: SkillKind; side: SkillKind; story: string }
+/** A past. `skill` is what it made someone good at, `side` what rubbed off along the way; the `learned` are good with books too. */
+export interface Background { skill: SkillKind; side: SkillKind; story: string; learned: boolean }
+
+/** Pasts that meant a good deal of reading. */
+const LEARNED = /polar relay|survey team|Taught|playgrounds|old clocks|evacuation beacon|seed vault|submarine|army engineer|wildlife census|documentaries|research station/;
 
 const of = (skill: SkillKind, entries: [SkillKind, string][]): Background[] =>
-  entries.map(([side, story]) => ({ skill, side, story }));
+  entries.map(([side, story]) => ({ skill, side, story, learned: LEARNED.test(story) }));
 
 export const BACKGROUNDS: Background[] = [
   ...of('labour', [

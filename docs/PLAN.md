@@ -165,7 +165,7 @@ From the owner, playing with cannons and walls: raids are still a bit easy, and 
 - **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
 - **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
 
-## Round nine: research and five ages (later)
+## Round nine: research and five ages (first part built)
 From the owner: the ages run out far too soon for a game with no end, and the best thing about them, watching everything upgrade, might be better as something you research directly. Agreed: both. **Research improves one thing at a time; five ages are the rarer, bigger moments** when the whole hold changes.
 
 Measured before this round, 8 games played by the bot: 7 reached the last of today's three ages between day 9 and day 19, usually about day 14, or some 35 minutes at normal speed. The eighth had not by day 20.
@@ -192,6 +192,17 @@ The names are agreed with the owner; what each age opens is a first draft. Days 
 - **Some is found.** Wrecks, expeditions and neighbours' favours bring home plans that cannot be worked out at home. A hold that never explores misses a few extras, never the way to the next age.
 - **A few real choices.** Now and then two steps exclude each other for that hold, so the next hold can be different. Said clearly before choosing.
 - **No chore.** One thing is studied at a time, others can be lined up, and running out of ideas to study is announced once.
+
+**Built so far:** the Study, learning, the research panel (Shift R), and four short lines within today's three ages. Numbers in `RESEARCH`, rules in `src/sim/research.ts`.
+
+| Line | First age | Furnace Age |
+|---|---|---|
+| Homes | Iron stoves | Thick walls |
+| Heat | Taller pylons | Banked fires |
+| Digging and hauling | Steel tools | Sledges |
+| Guns | Long barrels | *Either* Blast shells *or* Piercing bolts |
+
+Still to come: the five ages, moving today's improvements out of the ages, the other lines below, and plans found by exploring.
 
 First ideas, to be chosen from. Each line has a step or more in most ages:
 
@@ -224,7 +235,7 @@ No list of research lasts for ever, and endless small numbers would be dull. Wha
 
 **How to know it works.** Bots of every style in `docs/HANDOVER.md` reach each age near the days above, none reaches Aurora before day 50, a small hold can still advance, and as many holds survive as before. Then a long game played by hand.
 
-**To settle with the owner:** the looks of the ages, which lines of research to keep, and whether to have choices that exclude each other, and which.
+**To settle with the owner:** the looks of the ages, and which further lines of research to keep.
 
 ## Round ten: saves to go back to, and a mode without them (later)
 From the owner: the game may well get harder, so a player who makes a mistake and loses should be able to go back to an earlier save. Saving is done by hand, as in RimWorld. A hard mode does without: lose the hold, and it is gone.
@@ -235,11 +246,11 @@ Today there is one save, overwritten at each dawn, and a lost hold clears it.
 - **A list to choose from.** On the title screen and in the pause menu: name, day, people, age, when it was saved, and a small picture of the hold. Load, rename, overwrite, delete and export each. Overwriting and deleting ask first, and so does loading over a game that has moved on since.
 - **The dawn save stays**, in a place of its own beside those made by hand, so that a closed tab or a crash never costs more than a day. It never overwrites a save made by hand.
 - **When the hold falls**, the end screen offers the saves of that hold as well as a new game. Losing no longer deletes anything.
-- **Hard mode, working name One Fire.** No harder than any other hold (agreed with the owner): raids and winters are the same, there is just no going back. Chosen when a hold is founded, said plainly there, and fixed for that hold. It keeps one save, written at dawn, on leaving and whenever the player asks, always over the last. It can only be carried on from, never gone back to. When the hold falls that save is deleted, and only the story remains, marked as a hold with one life.
+- **Hard mode is called One Fire** (settled with the owner). No harder than any other hold (agreed with the owner): raids and winters are the same, there is just no going back. Chosen when a hold is founded, said plainly there, and fixed for that hold. It keeps one save, written at dawn, on leaving and whenever the player asks, always over the last. It can only be carried on from, never gone back to. When the hold falls that save is deleted, and only the story remains, marked as a hold with one life.
 - **The story keeps up.** Going back also takes the story book back to that day. A hold goes on the shelf of past stories once, when the player lets it go, not at every loss.
 - **Room.** Saves move from the browser's small text storage to its larger one (IndexedDB), as a few would fill the first. When there is no room, say so, and never drop a save made by hand to make some.
 - **Honest limits.** Somebody determined can copy files in their own browser. Hard mode is a promise to oneself, not a lock. Its export moves the hold elsewhere, and stays in hard mode.
 
 Best built before or with round eight, so that harder nights arrive together with a way back.
 
-**To settle with the owner:** the name (One Fire or One Ember), and whether going back should rule out achievements.
+**To settle with the owner:** whether going back should rule out achievements.

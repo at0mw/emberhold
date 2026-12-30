@@ -1,4 +1,4 @@
-import { BUILDINGS, ENEMIES, UNITS, type Weapon } from '../shared/config';
+import { ENEMIES, gunOf, UNITS, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
 import { wallAhead } from './barriers';
 import { delve } from './below';
@@ -165,6 +165,7 @@ function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: Un
   const at = { x: enemy.x, z: enemy.z };
   w.events.push({ type: 'shot', from: { x: from.x, z: from.z }, to: at, shooter });
   let kills = hurtEnemy(w, enemy, weapon.damage * blowTo(w, enemy), by) ? 1 : 0;
+  if (weapon.pierces) return kills + skewer(w, from, enemy, at, weapon, by);
   if (!weapon.splash) return kills;
   w.enemyHash.near(at.x, at.z, weapon.splash + 1, (other) => {
     if (other !== enemy && distance(other, at) <= weapon.splash! + other.radius && hurtEnemy(w, other, weapon.damage * blowTo(w, other), by)) kills++;
@@ -172,9 +173,24 @@ function fire(w: World, from: Vec2, enemy: SimEnemy, weapon: Weapon, shooter: Un
   return kills;
 }
 
+/** Half the width of the path of a piercing shot. */
+const BOLT = 0.25;
+
+/** What stands in line behind the target takes it too. Returns how many it finished. */
+function skewer(w: World, from: Vec2, target: SimEnemy, at: Vec2, weapon: Weapon, by: SimUnit | null): number {
+  const reach = distance(from, at), dx = (at.x - from.x) / (reach || 1), dz = (at.z - from.z) / (reach || 1);
+  let kills = 0;
+  w.enemyHash.near(from.x, from.z, weapon.range + 1, (e) => {
+    const along = (e.x - from.x) * dx + (e.z - from.z) * dz, aside = Math.abs((e.x - from.x) * dz - (e.z - from.z) * dx);
+    if (e === target || e.dormant || along < reach || along > weapon.range || aside > e.radius + BOLT) return;
+    if (hurtEnemy(w, e, weapon.damage * blowTo(w, e), by)) kills++;
+  });
+  return kills;
+}
+
 export function updateTurrets(w: World) {
   for (const b of w.state.buildings.values()) {
-    const weapon = BUILDINGS[b.kind].weapon;
+    const weapon = gunOf(w.state, b.kind);
     if (weapon && b.operational) updateTurret(w, b, weapon);
   }
 }

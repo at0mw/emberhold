@@ -1,4 +1,4 @@
-import { BURROWS, ENEMIES, LIFE, RANKS, TICK_RATE, UNITS } from '../../shared/config';
+import { BURROWS, ENEMIES, knows, LIFE, RANKS, TICK_RATE, UNITS } from '../../shared/config';
 import type { Enemy, EnemyKind, GameState, Person, Unit, UnitActivity, UnitKind, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { facing, LIP, moundHeight } from '../burrow-ground';
@@ -103,6 +103,8 @@ export class Actors {
       v.pose.warmth = u.warmth / 100;
       // A load from earlier is set aside while at work under a roof or down a mine.
       v.pose.carrying = u.carrying && u.carrying.amount > 0 && u.activity !== 'farming' ? u.carrying.kind : null;
+      v.pose.bright = knows(state, 'steelPicks');
+      v.pose.sledge = knows(state, 'sledges');
       this.settle(u, v, state);
       v.frost = damp(v.frost, Math.min(1, Math.max(0, 1 - u.warmth / 60)), 3, frame.dt);
       this.breathe(v, frame.dt);
@@ -147,7 +149,7 @@ export class Actors {
       v = {
         id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
         person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null) * RANKS[e.rank ?? 0].hp, top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
-        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
+        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
         looks: '',
       };
       this.views.set(e.id, v);
@@ -255,6 +257,7 @@ export class Actors {
     const action = ACTIONS[u.activity];
     // Farmers go from job to job, each in their own time.
     if (u.activity === 'farming' && state.buildings.get(u.targetId ?? -1)?.kind === 'mine') return 'chop';
+    if (u.activity === 'farming' && state.buildings.get(u.targetId ?? -1)?.kind === 'study') return 'study';
     if (u.activity === 'farming') return FARM_WORK[Math.floor(t / 6.5) % FARM_WORK.length];
     if (action === 'chop' && u.targetId !== null && state.nodes.get(u.targetId)?.kind === 'cache') return 'tend';
     // Whoever lays a road or plants a tree works bent over the ground.
@@ -285,7 +288,13 @@ export class Actors {
     } else if (v.lift > 0) this.pen.move(0, v.lift, 0).look.warm = 0.24;
     // Off duty, everyone is just a person in a jumper.
     const model = v.pose.indoors && v.kind !== 'child' ? unitModels.worker : actorModels[v.kind];
+    const { carrying, sledge } = v.pose;
+    if (!carrying || !sledge) { model.draw(this.pen, v.pose, this.fx); return; }
+    // The load rides behind, and leaves the back free.
+    this.pen.save().draw('sledge').move(0, 0.3, -0.98).rotY(Math.PI / 2).draw(`carry.${carrying}`).move(0, 0.17, 0).scale(0.8).draw(`carry.${carrying}`).restore();
+    v.pose.carrying = null;
     model.draw(this.pen, v.pose, this.fx);
+    v.pose.carrying = carrying;
   }
 
   private applyLook(v: ActorView): void {

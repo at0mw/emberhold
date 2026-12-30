@@ -6,21 +6,21 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/steel-mine https://github.com/at0mw/emberhold.git
+git clone -b feat/research https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/steel-mine`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/research`, `git pull`, `npm ci`.
 
-Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 7).
+Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 8).
 
 ## Where it stopped
-On 30 December 2026: stage three and the Mine are finished, with no work half done.
+On 30 December 2026: stage three, the Mine and the first part of research are finished, with no work half done.
 
-- **Next:** the owner has agreed to research and five ages (PLAN round nine). The draft there is for them to look over and pick from; settle its open questions before building. The steel problem is solved on `feat/steel-mine`. Suggested order from here: research and ages, then walls.
-- **Last checks**, on a Mac: all 219 tests and the production build. The Mine was placed, worked, saved and loaded in a real browser, in a staged situation only.
+- **Next:** let the owner try the Study, then the rest of round nine: more lines of research and the five ages. Then walls.
+- **Last checks**, on a Mac: all 234 tests and the production build. The Study was placed, worked, saved and loaded in a real browser, in a staged situation only.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -36,7 +36,8 @@ On 30 December 2026: stage three and the Mine are finished, with no work half do
 | `feat/living-world` | Round two, "stage one" below: built and tested, not yet played by the owner. |
 | `feat/living-woods` | "Stage two" below, on top of `feat/living-world`: built and tested, not yet played by the owner. |
 | `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. |
-| `feat/steel-mine` | Iron veins and the Mine, on top of `feat/what-lies-below`: built and tested, not yet played by the owner. Current work. |
+| `feat/steel-mine` | Iron veins and the Mine, on top of `feat/what-lies-below`: built and tested, not yet played by the owner. Its Mine shortcut, Shift M, hides the big map; fixed on `feat/research` (now Shift I). |
+| `feat/research` | The Study and four lines of research, on top of `feat/steel-mine`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -49,8 +50,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
-7. **Stage seven: research and five ages** (PLAN round nine). Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research; the order is not confirmed yet.
-8. **Stage eight: saves to go back to** (PLAN round ten). Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode with a single save that is deleted when the hold falls. Suggested before or with stage five.
+7. **Stage seven: research and five ages** (PLAN round nine). First part done: the Study, learning and four lines. The rest is to do. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
+8. **Stage eight: saves to go back to** (PLAN round ten). Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode, One Fire, with a single save that is deleted when the hold falls. Suggested before or with stage five.
 9. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made
@@ -107,7 +108,17 @@ Iron veins and the Mine, 32 raided games each to day 40, before and after:
 | Lost by day 16 | 1 | 2 |
 | Steel in store on day 40, median of the living | 3,436 | 559 |
 
+Research, 48 raided games each to day 25, the same maps:
+
+| | No Study | Study, blast shells | Study, piercing bolts |
+|---|---|---|---|
+| Holds lost | 5 | 4 | 4 |
+| Days in the first age | 6.8 | 6.8 | 6.8 |
+
+That bot builds its Study once the Furnace Age is under way. Building it first, for the same wood, kept holds in the first age about four days longer, so the in-game hint waits as well.
+
 ## Not tuned or not checked
+- **Research is new.** It did no harm by day 25, but a gain was not shown either, nor one kind of shot being better than the other. All eight steps are known by about day 25 with one or two scholars; more lines will fill the days after.
 - The bot takes on quests but never goes out for them, never collapses a burrow and never calls up the King. How those feel over a long game, and whether their rewards are worth it, only play will tell.
 - **Mines are new.** The bot uses up wrecks close by before it digs. Turning to the Mine at once, with wrecks still near, cost holds their first guns: 4 of 32 lost by day 16 instead of 1 or 2. Villagers choosing for themselves simply go to the nearer of the two, so watch the first ten days in real play.
 - Peaceful holds still pile up thousands of steel and wood by day 40. Research (stage seven) is meant to use it.
@@ -119,7 +130,7 @@ Iron veins and the Mine, 32 raided games each to day 40, before and after:
 - Seven people in the first age never see day 40. A small hold must at least arm and advance; check that this feels fair.
 - Nobody died of sickness in measured games: perhaps too mild.
 - New sounds were measured, never heard. Only Chrome on a Mac was tested.
-- Saves in progress from `feat/stories` do not load here (save version 7), nor do those from any other earlier branch. Past stories do.
+- Saves in progress from `feat/stories` do not load here (save version 8), nor do those from any other earlier branch. Past stories do.
 - The workshop and pylon do not change with the age yet.
 
 ## How it is built

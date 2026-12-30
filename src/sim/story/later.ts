@@ -1,4 +1,4 @@
-import type { GoalKind, Person, QuestKind, SeasonKind, Vec2 } from '../../shared/types';
+import type { GoalKind, Person, QuestKind, ResearchKind, SeasonKind, Vec2 } from '../../shared/types';
 import { bearing, capital, count, full, list, names, number, ordinal, pronouns } from './words';
 
 /** What there is to tell of a hold that lasts. As in lines.ts, every way of telling a thing is true whenever it is called. */
@@ -230,3 +230,16 @@ export const quest = (what: 'begun' | 'done' | 'failed', title: string, giver: s
     case 'failed': return [`We told ${giver} that we would, and we have not. Nobody has come to complain. That is almost worse.`, `The days we promised ${giver} have run out. There was always something else to do.`];
   }
 };
+
+const FOUND: Record<ResearchKind, string> = {
+  stoves: 'how to cast a stove that keeps its heat till morning. By evening there was an iron flue on every roof',
+  insulation: 'that turf packed against timber keeps out nearly anything. Every home has been banked up to the sills',
+  tallPylons: 'how to stack a second crown of coils on a pylon. The warm ground reaches two paces further than it did yesterday',
+  bankedFires: 'how to bank a fire so that it burns slow and even. The coal heaps are going down more slowly already',
+  steelPicks: 'how to put a proper steel edge on a tool. People keep stopping to look at their own axes',
+  sledges: 'that a load slides more easily than it lifts. Nobody will say how long it took to think of sledges',
+  longBarrels: 'how to bore a longer barrel. The guns can see further into the dark now, and so can everyone behind them',
+  blastShells: 'how to make a shell that bursts. The first one was tried a long way from the hold, and still broke a window',
+  piercingBolts: 'how to make a bolt that does not stop at the first thing it meets. There is a very neat hole through three trees',
+};
+export const research = (kind: ResearchKind, scholars: Person[]) => [`${scholars.length > 0 ? names(scholars) : 'The study'} worked out ${FOUND[kind]}.`];

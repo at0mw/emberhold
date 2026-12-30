@@ -21,6 +21,15 @@ const scaffold = (size: number): Part => part((s) => {
 /** Shared bits that are neither buildings nor creatures. */
 export const props: Record<string, Part> = {
   scaffold1: scaffold(1), scaffold2: scaffold(2), scaffold3: scaffold(3), scaffold4: scaffold(4), scaffold6: scaffold(6),
+  // Drawn along by a rope from the shoulders; the load goes on top.
+  sledge: part((s) => {
+    s.mirror((side) => {
+      s.block(0.05, 0.05, 0.86, C.steelLight, { x: side * 0.19, y: 0.04, z: -0.98 }, 0.015).rod([side * 0.19, 0.04, -0.56], [side * 0.19, 0.24, -0.42], 0.025, C.steelLight);
+      for (const z of [-1.25, -0.72]) s.box(0.04, 0.12, 0.04, C.timberDark, { x: side * 0.19, y: 0.11, z });
+      s.rod([side * 0.19, 0.23, -0.43], [side * 0.12, 0.72, -0.08], 0.012, C.canvas, {}, 4);
+    });
+    for (let i = 0; i < 4; i++) s.block(0.5, 0.035, 0.17, i % 2 ? C.timber : C.timberLight, { y: 0.19, z: -1.28 + i * 0.2 }, 0.01);
+  }),
   // Tumbling debris, tinted by the instance.
   iceChunk: part((s) => s.block(1, 1.3, 0.8, 0xffffff, { rough: 0.35, tinted: true, taper: 0.6 }, 0.2)),
   rubble: part((s) => s.block(1, 0.5, 0.8, 0xffffff, { rough: 0.25, tinted: true, ry: hash(3) }, 0.1)),

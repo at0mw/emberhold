@@ -1,4 +1,4 @@
-import { ARBORETUM, BUILDINGS, DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, GATHER, MINE } from '../shared/config';
+import { ARBORETUM, BUILDINGS, DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, GATHER, MINE, toolFactor } from '../shared/config';
 import type { Cost, ResourceKind } from '../shared/types';
 import { coalDemand } from './heat';
 import { WINTER } from './tuning';
@@ -26,7 +26,7 @@ export function updatePresses(w: World) {
 /** One tick of somebody's work in a dome or mine. */
 export function tendDome(w: World, b: SimBuilding, effort: number) {
   const { stock } = w.state, dark = 1 - WINTER.harvest * w.winter;
-  if (BUILDINGS[b.kind].grows === 'steel') stock.steel += MINE.steelPerSecond[w.state.tier] * effort * DT;
+  if (BUILDINGS[b.kind].grows === 'steel') stock.steel += MINE.steelPerSecond[w.state.tier] * toolFactor(w.state) * effort * DT;
   else if (BUILDINGS[b.kind].grows === 'food') stock.food += GATHER.farmFoodPerSecond * dark * effort * DT;
   else if (b.pressing) {
     credit(w, ARBORETUM.uses satisfies Cost, -DT * effort);

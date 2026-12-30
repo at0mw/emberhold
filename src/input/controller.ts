@@ -39,6 +39,9 @@ export interface Controller {
   /** Everyone's priorities, side by side. */
   jobsOpen: boolean;
   goalsOpen: boolean;
+  /** What the hold knows, and could. */
+  readonly researchOpen: boolean;
+  showResearch(open: boolean): void;
   /** Whether what wants an answer is spread out or tucked away. */
   happeningOpen: boolean;
   /** Set when it was opened from the keyboard, for the card to take the focus once. */
@@ -158,6 +161,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
   /** The same for the book, which may be opened while planning. */
   let frozenBeforeBook = false;
   let bookOpen = false;
+  let researchOpen = false;
   let jobGiven = false;
   /** Selected just before a burrow was. */
   let chosen: number[] = [];
@@ -172,6 +176,13 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     rosterOpen: false,
     jobsOpen: false,
     goalsOpen: false,
+    get researchOpen() { return researchOpen; },
+    showResearch(open) {
+      if (open === researchOpen) return;
+      researchOpen = open;
+      if (open) { controller.goalsOpen = controller.jobsOpen = false; controller.picking = null; }
+      playSfx(open ? 'open' : 'click');
+    },
     happeningOpen: true,
     happeningByKey: false,
     settingTarget: null,

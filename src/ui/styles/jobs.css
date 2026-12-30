@@ -33,7 +33,7 @@
 .priorities header { display: flex; align-items: center; gap: 0.6em; margin-bottom: 0.5em; }
 .priorities header > .icon { color: var(--amber); }
 .priorities h2 { flex: 1; font: 700 1.35em/1.2 var(--display); }
-.grid-heads, .grid-row { display: grid; grid-template-columns: minmax(8em, 1.5fr) repeat(5, minmax(0, 1fr)); gap: 0.25em; }
+.grid-heads, .grid-row { display: grid; grid-template-columns: minmax(8em, 1.5fr) repeat(6, minmax(0, 1fr)); gap: 0.25em; }
 .grid-heads { padding-right: 0.8em; margin-bottom: 0.3em; }
 .grid-heads > span { align-self: end; color: var(--muted); }
 .grid-head { display: grid; justify-items: center; gap: 0.1em; padding: 0.3em 0; background: rgb(159 214 255 / 0.07); }

@@ -1,4 +1,4 @@
-import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, GameState, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind, Vec2 } from './types';
+import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, GameState, NodeKind, Outfit, PowerKind, JobKind, ResearchKind, ResearchLine, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind, Vec2 } from './types';
 
 export const MAP_SIZE = 192;
 /** Waves gather out of the dark this far from the Core, wherever the map ends. */
@@ -61,6 +61,7 @@ export const JOBS: Record<JobKind, { name: string; description: string }> = {
   wood: { name: 'Wood', description: 'Clears marked trees, works in an Arboretum, else fells the nearest safe trees.' },
   steel: { name: 'Steel', description: 'Works in a Mine or salvages a safe wreck, whichever is nearer.' },
   building: { name: 'Building', description: 'Mends what is badly damaged, raises what is planned, then mends the rest.' },
+  study: { name: 'Study', description: 'Works on the research at hand, in a warm Study with a desk free.' },
 };
 /** Villagers find work for themselves only this close to the Core. */
 export const WORK_RADIUS = 40;
@@ -165,10 +166,11 @@ export interface BuildingDef {
   dropOff?: boolean;
   /** Domes and mines: places to work in, and what comes of it. */
   farmSlots?: number;
-  grows?: 'food' | 'wood' | 'steel';
+  grows?: 'food' | 'wood' | 'steel' | 'knowledge';
   weapon?: Weapon;
 }
-export interface Weapon { damage: number; range: number; cooldown: number; splash?: number }
+/** `pierces`: goes on through everything in line behind the target, as far as it reaches. */
+export interface Weapon { damage: number; range: number; cooldown: number; splash?: number; pierces?: boolean }
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
@@ -184,11 +186,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
   hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 3, needsHeat: false },
   arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. In the Fusion Age it becomes a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
-  mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Digs faster with each age. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧M', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
+  mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Digs faster with each age. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧I', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
+  study: { name: 'Study', description: 'A quiet room with desks for 3. People here work out better ways of doing things, one at a time, for the whole hold. Needs heat.', hotkey: '⇧U', size: 4, hp: 400, cost: { wood: 130 }, buildTime: 24, tier: 1, needsHeat: true, farmSlots: 3, grows: 'knowledge' },
 };
 
 /** What makes somebody good at the work there. */
-export const craftOf = (kind: BuildingKind): SkillKind => (BUILDINGS[kind].grows === 'steel' ? 'labour' : 'farming');
+export const craftOf = (kind: BuildingKind): SkillKind => (({ food: 'farming', wood: 'farming', steel: 'labour', knowledge: 'learning' }) as const)[BUILDINGS[kind].grows ?? 'food'];
 
 /**
  * Making the hold a nice place to live. Everything here improves by itself with the age.
@@ -269,6 +272,7 @@ export const SKILLS: Record<SkillKind, { name: string; description: string }> = 
   building: { name: 'Building', description: 'Builds and repairs faster.' },
   farming: { name: 'Farming', description: 'Grows more food in the domes.' },
   shooting: { name: 'Shooting', description: 'Hits harder and fires faster when armed.' },
+  learning: { name: 'Learning', description: 'Works things out faster in the Study.' },
 };
 /** Work or fire rate multiplier at a skill level: 0.7 at 0, 1 at 3, 1.7 at 10. */
 export const skillFactor = (level: number) => 0.7 + level * 0.1;
@@ -285,7 +289,7 @@ export const TRAITS: Record<TraitKind, { name: string; description: string; good
   cheerful: { name: 'Cheerful', description: '+15 morale', good: true },
   gloomy: { name: 'Gloomy', description: '-12 morale', good: false },
   brave: { name: 'Brave', description: 'Loses no morale to battle or grief', good: true },
-  quickLearner: { name: 'Quick learner', description: 'Skills grow twice as fast', good: true },
+  quickLearner: { name: 'Quick learner', description: 'Skills grow twice as fast, and studies 25% faster', good: true },
 };
 
 /** Morale 0..100 maps linearly onto a work and combat multiplier. */
@@ -387,3 +391,66 @@ export const POWERS: Record<PowerKind, { name: string; description: string; hotk
 };
 export const OVERDRIVE = { heatMultiplier: 1.5, coalMultiplier: 3 };
 export const FLARE = { radius: 5, damage: 320 };
+
+export interface ResearchDef {
+  line: ResearchLine;
+  name: string;
+  /** What it does, in numbers. */
+  description: string;
+  /** What will look different. */
+  look: string;
+  /** Paid when somebody sits down to begin. */
+  cost: Cost;
+  /** Seconds of an ordinary person's study. */
+  work: number;
+  tier: Tier;
+  needs?: ResearchKind;
+  /** A hold has one or the other, for good. */
+  instead?: ResearchKind;
+}
+export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: { name: 'Homes' }, heat: { name: 'Heat' }, digging: { name: 'Digging and hauling' }, guns: { name: 'Guns' } };
+/** Applies to the whole hold at once, with nothing to upgrade building by building. */
+export const RESEARCH: Record<ResearchKind, ResearchDef> = {
+  stoves: { line: 'homes', name: 'Iron stoves', description: 'Habitats stay liveable in 10° more cold.', look: 'A tall iron flue on every home', cost: { wood: 120 }, work: 150, tier: 1 },
+  insulation: { line: 'homes', name: 'Thick walls', description: 'Habitats stay liveable in another 12° of cold.', look: 'Banked turf and timber around every home', cost: { wood: 260, steel: 60 }, work: 330, tier: 2, needs: 'stoves' },
+  tallPylons: { line: 'heat', name: 'Taller pylons', description: 'Heat Pylons reach 2 tiles further, for the same coal.', look: 'A second crown of coils on every pylon', cost: { wood: 110, coal: 40 }, work: 170, tier: 1 },
+  bankedFires: { line: 'heat', name: 'Banked fires', description: 'Every fire burns a fifth less coal.', look: 'Brick fire-boxes around the foot of every pylon', cost: { wood: 80, steel: 140 }, work: 340, tier: 2, needs: 'tallPylons' },
+  steelPicks: { line: 'digging', name: 'Steel tools', description: 'Everyone chops, digs, mines and salvages 20% faster.', look: 'Bright steel heads on every tool', cost: { wood: 70, steel: 25 }, work: 160, tier: 1 },
+  sledges: { line: 'digging', name: 'Sledges', description: 'Everyone brings home half as much again each trip.', look: 'Sledges behind people hauling a load', cost: { wood: 220, steel: 80 }, work: 320, tier: 2, needs: 'steelPicks' },
+  longBarrels: { line: 'guns', name: 'Long barrels', description: 'Autocannons reach 1.5 tiles further.', look: 'Longer barrels on every Autocannon', cost: { wood: 60, steel: 45 }, work: 170, tier: 1 },
+  blastShells: { line: 'guns', name: 'Blast shells', description: 'Autocannon shots burst, and hurt everything within 1.2 tiles. Best against packs.', look: 'Wide black muzzles', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'piercingBolts' },
+  piercingBolts: { line: 'guns', name: 'Piercing bolts', description: 'Autocannon shots hit 25% harder and go on through everything in line. Best against big ones.', look: 'Slim barrels between glowing rails', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'blastShells' },
+};
+/** By how much. */
+const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25 };
+
+type Learned = Pick<Readonly<GameState>, 'research'>;
+export const knows = ({ research }: Learned, kind: ResearchKind) => (research.steps[kind] ?? 0) >= 1;
+/** °C on a home's floor below which nobody can live in it. */
+export const homeComfort = (state: Learned) => CLIMATE.comfort - (knows(state, 'stoves') ? GAINS.stoves : 0) - (knows(state, 'insulation') ? GAINS.insulation : 0);
+/** Heat radius without what the age adds to the Core. */
+export const heatRadius = (state: Learned, kind: BuildingKind) => (BUILDINGS[kind].heat?.radius ?? 0) + (kind === 'pylon' && knows(state, 'tallPylons') ? GAINS.pylonReach : 0);
+export const coalPerSecond = (state: Learned, kind: BuildingKind) => (BUILDINGS[kind].heat?.coalPerSecond ?? 0) * (knows(state, 'bankedFires') ? GAINS.thrift : 1);
+/** Multiplies whatever is chopped, dug, mined or salvaged. */
+export const toolFactor = (state: Learned) => (knows(state, 'steelPicks') ? GAINS.tools : 1);
+export const carryLimit = (state: Learned) => GATHER.carry * (knows(state, 'sledges') ? GAINS.sledge : 1);
+export function gunOf(state: Learned, kind: BuildingKind): Weapon | undefined {
+  const { weapon } = BUILDINGS[kind];
+  if (!weapon) return undefined;
+  const range = weapon.range + (knows(state, 'longBarrels') ? GAINS.barrel : 0);
+  if (knows(state, 'blastShells')) return { ...weapon, range, splash: GAINS.blast };
+  return knows(state, 'piercingBolts') ? { ...weapon, range, damage: weapon.damage * GAINS.bolt, pierces: true } : { ...weapon, range };
+}
+
+/** Why a step cannot be lined up now, or null. */
+export function researchRefusal({ research: { steps, queue }, tier }: Pick<Readonly<GameState>, 'research' | 'tier'>, kind: ResearchKind): string | null {
+  const { needs, instead, tier: age } = RESEARCH[kind];
+  if ((steps[kind] ?? 0) >= 1) return 'Already known';
+  if (instead && ((steps[instead] ?? 0) >= 1 || queue.includes(instead))) return `This hold chose ${RESEARCH[instead].name}`;
+  if (age > tier) return `Requires the ${TIERS[age as 2 | 3].name}`;
+  if (needs && (steps[needs] ?? 0) < 1 && !queue.includes(needs)) return `Needs ${RESEARCH[needs].name}`;
+  return null;
+}
+/** What is wanting before a step can begin. Never touches what the player asked to keep in hand. */
+export const researchShort = ({ research, stock, targets }: Pick<Readonly<GameState>, 'research' | 'stock' | 'targets'>, kind: ResearchKind): ResourceKind[] =>
+  (research.steps[kind] !== undefined ? [] : (Object.entries(RESEARCH[kind].cost) as [ResourceKind, number][]).filter(([k, n]) => stock[k] - n < (targets[k] ?? 0)).map(([k]) => k));

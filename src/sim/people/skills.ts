@@ -26,7 +26,7 @@ export const chillFactor = (p: Person, kind: UnitKind) =>
 
 export const workFactor = ({ person: p, kind, sick }: SimUnit, skill: SkillKind) =>
   (kind === 'worker' ? 1 : ARMED_WORK) * vigour(p) * wellness(sick) * skillFactor(p.skills[skill]) * moraleFactor(p) * (has(p, 'tireless') ? 1.15 : 1)
-  * (skill === 'farming' && has(p, 'greenThumb') ? 1.3 : 1);
+  * (skill === 'farming' && has(p, 'greenThumb') ? 1.3 : 1) * (skill === 'learning' && has(p, 'quickLearner') ? 1.25 : 1);
 
 /** Skill and morale are shared evenly between harder hits and quicker fire, so together they scale damage once. */
 export function marksmanship({ person: p, sick }: SimUnit) {
@@ -38,7 +38,7 @@ export function marksmanship({ person: p, sick }: SimUnit) {
 export function naturalPriorities({ skills }: Person): Record<JobKind, Priority> {
   const liking = (skill: SkillKind): Priority => (skills[skill] >= 4.5 ? 1 : skills[skill] >= 2.5 ? 2 : skills[skill] >= 1.2 ? 3 : 4);
   const hands = liking('labour'), needed = (p: Priority) => Math.min(p, 3) as Priority;
-  return { food: needed(liking('farming')), coal: needed(hands), wood: hands, steel: hands, building: liking('building') };
+  return { food: needed(liking('farming')), coal: needed(hands), wood: hands, steel: hands, building: liking('building'), study: liking('learning') };
 }
 
 /** Skill grows with time spent on the job, more slowly for experts. */

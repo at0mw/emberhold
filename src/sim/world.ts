@@ -259,6 +259,7 @@ export function createWorld(seed: number): World {
       mode: 'endless', ageing: true, season: { kind: 'mild', day: 1, length: 5, next: 'cold', year: 1 }, happening: null, quest: null,
       deep: { collapsed: 0, kingId: null, wounds: 0, beaten: false, sealed: false, burrowId: -1, callAt: 0 },
       goals: { winter: { progress: 0, reached: null }, thriving: { progress: 0, reached: null }, hearth: { progress: 0, reached: null }, spring: { progress: 0, reached: null }, deep: { progress: 0, reached: null } },
+      research: { steps: {}, queue: [] },
       hearth: { stage: 0, raising: null }, thaw: new Uint8Array(MAP_SIZE * MAP_SIZE), thawVersion: 0, tier: 1, tierProgress: null,
       stock: { ...START_STOCK }, population: 0, beds: 0, coalBurn: 0, winterCoal: 0, thrivingDays: 0, embers: 1,
       units: new Map(), enemies: new Map(), buildings: new Map(), nodes: new Map(), stumps: new Map(),

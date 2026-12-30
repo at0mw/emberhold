@@ -1,6 +1,6 @@
-import { BUILDINGS, COMFORT, DOWNED, FLARE, mineOn, NODES, TIERS, UNITS } from '../../shared/config';
+import { BUILDINGS, COMFORT, DOWNED, FLARE, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS } from '../../shared/config';
 import type { Session } from '../../shared/session';
-import type { Building, BuildingKind, GamePort, GameState, Tier, Vec2 } from '../../shared/types';
+import type { Building, BuildingKind, GamePort, GameState, Vec2 } from '../../shared/types';
 import { actorRadius, isEnemy, type Actors, type ActorView } from './actors';
 import { centreOf, type Buildings } from './buildings';
 import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
@@ -23,12 +23,8 @@ const MAX_LINES = 8;
 
 const healthColour = (k: number): RGB => (k > 0.6 ? HP_GOOD : k > 0.3 ? HP_MID : HP_LOW);
 
-/** Radius of a building's heat zone at the current tier. */
-export function heatRadius(kind: BuildingKind, tier: Tier): number {
-  const heat = BUILDINGS[kind].heat;
-  if (!heat) return 0;
-  return heat.radius + (kind === 'core' && tier > 1 ? TIERS[tier as 2 | 3].coreRadiusBonus : 0);
-}
+/** Radius of a building's heat zone as things stand. */
+const heatReach = (kind: BuildingKind, state: Readonly<GameState>): number => heatRadius(state, kind) + (kind === 'core' && state.tier > 1 ? TIERS[state.tier as 2 | 3].coreRadiusBonus : 0);
 
 /** In-world interface: rings, bars, ghosts, flags and the targeting reticle. */
 export class Overlay {
@@ -140,9 +136,9 @@ export class Overlay {
     const selected = session.selection.has(b.id), hover = session.hoverId === b.id;
     if (selected || hover) this.fx.decal(Ring.Brackets, x, z, half + 0.12 + (selected ? Math.sin(t * 3) * 0.02 : 0), OWN, selected ? 1 : 0.6, 0.09, 0.9, 0.12);
     if (selected) {
-      const heat = heatRadius(b.kind, state.tier);
+      const heat = heatReach(b.kind, state);
       if (heat) this.fx.decal(Ring.Dashed, x, z, heat, LIGHT.amber, 0.75, 0.13, 0.4);
-      if (def.weapon) this.fx.decal(Ring.Dashed, x, z, def.weapon.range, LIGHT.red, 0.7, 0.11, 0.4);
+      if (def.weapon) this.fx.decal(Ring.Dashed, x, z, gunOf(state, b.kind)!.range, LIGHT.red, 0.7, 0.11, 0.4);
     }
     const health = b.hp / def.hp, view = this.buildings.views.get(b.id);
     const w = 0.5 + def.size * 0.42;
@@ -191,7 +187,7 @@ export class Overlay {
       if (idea) this.plans.outline(placing.kind, x, z, tile.valid ? IDEA : REFUSED, 1.25, state.tier, t);
       else this.plans.ghost(placing.kind, x, z, tile.valid, state.tier, t);
       if (i > 0) continue;
-      const heat = heatRadius(placing.kind, state.tier);
+      const heat = heatReach(placing.kind, state);
       if (heat) {
         this.fx.decal(Ring.Dashed, x, z, heat, LIGHT.amber, 0.9, 0.15, 0.4);
         this.fx.decal(Ring.Pool, x, z, heat * 1.2, LIGHT.ember, 0.22);
@@ -202,7 +198,7 @@ export class Overlay {
         this.fx.decal(Ring.Dashed, x, z, radius, COMFORT_GLOW, 0.38 + breath * 0.12, 0.09, 0.35);
         this.fx.decal(Ring.Pool, x, z, radius * 1.15, COMFORT_GLOW, 0.13 + breath * 0.04, 0, 0.35);
       }
-      if (def.weapon) this.fx.decal(Ring.Dashed, x, z, def.weapon.range, tile.valid ? LIGHT.gold : LIGHT.red, 0.85, 0.12, 0.4);
+      if (def.weapon) this.fx.decal(Ring.Dashed, x, z, gunOf(state, placing.kind)!.range, tile.valid ? LIGHT.gold : LIGHT.red, 0.85, 0.12, 0.4);
     }
   }
 

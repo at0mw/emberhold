@@ -73,7 +73,7 @@ function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
       u.job = null;
       return null;
     }
-    if (freeFarmSlots(w, b) <= 0 && !makePlace(w, b)) return b.kind === 'mine' ? 'The mine is fully staffed' : 'The dome is fully staffed';
+    if (freeFarmSlots(w, b) <= 0 && !makePlace(w, b)) return b.kind === 'mine' ? 'The mine is fully staffed' : b.kind === 'study' ? 'Every desk is taken' : 'The dome is fully staffed';
     setOrder(u, { type: 'farm', buildingId: b.id });
     return null;
   }

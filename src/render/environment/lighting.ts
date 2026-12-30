@@ -19,6 +19,7 @@ const GLOWS: Partial<Record<BuildingKind, GlowSpec>> = {
   pylon: { colour: new Color(1, 0.55, 0.26), power: 13, height: 3.2, reach: 13, rank: 60 },
   greenhouse: { colour: new Color(1, 0.62, 0.26), power: 8, height: 1.5, reach: 9, rank: 20 },
   arboretum: { colour: new Color(1, 0.66, 0.32), power: 7, height: 1.8, reach: 9, rank: 18 },
+  study: { colour: new Color(1, 0.62, 0.3), power: 6, height: 1, reach: 8, rank: 11 },
   mine: { colour: new Color(1, 0.6, 0.28), power: 5, height: 1.5, reach: 7, rank: 8 },
   workshop: { colour: new Color(1, 0.48, 0.16), power: 9, height: 0.8, reach: 9, rank: 14 },
   barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
@@ -145,7 +146,7 @@ export class Lighting {
         light.position.set(source.x, home ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, source.z);
         light.color.copy(spec.colour);
         // Up close, lamplight rather than furnace light, so that faces and fabrics keep their own colours.
-        const indoors = home ? close : kind === 'greenhouse' || kind === 'arboretum' ? close * 0.8 : 0;
+        const indoors = home ? close : kind === 'greenhouse' || kind === 'arboretum' || kind === 'study' ? close * 0.8 : 0;
         light.color.lerp(LAMPLIGHT, indoors);
         glow.fire = MathUtils.damp(glow.fire, source.building ? fireIn(source.building, state) : 1, 3.5, dt);
         if (state.embers === 1 && glow.fire > 0.995) glow.fire = 1;

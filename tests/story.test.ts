@@ -43,7 +43,7 @@ describe('the words', () => {
     const either = [false, true], some = (n: number) => all.slice(0, n);
     const pairs: [Person, Person][] = [[woman, man], [man, woman]];
     for (const [a, b] of pairs) {
-      const skilled = (skill: string) => ({ ...a, skills: { labour: 1, building: 1, farming: 1, shooting: 1, [skill]: 9 } });
+      const skilled = (skill: string) => ({ ...a, skills: { labour: 1, building: 1, farming: 1, shooting: 1, learning: 1, [skill]: 9 } });
       for (const skill of ['labour', 'building', 'farming', 'shooting']) { read(lines.arrival(skilled(skill), 8)); read(lines.pairing(skilled(skill), b)); read(lines.pairing(skilled(skill), skilled(skill))); }
       for (const place of at) {
         const find = { finder: a, at: place, loot: { food: 5, steel: 9 } };

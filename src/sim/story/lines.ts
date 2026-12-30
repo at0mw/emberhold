@@ -14,7 +14,7 @@ const isAre = (n: number) => (n === 1 ? 'is' : 'are');
 const bestSkill = ({ skills }: Person) => (Object.keys(skills) as SkillKind[]).reduce((a, b) => (skills[b] > skills[a] ? b : a));
 const TRADE: Record<SkillKind, { does: string; noun: string }> = {
   labour: { does: 'digs', noun: 'digger' }, building: { does: 'builds', noun: 'builder' },
-  farming: { does: 'grows things', noun: 'grower' }, shooting: { does: 'keeps watch', noun: 'guard' },
+  farming: { does: 'grows things', noun: 'grower' }, shooting: { does: 'keeps watch', noun: 'guard' }, learning: { does: 'reads', noun: 'scholar' },
 };
 
 /** "to the north of the Core", or further out "in the wilds to the north". */
@@ -393,6 +393,10 @@ const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> =
   mine: (at, who) => [
     `${who ? `${who} set the last beam of` : 'The hold has'} a mine to the ${bearing(at)}. The first bucket came up full, and so did the second, and nobody could find the bottom.`,
     `There is a mine on the vein to the ${bearing(at)} now. It is cold, dull work, and there will be steel for as long as anyone wants it.`,
+  ],
+  study: (_at, who) => [
+    `${who ? `${who} hung the door of the study` : 'The study has its door'}. Inside there are three desks, a stove, and every book that came down in the pods, which is not many.`,
+    'There is a study now, with a telescope poking out of the roof. The first thing written on the wall was a list of everything that could be better.',
   ],
   arboretum: (_at, who) => [
     `${who ? `${who} finished the arboretum` : 'The arboretum is finished'}. There are oaks in it no taller than a boot, and people have already begun to argue over names for them.`,

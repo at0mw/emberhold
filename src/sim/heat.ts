@@ -1,4 +1,4 @@
-import { BUILDINGS, CLIMATE, DAY_LENGTH, EMBERS, HEARTH, MAP_SIZE, OVERDRIVE, SPRING, TICK_RATE, TIERS, WILDS } from '../shared/config';
+import { BUILDINGS, CLIMATE, coalPerSecond, DAY_LENGTH, EMBERS, HEARTH, heatRadius, homeComfort, MAP_SIZE, OVERDRIVE, SPRING, TICK_RATE, TIERS, WILDS } from '../shared/config';
 import type { Building, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, CENTRE, distance, eachTile, tileCentre, tileIndex } from './geometry';
 import { nextDeepWinter, winterDepth } from './seasons';
@@ -94,13 +94,13 @@ export function emitterOutput(w: World, b: Building): { output: number; radius: 
   const { tier, powers } = w.state;
   const bonus = b.kind === 'core' && tier > 1 ? TIERS[tier as 2 | 3] : null;
   const boost = powers.overdrive.active > 0 && w.fuelled ? OVERDRIVE.heatMultiplier : 1;
-  return { output: (heat.output + (bonus?.coreHeatBonus ?? 0)) * boost * glow, radius: heat.radius + (bonus?.coreRadiusBonus ?? 0) };
+  return { output: (heat.output + (bonus?.coreHeatBonus ?? 0)) * boost * glow, radius: heatRadius(w.state, b.kind) + (bonus?.coreRadiusBonus ?? 0) };
 }
 
 /** Burned per second with the fires lit. */
 export function coalDemand(w: World) {
   let total = 0;
-  for (const b of w.state.buildings.values()) if (b.progress >= 1) total += BUILDINGS[b.kind].heat?.coalPerSecond ?? 0;
+  for (const b of w.state.buildings.values()) if (b.progress >= 1) total += coalPerSecond(w.state, b.kind);
   return total * (1 + WINTER.fuel * w.winter) * (w.state.powers.overdrive.active > 0 ? OVERDRIVE.coalMultiplier : 1);
 }
 
@@ -156,7 +156,7 @@ function isOperational(w: World, b: Building) {
   if (b.progress < 1) return false;
   const def = BUILDINGS[b.kind];
   if (def.heat) return w.fuelled || (b.kind === 'core' ? w.state.embers : w.hearth.pylon) > 0;
-  return !def.needsHeat || footprintTemperature(w, b) >= CLIMATE.comfort;
+  return !def.needsHeat || footprintTemperature(w, b) >= (b.kind === 'habitat' ? homeComfort(w.state) : CLIMATE.comfort);
 }
 
 function footprintTemperature(w: World, b: Building) {

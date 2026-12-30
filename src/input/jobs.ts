@@ -4,12 +4,12 @@ import type { Command, GameState, JobKind, Priority, SkillKind, Unit } from '../
 type State = Readonly<GameState>;
 export type Priorities = Unit['priorities'];
 
-export const JOB_KINDS: readonly JobKind[] = ['food', 'coal', 'wood', 'steel', 'building'];
-export const JOB_SKILL: Record<JobKind, SkillKind> = { food: 'farming', coal: 'labour', wood: 'labour', steel: 'labour', building: 'building' };
+export const JOB_KINDS: readonly JobKind[] = ['food', 'coal', 'wood', 'steel', 'building', 'study'];
+export const JOB_SKILL: Record<JobKind, SkillKind> = { food: 'farming', coal: 'labour', wood: 'labour', steel: 'labour', building: 'building', study: 'learning' };
 export const jobIcon = (job: JobKind) => (job === 'building' ? 'hammer' : job);
 /** In words, best first; the index is the priority. */
 export const PRIORITY_WORDS = ['never', 'first', 'second', 'third', 'last'] as const;
-export const EVERYTHING: Priorities = { food: 3, wood: 3, coal: 3, steel: 3, building: 3 };
+export const EVERYTHING: Priorities = { food: 3, wood: 3, coal: 3, steel: 3, building: 3, study: 3 };
 
 /** The one job done before all others, or null when several share that place or nothing is done at all. */
 export function mainJob(priorities: Priorities): JobKind | null {

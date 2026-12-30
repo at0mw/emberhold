@@ -1,8 +1,9 @@
-import { BUILDINGS, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS } from '../shared/config';
+import { BUILDINGS, type BuildingDef, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS } from '../shared/config';
 import type { JobKind, NodeKind, Priority, ResourceKind, ResourceNode, SkillKind, Vec2 } from '../shared/types';
 import { isCurfewed } from './behaviour';
 import { comfortable, mealsPerDay } from './domes';
 import { isExplored } from './exploration';
+import { hasStudies } from './research';
 import { buildingCentre, buildingRect, CENTRE, distance, isTile, nodeRect, planRect, rectDistance, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
 import { isUnfinished } from './greatHearth';
 import { findRoad, isNearHome as isRoadNearHome, wantsLayers } from './roads';
@@ -10,8 +11,8 @@ import { freeFarmSlots, gatherOrder, goIdle, setOrder } from './workers';
 import { canWork, isAdult, type Order, type SimBuilding, type SimUnit, type World } from './world';
 
 const JOB_KINDS = Object.keys(JOBS) as JobKind[];
-const RESOURCES = JOB_KINDS.filter((job): job is ResourceKind => job !== 'building');
-const TRADES: Record<JobKind, SkillKind> = { food: 'farming', wood: 'labour', coal: 'labour', steel: 'labour', building: 'building' };
+const RESOURCES = JOB_KINDS.filter((job): job is ResourceKind => job !== 'building' && job !== 'study');
+const TRADES: Record<JobKind, SkillKind> = { food: 'farming', wood: 'labour', coal: 'labour', steel: 'labour', building: 'building', study: 'learning' };
 
 /** Seconds between second thoughts for someone at work, and between looks around for someone with nothing to do. */
 const THINK_SECONDS = 6, LOOK_SECONDS = 2;
@@ -35,7 +36,7 @@ const CREW = 3, REPAIR_CREW = 2, HEARTH_CREW = 8;
 /** Nothing is mended with anything awake this close. */
 const CALM_DISTANCE = 22;
 /** Beside those of `needFor`. */
-const URGENT_REPAIR_NEED = 4, BUILDING_NEED = 3, ROAD_NEED = 2, CLEARING_NEED = 2, REPAIR_NEED = 1;
+const URGENT_REPAIR_NEED = 4, BUILDING_NEED = 3, ROAD_NEED = 2, CLEARING_NEED = 2, STUDY_NEED = 2, REPAIR_NEED = 1;
 /** Scratches are left alone. */
 const WORTH_REPAIRING = 0.85;
 /** Below this, or this for what holds off a raid, mending comes before building anything new. */
@@ -146,6 +147,7 @@ function isWorthwhile(w: World, u: SimUnit) {
   if (order.type === 'pave') return order.tiles.length === 0 || isSafe(w, tileCentre(order.tiles[0]));
   if (order.type !== 'farm' && order.type !== 'build') return false;
   const b = buildings.get(order.buildingId);
+  if (b?.kind === 'study' && order.type === 'farm' && !hasStudies(w)) return false;
   return !!b && (order.type === 'farm' ? b.operational : isUnfinished(w, b) ? isSafe(w, buildingCentre(b)) : isCalm(w, b));
 }
 
@@ -174,6 +176,8 @@ function offersFor(w: World, u: SimUnit): Offer[] {
     // A Mine never puts anyone off a wreck close by, which gives more while it lasts.
     if (job === 'food' || (job === 'wood' && !w.short.wood)) tended.add(job);
   }
+  const desk = u.priorities.study === 0 || !hasStudies(w) ? null : findDome(w, u, 'knowledge');
+  if (desk) offer('study', { type: 'farm', buildingId: desk.id }, buildingCentre(desk), STUDY_NEED);
   const wanted = (node: ResourceNode) => {
     const job = NODES[node.kind].yields;
     return node.kind !== 'ironVein' && u.priorities[job] !== 0 && (node.marked || (!node.young && !tended.has(job)));
@@ -190,7 +194,7 @@ const findNearRoad = (w: World, u: SimUnit) =>
 
 /** How many others are at each kind of work, and at each place. */
 function tally(w: World, except: SimUnit | null) {
-  const byJob: Record<JobKind, number> = { food: 0, coal: 0, wood: 0, steel: 0, building: 0 };
+  const byJob: Record<JobKind, number> = { food: 0, coal: 0, wood: 0, steel: 0, building: 0, study: 0 };
   const at = new Map<number, number>();
   for (const u of w.state.units.values()) {
     const { order } = u;
@@ -198,7 +202,8 @@ function tally(w: World, except: SimUnit | null) {
     if (order.type === 'pave') byJob.building++;
     const place = order.type === 'gather' ? order.nodeId : order.type === 'build' || order.type === 'farm' ? order.buildingId : null;
     if (place === null) continue;
-    byJob[order.type === 'gather' ? NODES[order.kind].yields : order.type === 'farm' ? BUILDINGS[w.state.buildings.get(order.buildingId)?.kind ?? 'greenhouse'].grows ?? 'food' : 'building']++;
+    const grown = order.type === 'farm' ? BUILDINGS[w.state.buildings.get(order.buildingId)?.kind ?? 'greenhouse'].grows ?? 'food' : null;
+    byJob[order.type === 'gather' ? NODES[order.kind].yields : grown === null ? 'building' : grown === 'knowledge' ? 'study' : grown]++;
     at.set(place, (at.get(place) ?? 0) + 1);
   }
   return { byJob, at };
@@ -272,7 +277,7 @@ const isOpenToAll = (w: World, u: SimUnit, b: SimBuilding) => {
   return isNearHome(at) && isSafe(w, at) && w.nav.canReachRect(tileAt(u.x, u.z), buildingRect(b));
 };
 
-function findDome(w: World, u: SimUnit, grows: 'food' | 'wood' | 'steel'): SimBuilding | null {
+function findDome(w: World, u: SimUnit, grows: BuildingDef['grows']): SimBuilding | null {
   let best: SimBuilding | null = null, nearest = Infinity;
   for (const b of w.state.buildings.values()) {
     if (BUILDINGS[b.kind].grows !== grows || !b.operational) continue;

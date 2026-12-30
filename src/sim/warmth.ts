@@ -9,7 +9,9 @@ import { DT, isAdult, temperatureAt, type SimUnit, type World } from './world';
 export function updateWarmth(w: World) {
   for (const u of w.state.units.values()) {
     if (u.downed !== null) continue;
-    const chill = CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
+    // A home that is fit to live in is warm all through, whatever it is like on the step.
+    const isIndoors = u.insideId !== null && w.state.buildings.get(u.insideId)?.operational;
+    const chill = isIndoors ? 0 : CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
     if (chill <= 0) {
       u.warmth = Math.min(100, u.warmth + WARMTH.gainPerSecond * DT);
       if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(maxHp(u.person, u.kind), u.hp + REGEN_PER_SECOND * DT);

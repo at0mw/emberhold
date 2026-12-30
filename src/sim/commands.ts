@@ -16,6 +16,7 @@ import { approve, erasePlans, markTiles, outline } from './plans';
 import { usePower } from './powers';
 import { setGuardDuty } from './watch';
 import { isOwnMaster, mostWilling, prioritise, resumeWork, seekWork, setTarget } from './work';
+import { planResearch } from './research';
 import { markTrees } from './woods';
 import { findNode, gatherOrder, goIdle, setOrder, updateDomes } from './workers';
 import { canWork, credit, missingResource, isAdult, isArmed, removeBuilding, type SimBuilding, type SimUnit, type World } from './world';
@@ -65,6 +66,7 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'callPod': return result(callPod(w));
     case 'acceptPod': return result(acceptPod(w, command.candidateId));
     case 'curfew': w.state.curfew = !!command.on; return OK;
+    case 'research': return research(w, command);
     case 'upgradeTier': return upgradeTier(w);
     case 'raiseHearth': return result(raise(w));
     case 'choose': return result(choose(w, command.happeningId, command.choiceId));
@@ -260,6 +262,14 @@ function raise(w: World) {
   if (refusal) return refusal;
   for (const u of w.state.units.values()) if (isOwnMaster(u)) u.thinkAt = 0;
   return null;
+}
+
+/** Whoever likes to study gets to it at once. */
+function research(w: World, { kind, on, next }: CommandOf<'research'>) {
+  const refusal = planResearch(w, kind, !!on, !!next);
+  if (refusal) return fail(refusal);
+  for (const u of w.state.units.values()) if (isOwnMaster(u) && u.priorities.study === 1) u.thinkAt = 0;
+  return OK;
 }
 
 function upgradeTier(w: World) {

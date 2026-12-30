@@ -236,14 +236,31 @@ const SPARE_BLANKET: RGB = [0.2, 0.25, 0.32];
 
 export const habitatModel: BuildingModel = {
   height: 2.6,
-  parts: habitatParts,
-  draw(pen, { t, dt, on, open, walls, home, seed, tier }, fx) {
+  parts: {
+    ...habitatParts,
+    'habitat.flue': part((s) => {
+      const x = STOVE.x - 0.12;
+      s.cyl(0.12, 0.13, 1.2, 9, C.iron, { x, y: 2.4, z: STOVE.z });
+      for (const y of [1.95, 2.45, 2.85]) s.torus(0.128, 0.025, C.brass, { x, y, z: STOVE.z, rx: Math.PI / 2 }, 12);
+      s.cone(0.22, 0.14, 9, C.iron, { x, y: 3.1, z: STOVE.z }).cyl(0.13, 0.13, 0.06, 9, C.ember, { x, y: 3.0, z: STOVE.z, glow: 2 });
+    }),
+    // Turf and boards against the walls, the doorway left clear.
+    'habitat.banks': part((s) => {
+      s.ring(4, (side) => {
+        for (const x of [-1.02, 0, 1.02]) if (side > 0 || x !== 0) s.block(side ? 0.98 : 0.62, 0.52, 0.24, 0x5d5238, { x, y: 0.36, z: 1.36, rx: -0.16, rough: 0.05, taper: 0.8 }, 0.06).block(side ? 0.94 : 0.58, 0.08, 0.2, C.snow, { x, y: 0.63, z: 1.31, rough: 0.03 }, 0.03);
+        for (const x of side ? [-0.5, 0.5] : [-0.66, 0.66]) s.block(0.09, 0.6, 0.09, C.timberDark, { x, y: 0.38, z: 1.46, rx: -0.12 }, 0.02);
+      });
+    }),
+  },
+  draw(pen, { t, dt, on, open, walls, home, seed, tier, known }, fx) {
     const { look } = pen;
     wear(pen, 'habitat.base', tier);
+    if (known.insulation! >= 1) pen.draw('habitat.banks');
     melted(pen, open, () => {
       wear(pen, 'habitat.roof', tier);
       if (tier > 1) pen.draw('habitat.age2');
       if (tier > 2) pen.draw('habitat.age3');
+      if (known.stoves! >= 1) pen.draw('habitat.flue');
     });
     WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => wear(pen.save().rotY(angle), WALL_PARTS[i], tier).restore()));
     if (open > 0.02) {
@@ -262,7 +279,7 @@ export const habitatModel: BuildingModel = {
       pen.tint([1, 1, 1]);
     }
     if (!fx || on < 0.05) return;
-    if (home?.occupied) chimneySmoke(fx, pen.at(STOVE.x - 0.12, open > 0.5 ? 1.6 : 2.6, STOVE.z), emitCount(2.8 * on * (1 - open), dt), 0.26, 0.1);
+    if (home?.occupied) chimneySmoke(fx, pen.at(STOVE.x - 0.12, open > 0.5 ? 1.6 : known.stoves! >= 1 ? 3.1 : 2.6, STOVE.z), emitCount(2.8 * on * (1 - open), dt), 0.26, 0.1);
     let p = pen.at(0, 0.6, 1.62);
     const shut = 1 - open;
     fx.glow(p.x, p.y, p.z, 1.15, LIGHT.amber, 0.13 * on * shut);

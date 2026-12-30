@@ -44,6 +44,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       if (repeat) return;
       if (session.paused) session.paused = false;
       else if (controller.cancelMode()) return;
+      else if (controller.researchOpen) controller.showResearch(false);
       else if (controller.jobsOpen) controller.jobsOpen = false;
       else if (controller.goalsOpen) controller.goalsOpen = false;
       else session.paused = true;
@@ -71,9 +72,10 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     switch (code) {
       case 'Tab':
         // Inside a panel it moves on as usual, and an open list of goals is entered by it.
-        if (document.activeElement?.closest('.goals, .happening')) return;
+        if (document.activeElement?.closest('.goals, .happening, .research')) return;
         event.preventDefault();
         if (controller.goalsOpen) return document.querySelector<HTMLElement>('.goals button:not([hidden])')?.focus();
+        if (controller.researchOpen) return document.querySelector<HTMLElement>('.research button')?.focus();
         if (!repeat) session.heatOverlay = !session.heatOverlay;
         return;
       case 'Space': event.preventDefault(); if (!repeat) controller.toggleFreeze(); return;
@@ -94,6 +96,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     }
     if (letter === 'P') { session.paused = true; return; }
     if (letter === 'G' && shiftKey) { if (!repeat) controller.goalsOpen = !controller.goalsOpen; return; }
+    if (letter === 'R' && shiftKey) { if (!repeat) controller.showResearch(!controller.researchOpen); return; }
     if (letter === 'Y' && shiftKey) { if (!repeat) controller.showHappening(!controller.happeningOpen, true); return; }
     // The Great Hearth, the woods and the Arboretum: the letters alone are taken.
     if (shiftKey && press(`⇧${letter}`)) return;

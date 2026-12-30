@@ -2,8 +2,8 @@ import { playSfx } from '../audio';
 import { findCore, missingFor } from '../input/entities';
 import { bareVeins, RUNS_DEEP } from '../input/supplies';
 import { distance, HEARTH } from '../input/wilds';
-import { BUILDINGS, DAY_LENGTH, MAX_POPULATION, POD, TIERS } from '../shared/config';
-import type { ResourceKind } from '../shared/types';
+import { BUILDINGS, DAY_LENGTH, MAX_POPULATION, POD, RESEARCH, researchRefusal, TIERS } from '../shared/config';
+import type { ResearchKind, ResourceKind } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { button, h, setHidden, setText } from './dom';
 import { moreHands } from './growth';
@@ -17,6 +17,7 @@ const STAY = 75, BREATH = 50, REST = DAY_LENGTH * 2;
 /** Days ahead at which something running out is worth a word. */
 const SOON = 4;
 const SHORT_OF_STEEL = 60;
+const KINDS = Object.keys(RESEARCH) as ResearchKind[];
 /** What people go and fetch from the ground around the hold. */
 const PLACES: Partial<Record<ResourceKind, { name: string; icon: string }>> = { coal: { name: 'coal seams', icon: 'coal' }, steel: { name: 'wrecks', icon: 'steel' }, wood: { name: 'trees', icon: 'wood' } };
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
@@ -41,6 +42,13 @@ function hints({ state, controller, supplies }: HudContext): Hint[] {
     if (days === null || days >= SOON) continue;
     const time = days < 1.5 ? 'about a day' : `about ${Math.round(days)} days`;
     found.push({ id: `near-${kind}`, icon: mark, text: RUNS_DEEP[kind] ? `At this pace the ${name} near home last ${time} more. ${tier > 1 ? 'A Depot beside one digs deeper, and it never runs out.' : 'The Furnace Age brings tools to dig deeper, and there are more further out.'}` : `At this pace the ${name} near home last ${time} more. ${kind === 'steel' ? 'A Mine on an iron vein never runs out.' : kind === 'wood' ? 'They grow back where some are left standing, and Shift F plants new ones.' : 'There are more further out.'}` });
+  }
+  const { research } = state, study = [...state.buildings.values()].find(({ kind }) => kind === 'study');
+  if (!study && population >= 6 && stock.wood >= BUILDINGS.study.cost.wood! + (tier === 1 && state.tierProgress === null ? TIERS[2].cost.wood! * 1.5 : 60)) {
+    found.push({ id: 'study', icon: 'study', text: 'There is wood to spare for a Study. A few people at desks work out better stoves, tools and guns for the whole hold.', action: { label: 'Build a Study', run: () => controller.layOut('study') } });
+  }
+  if (study && study.progress >= 1 && !research.queue.length && !controller.researchOpen && KINDS.some((kind) => researchRefusal(state, kind) === null)) {
+    found.push({ id: 'studies', icon: 'study', text: 'The desks in the Study are empty. There is more to work out.', action: { label: 'Choose what', run: () => controller.showResearch(true) } });
   }
   const room = beds - population;
   const more = moreHands(population);

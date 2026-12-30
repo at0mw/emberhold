@@ -12,6 +12,7 @@ import { habitatModel } from './habitat';
 import { hearthHeight, hearthModel } from './hearth';
 import { chimneySmoke, foundation, lampPost, lantern, part, snowdrift, window, type BuildingModel, type BuildingModels } from './model';
 import { mineModel } from './mine';
+import { studyModel } from './study';
 import { parkModel, treeModel } from './park';
 
 const depot: BuildingModel = {
@@ -128,5 +129,5 @@ export const heightOf = (kind: BuildingKind, { hearth }: Readonly<GameState>): n
 
 export const buildingModels: BuildingModels = {
   core: coreModel, habitat: habitatModel, depot, greenhouse: greenhouseModel, barracks: armouryModel, workshop,
-  pylon: pylonModel, turret: turretModel, barrier: barrierModel, park: parkModel, tree: treeModel, hearth: hearthModel, arboretum: arboretumModel, mine: mineModel,
+  pylon: pylonModel, turret: turretModel, barrier: barrierModel, park: parkModel, tree: treeModel, hearth: hearthModel, arboretum: arboretumModel, mine: mineModel, study: studyModel,
 };

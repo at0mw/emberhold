@@ -1,4 +1,4 @@
-import { BUILDINGS, CLIMATE, MAP_SIZE, SITES, UNITS, WARMTH, WILDS } from '../shared/config';
+import { BUILDINGS, CLIMATE, MAP_SIZE, SITES, UNITS, WARMTH, WILDS, heatRadius } from '../shared/config';
 import type { GameState, Site, SiteKind, Unit, Vec2 } from '../shared/types';
 import { buildingCentre, isWarm, temperatureAt } from './entities';
 import { towerNeeds, towerPrice } from './hearth';
@@ -29,7 +29,7 @@ export function distanceToWarmth(state: State, point: Vec2): number {
   const consider = (centre: Vec2, radius: number) => { nearest = Math.min(nearest, Math.max(0, distance(point, centre) - radius * 0.7)); };
   for (const building of state.buildings.values()) {
     const { heat } = BUILDINGS[building.kind];
-    if (heat && building.operational) consider(buildingCentre(building), heat.radius);
+    if (heat && building.operational) consider(buildingCentre(building), heatRadius(state, building.kind));
   }
   for (const site of state.sites.values()) if (site.found && site.kind === 'shelter' && isDone(site)) consider(site, WILDS.shelterHeat.radius);
   return nearest;

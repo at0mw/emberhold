@@ -1,5 +1,5 @@
-import { BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, TIERS, UNITS } from '../src/shared/config';
-import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
+import { BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
+import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResearchKind, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
 import { CENTRE, findSpot, type Harness } from './helpers';
 
 /** What a sensible player owns by the start of each day (last entry persists). */
@@ -36,10 +36,12 @@ export interface BotStyle {
   bunker?: boolean;
   /** Takes in nobody once there are this many. */
   most?: number;
+  /** Builds a Study and works through all of it, choosing this for the guns. */
+  studies?: 'blastShells' | 'piercingBolts';
 }
 
 /** Plays through the public command interface only, thinking once per second like a steady human. */
-export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION }: BotStyle = {}) {
+export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION, studies }: BotStyle = {}) {
   const { sim, state } = h;
 
   const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -71,12 +73,12 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   const soldiers = () => [...state.units.values()].filter((u) => isAble(u) && u.kind !== 'worker' && !party.has(u.id));
   const workers = () => h.units('worker').filter((u) => isAble(u) && !party.has(u.id));
 
-  function jobOf(u: Unit): ResourceKind | 'build' | 'farm' | 'idle' {
+  function jobOf(u: Unit): ResourceKind | 'build' | 'farm' | 'study' | 'idle' {
     const target = u.targetId === null ? undefined : state.nodes.get(u.targetId);
     if (target) return NODES[target.kind].yields;
     if (u.carrying) return u.carrying.kind;
     const b = u.targetId === null ? undefined : state.buildings.get(u.targetId);
-    if (b) return b.progress < 1 ? 'build' : b.kind === 'mine' ? 'steel' : 'farm';
+    if (b) return b.progress < 1 ? 'build' : b.kind === 'mine' ? 'steel' : b.kind === 'study' ? 'study' : 'farm';
     return u.activity === 'idle' ? 'idle' : 'build';
   }
 
@@ -211,7 +213,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   }
 
   function crew(near: Vec2, size: number) {
-    return workers().filter((u) => jobOf(u) !== 'build' && jobOf(u) !== 'farm')
+    return workers().filter((u) => jobOf(u) !== 'build' && jobOf(u) !== 'farm' && jobOf(u) !== 'study')
       .sort((a, b) => distance(a, near) - distance(b, near) - (a.person.skills.building - b.person.skills.building) * 2)
       .slice(0, size).map((u) => u.id);
   }
@@ -256,10 +258,28 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     return false;
   }
 
+  /** One desk filled by the best head, two in a big hold, with the whole list lined up in order. */
+  function learn() {
+    // The Furnace Age wants the same wood, and is worth more.
+    if (!studies || (state.tier === 1 && state.tierProgress === null)) return false;
+    const [b] = h.buildings('study');
+    if (!b) return h.buildings('habitat').length > 2 && place('study', { x: CENTRE, z: CENTRE }, 4);
+    if (b.progress < 1) return false;
+    const order: ResearchKind[] = ['steelPicks', 'longBarrels', 'tallPylons', 'stoves', studies, 'bankedFires', 'sledges', 'insulation'];
+    for (const kind of order) if (!state.research.queue.includes(kind)) sim.dispatch({ type: 'research', kind, on: true });
+    const [now] = state.research.queue;
+    if (!now || !b.operational || state.wave.active || b.workerIds.length >= (state.population > 20 ? 2 : 1)) return false;
+    // Guns and the next age come first.
+    if (state.research.steps[now] === undefined && !affordable({ ...RESEARCH[now].cost, steel: (RESEARCH[now].cost.steel ?? 0) + 80 })) return false;
+    const head = workers().filter((u) => jobOf(u) !== 'build').sort((x, y) => y.person.skills.learning - x.person.skills.learning)[0];
+    if (head) sim.dispatch({ type: 'interact', unitIds: [head.id], targetId: b.id });
+    return false;
+  }
+
   /** A pylon beside whatever has gone cold, as long as there is coal to spare for it. */
   function warmUp() {
     if (careless || state.stock.coal < 260 + state.coalBurn * 60 || state.weather.storm > 0) return false;
-    const cold = [...state.buildings.values()].find((b) => (b.kind === 'habitat' || b.kind === 'greenhouse') && b.progress >= 1 && !b.operational);
+    const cold = [...state.buildings.values()].find((b) => (b.kind === 'habitat' || b.kind === 'greenhouse' || b.kind === 'study') && b.progress >= 1 && !b.operational);
     if (!cold || h.buildings('pylon').length >= 9 || h.buildings('pylon').some((b) => b.progress < 1)) return false;
     return place('pylon', { x: cold.tx + 1.5, z: cold.ty + 1.5 }, 0, 2, 0);
   }
@@ -333,7 +353,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     if ([...state.buildings.values()].filter((b) => b.progress < 1).length >= (bunker ? 4 : 2)) return;
     if (bunker) { if (!state.wave.active) fortify(); return; }
     const goals = wantedBuildings();
-    if (settled && (warmUp() || mine() || digDeep())) return;
+    if (settled && (warmUp() || learn() || mine() || digDeep())) return;
     if (settled && ambition()) return;
     for (const kind of PRIORITY) {
       const have = h.buildings(kind).length;

@@ -197,6 +197,9 @@ export const peopleParts: Record<string, Part> = {
   hand: part((s) => s.ball(0.055, W, { y: -0.29, tinted: true, sy: 1.15 }, 1)),
   'arm.pick': part((s) => { sleeve(s); pick(s); }),
   'arm.hammer': part((s) => { sleeve(s); hammer(s); }),
+  // Polished steel over the old heads, once the hold can make it.
+  'bright.pick': part((s) => { s.block(0.085, 0.42, 0.085, 0xe6f2fa, { y: -0.36, z: 0.5, rx: 0.05, glow: 0.35 }, 0.02).cone(0.055, 0.17, 5, 0xe6f2fa, { y: -0.63, z: 0.51, rx: Math.PI, glow: 0.35 }).box(0.095, 0.05, 0.095, C.brass, { y: -0.36, z: 0.5 }); }),
+  'bright.hammer': part((s) => { s.block(0.15, 0.26, 0.15, 0xe6f2fa, { y: -0.35, z: 0.38, glow: 0.35 }, 0.03).box(0.16, 0.05, 0.16, C.brass, { y: -0.35, z: 0.38 }); }),
   // For arms that are not in a sleeve.
   'tool.pick': part(pick),
   'tool.hammer': part(hammer),

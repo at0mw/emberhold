@@ -1,5 +1,5 @@
 import { BURROWS, HEARTH } from '../../shared/config';
-import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResourceNode, Vec2 } from '../../shared/types';
+import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResearchKind, ResourceNode, Vec2 } from '../../shared/types';
 import { buildingCentre, CENTRE, distance } from '../geometry';
 import { homeOf } from '../homes';
 import { isWork } from '../workers';
@@ -147,6 +147,9 @@ export function tellRunningOut(w: World, node: ResourceNode, left: number) {
 export const tellDeepSeam = (w: World, node: ResourceNode) => {
   if (isNews(w, `${node.kind} deep`, Infinity)) write(w, 'building', `${node.kind} deep`, later.deepSeam(node), { at: node, major: true });
 };
+
+export const tellResearch = (w: World, kind: ResearchKind, scholars: SimUnit[], at: Vec2) =>
+  write(w, 'building', `research ${kind}`, later.research(kind, personsOf(scholars)), { people: scholars, at, major: true });
 
 export const tellOmen = (w: World) => write(w, 'raid', 'omen', later.omen(), { major: true });
 export const tellTooLate = (w: World, site: SimSite) => write(w, 'hardship', 'too late', later.tooLate(site.person!, site), { at: site });

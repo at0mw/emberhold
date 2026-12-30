@@ -50,15 +50,15 @@ export function createPicker({ state, session, controller }: HudContext): Compon
   function showFarm(dome: Building, adults: Unit[]) {
     const free = freePlots(state, dome);
     if (free <= 0) { controller.picking = null; return; }
-    const craft = craftOf(dome.kind), isMine = dome.kind === 'mine';
-    setTitle(isMine ? 'Who digs here?' : 'Who tends this dome?');
-    setNote(`${free} of ${BUILDINGS[dome.kind].farmSlots} places free. ${isMine ? 'Strongest' : 'Best growers'} first.${later()}`);
+    const craft = craftOf(dome.kind), isDome = craft === 'farming';
+    setTitle(isDome ? 'Who tends this dome?' : dome.kind === 'mine' ? 'Who digs here?' : 'Who studies here?');
+    setNote(`${free} of ${BUILDINGS[dome.kind].farmSlots} places free. ${isDome ? 'Best growers' : dome.kind === 'mine' ? 'Strongest' : 'Best learners'} first.${later()}`);
     const here = new Set(farmersOf(state, dome).map(({ id }) => id));
-    const yieldOf = ({ person }: Unit) => skillFactor(person.skills[craft]) * (!isMine && person.traits.includes('greenThumb') ? 1.3 : 1);
+    const yieldOf = ({ person }: Unit) => skillFactor(person.skills[craft]) * (isDome && person.traits.includes('greenThumb') ? 1.3 : 1) * (craft === 'learning' && person.traits.includes('quickLearner') ? 1.25 : 1);
     const people = adults.filter((unit) => canWork(unit) && !isAlwaysOn(unit) && !here.has(unit.id)).sort((a, b) => yieldOf(b) - yieldOf(a));
     show(people.map((unit) => {
       const level = Math.floor(unit.person.skills[craft]);
-      const gifted = !isMine && unit.person.traits.includes('greenThumb');
+      const gifted = isDome && unit.person.traits.includes('greenThumb');
       return {
         unit, tone: level >= 6 || gifted ? 'is-warm' : '',
         detail: `${SKILLS[craft].name} ${level}${gifted ? `, ${TRAITS.greenThumb.name.toLowerCase()}` : unit.activity === 'farming' ? ', at work elsewhere' : unit.kind === 'worker' ? '' : ', by day'}`,

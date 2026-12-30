@@ -21,10 +21,20 @@ export const pylonModel: BuildingModel = {
       s.ring(4, () => s.box(0.04, 0.3, 0.04, C.iron, { y: 2.36, z: 0.2 }));
       s.cone(0.42, 0.22, 8, C.rust, { y: 2.6 }).cone(0.33, 0.17, 8, C.snow, { y: 2.68 }).cyl(0.03, 0.03, 0.22, 5, C.brass, { y: 2.82 });
     }),
+    'pylon.crown': part((s) => {
+      s.ring(4, () => s.rod([0, 2.55, 0.12], [0, 2.95, 0.3], 0.03, C.iron));
+      s.torus(0.34, 0.055, C.copper, { y: 2.96, rx: Math.PI / 2 }, 18).torus(0.27, 0.05, C.copper, { y: 3.12, rx: Math.PI / 2 }, 16).cyl(0.14, 0.17, 0.34, 8, C.ember, { y: 3.02, glow: 2.3 });
+      s.cone(0.2, 0.3, 8, C.brass, { y: 3.32 }).ball(0.06, C.gold, { y: 3.5, glow: 2.6 }, 1);
+    }),
+    'pylon.box': part((s) => {
+      s.ring(3, () => s.block(0.3, 0.34, 0.2, C.brick, { y: 0.22, z: 0.36 }, 0.03).box(0.15, 0.13, 0.02, C.ember, { y: 0.2, z: 0.47, glow: 2.4 }).block(0.34, 0.06, 0.24, C.brass, { y: 0.41, z: 0.36 }, 0.015), Math.PI / 3);
+    }),
     'pylon.ring': part((s) => { s.torus(0.34, 0.032, C.gold, { rx: Math.PI / 2, glow: 2.6 }, 22); }),
   },
-  draw(pen, { t, dt, on: lit, fire, overdrive, seed }, fx) {
+  draw(pen, { t, dt, on: lit, fire, overdrive, seed, known }, fx) {
     pen.draw('pylon');
+    if (known.tallPylons! >= 1) pen.draw('pylon.crown');
+    if (known.bankedFires! >= 1) pen.draw('pylon.box');
     const on = lit * fire;
     const speed = 0.45 + overdrive * 0.9;
     const glow = pen.look.glow;
@@ -72,13 +82,20 @@ export const turretModel: BuildingModel = {
     ...aged('turret.barrel', (s) => {
       s.cyl(0.075, 0.09, 0.4, 8, C.steelDark, { z: 0.15, rx: Math.PI / 2 }).cyl(0.05, 0.055, 0.7, 8, C.iron, { z: 0.5, rx: Math.PI / 2 }).cyl(0.085, 0.085, 0.16, 8, C.brass, { z: 0.8, rx: Math.PI / 2 });
     }),
+    'turret.long': part((s) => { s.cyl(0.05, 0.055, 0.5, 8, C.iron, { z: 1.05, rx: Math.PI / 2 }).cyl(0.08, 0.08, 0.08, 8, C.brass, { z: 1.28, rx: Math.PI / 2 }).cyl(0.07, 0.07, 0.06, 8, C.brass, { z: 1.05, rx: Math.PI / 2 }); }),
+    'turret.blast': part((s) => { s.cyl(0.18, 0.09, 0.36, 10, C.iron, { z: 1.28, rx: Math.PI / 2 }).torus(0.165, 0.028, C.steelDark, { z: 1.46 }, 14).cyl(0.13, 0.13, 0.02, 10, C.ember, { z: 1.455, rx: Math.PI / 2, glow: 1.6 }); }),
+    'turret.bolt': part((s) => { s.mirror((side) => s.block(0.028, 0.09, 1.0, C.steelLight, { x: side * 0.1, z: 0.95 }, 0.01).box(0.012, 0.03, 0.96, 0x8fe0ff, { x: side * 0.08, z: 0.95, glow: 2.6 })); }),
   },
-  draw(pen, { heading, recoil, barrel, tier }) {
+  draw(pen, { heading, recoil, barrel, tier, known }) {
     wear(pen, 'turret.base', tier);
     wear(pen.save().rotY(heading), 'turret.head', tier).draw(`turret.dress${tier}`);
     for (const i of [0, 1]) {
       const kick = barrel === i ? recoil * 0.24 : 0;
-      pen.save().move((i ? 1 : -1) * MUZZLE.x, MUZZLE.y, 0.28 - kick).draw(`turret.barrel.${tier}`).restore();
+      pen.save().move((i ? 1 : -1) * MUZZLE.x, MUZZLE.y, 0.28 - kick).draw(`turret.barrel.${tier}`);
+      if (known.longBarrels! >= 1) pen.draw('turret.long');
+      if (known.blastShells! >= 1) pen.draw('turret.blast');
+      if (known.piercingBolts! >= 1) pen.draw('turret.bolt');
+      pen.restore();
     }
     pen.restore();
   },

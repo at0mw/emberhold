@@ -1,6 +1,7 @@
 import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
 import type { Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
+import { studyStatus } from './research';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
 import { answerTo, BURROW_NAME, burrowNotes, canChallenge, canCollapse } from '../input/burrows';
 import { hearthCost, raidWarning, stageWarmth } from '../input/hearth';
@@ -311,7 +312,7 @@ export function createSelection(context: HudContext): Component {
       tooltips.attach(leave, () => ({ title: BUILDINGS[dome.kind].grows === 'food' ? 'Stop farming' : 'Send away', body: `${person.first} will wait for something else to do.` }));
       return h('div', { class: 'bed-slot' }, link.node, leave);
     });
-    return { nodes: [h('div', { class: 'beds beds--plots', label: dome.kind === 'mine' ? 'Places in the mine' : 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };
+    return { nodes: [h('div', { class: 'beds beds--plots', label: dome.kind === 'mine' ? 'Places in the mine' : dome.kind === 'study' ? 'Desks' : 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };
   }
 
   /** A place in the wilds: what it is, what it takes, and what might be waiting. */
@@ -439,6 +440,7 @@ export function createSelection(context: HudContext): Component {
         return building.pressing ? 'Pressing wood from food and coal to spare' : state.tier === 3 ? 'Growing. It presses wood once food and coal are plentiful' : 'Growing slow, steady wood';
       }
       if (building.kind === 'mine') return building.workerIds.length ? `Bringing up steel. ${free ? `Room for ${free} more` : 'Every place is taken'}` : free === def.farmSlots ? 'Nobody is digging. It wants miners' : 'The miners are away';
+      if (building.kind === 'study') return studyStatus(state, building);
       return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers ${def.grows === 'wood' ? 'bring in more wood' : 'feed more people'}` : 'Every place is taken';
     }
     if (def.beds) {

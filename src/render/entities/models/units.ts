@@ -121,6 +121,7 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
   pen.rotX(lean).rotY(Math.sin(stride) * 0.12 * pace + sway).tint(coat).draw(body);
   if (!indoors) { if (!pose.hood && !child) pen.draw('hoodDown'); if (!child && action !== 'downed') pen.draw('pack'); }
   pen.save().move(-shoulder, 0.35, 0).rotX(right).rotZ(-spread).draw(tool);
+  if (pose.bright && tool.startsWith('arm.')) pen.draw(tool.replace('arm', 'bright'));
   if (indoors) pen.tint(who.skin).draw('hand');
   if (leaning) pen.save().move(0, -0.3, 0.04).rotX(-right - lean).draw('stick').restore();
   if (holding) pen.move(holding === 'mug' ? 0.02 : 0, -0.36, 0.05).rotX(-right + (holding === 'can' ? 0.42 : 0)).draw(holding);

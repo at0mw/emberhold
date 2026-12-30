@@ -5,7 +5,7 @@ import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
-import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS } from '../shared/config';
+import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH } from '../shared/config';
 import type { GameEvent, SeasonKind, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
@@ -35,7 +35,7 @@ const FIRST_WARNING = 66;
 const LAST_WARNING = 28;
 /** A rescued person appears within this many tiles of the wreck they were in. */
 const RESCUE_REACH = 6;
-const CRAFT: Record<SkillKind, string> = { labour: 'labourer', building: 'builder', farming: 'farmer', shooting: 'shot' };
+const CRAFT: Record<SkillKind, string> = { labour: 'labourer', building: 'builder', farming: 'farmer', shooting: 'shot', learning: 'scholar' };
 
 /** What stops time by itself, for those who asked for it. */
 const TURNING: Record<SeasonKind, string> = {
@@ -426,6 +426,8 @@ export function createAlerts(context: HudContext): Component {
         if (event.kind === 'barrier' || event.kind === 'tree') return;
         if (event.kind === 'hearth') return;
         return toasts.show({ icon: event.kind, text: `${BUILDINGS[event.kind].name} complete`, tone: 'warm', point: event.at, key: `built-${event.kind}`, quietFor: 3 });
+      case 'researched':
+        return banners.show({ key: 'research', title: RESEARCH[event.kind].name, subtitle: RESEARCH[event.kind].description, tone: 'warm', seconds: 5 });
       case 'tierUp':
         if (event.tier > 1) {
           const gains = nextAge((event.tier - 1) as Tier)!;

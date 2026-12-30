@@ -75,7 +75,7 @@ export function attach(sim: Simulation): Harness {
 
 /** Only the jobs given are done unasked, by those given or by everyone. */
 export function onlyDo(h: Harness, priorities: Partial<Record<JobKind, Priority>> = {}, people: Iterable<Unit> = h.state.units.values()) {
-  for (const u of people) u.priorities = { food: 0, wood: 0, coal: 0, steel: 0, building: 0, ...priorities };
+  for (const u of people) u.priorities = { food: 0, wood: 0, coal: 0, steel: 0, building: 0, study: 0, ...priorities };
 }
 
 /** Nothing is ever looked for further away than this. */

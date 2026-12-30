@@ -40,6 +40,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['R  ·  Alt', 'Pave  ·  lift paving'],
     ['Shift + F', 'Clear woods, plant saplings, or let trees stand'],
     ['Shift + T', 'The Arboretum, from the Furnace Age'],
+    ['Shift + I  ·  Shift + U', 'The Mine, on an iron vein  ·  the Study'],
     ['Shift + H', 'The Great Hearth, in the last age'],
     ['Delete', 'Demolish (twice), or rub out an outline'],
   ]],
@@ -70,6 +71,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Wheel  ·  Q E, or Alt + drag', 'Zoom  ·  turn'],
     ['K', 'Last alert, then the Core'],
     ['Tab  ·  Shift + M', 'Heat  ·  all the land known'],
+    ['Shift + R', 'What the hold knows, and what to study next'],
   ]],
 ];
 /** What the keys do not tell. */

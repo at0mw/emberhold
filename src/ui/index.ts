@@ -24,6 +24,7 @@ import { createPodOffer } from './pod';
 import { createPowers } from './powers';
 import { createPriorities } from './priorities';
 import { createKing, createQuest } from './quests';
+import { createResearch } from './research';
 import { createRoster } from './roster';
 import { createSavedNote } from './saved';
 import { createEndScreen, createPauseMenu, createTitle } from './screens';
@@ -35,6 +36,7 @@ import './styles/screens.css';
 import './styles/jobs.css';
 import './styles/book.css';
 import './styles/goals.css';
+import './styles/research.css';
 import { createTooltips } from './tooltip';
 import { createResources, createStatus } from './topbar';
 
@@ -62,6 +64,7 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
   const picker = createPicker(context);
   const roster = createRoster(context);
   const priorities = createPriorities(context);
+  const research = createResearch(context);
   const book = createBook(context);
   const goals = createGoals(context);
   const happenings = createHappenings(context);
@@ -80,13 +83,13 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
 
   const dock = h('div', { class: 'dock' }, commands.element, h('div', { class: 'dock-main' }, picker.element, groups.element, selection.element));
   const play = h('div', { class: 'play' },
-    resources.element, dial.element, status.element, h('div', { class: 'rail' }, happenings.element, quest.element, objectives.element, advice.element, goals.element), goals.panel, roster.element, priorities.element, alerts.element, offer.element, memorial.element, planBar.element, stillness.element, saved.element, dock,
+    resources.element, dial.element, status.element, h('div', { class: 'rail' }, happenings.element, quest.element, objectives.element, advice.element, goals.element), goals.panel, roster.element, priorities.element, research.element, alerts.element, offer.element, memorial.element, planBar.element, stillness.element, saved.element, dock,
     h('div', { class: 'compass' }, powers.element, minimap.element), king.element, celebration.element);
   // What stands in the left-hand rail ends where the dock begins, however tall that is just now.
   new ResizeObserver(() => play.style.setProperty('--dock', `${dock.offsetHeight}px`)).observe(dock);
   root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element, book.element);
 
-  const inPlay: Component[] = [quest, king, resources, dial, status, objectives, advice, alerts, commands, picker, groups, selection, powers, minimap, roster, priorities, offer, memorial, planBar, stillness, saved, goals, happenings, celebration];
+  const inPlay: Component[] = [quest, king, resources, dial, status, objectives, advice, alerts, commands, picker, groups, selection, powers, minimap, roster, priorities, research, offer, memorial, planBar, stillness, saved, goals, happenings, celebration];
   const always: Component[] = [frost, founders, pause, end, book];
   const started = setClass(root, 'is-started');
   const founding = setClass(root, 'is-founding');

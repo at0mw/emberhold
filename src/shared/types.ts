@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine' | 'study';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -27,15 +27,26 @@ export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
  */
 export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring' | 'deep';
 
+/** Steps of research, see RESEARCH. */
+export type ResearchKind =
+  | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts';
+export type ResearchLine = 'homes' | 'heat' | 'digging' | 'guns';
+export interface ResearchState {
+  /** 0..1 for every step begun, which is to say paid for; at 1 it is known for good. */
+  steps: Partial<Record<ResearchKind, number>>;
+  /** What to study, the first of them now. */
+  queue: ResearchKind[];
+}
+
 export interface Vec2 { x: number; z: number }
 
 /** Kinds of work villagers find for themselves. */
-export type JobKind = ResourceKind | 'building';
+export type JobKind = ResourceKind | 'building' | 'study';
 /** 1 is done first, 4 last, 0 never. */
 export type Priority = 0 | 1 | 2 | 3 | 4;
 
 export type Sex = 'female' | 'male';
-export type SkillKind = 'labour' | 'building' | 'farming' | 'shooting';
+export type SkillKind = 'labour' | 'building' | 'farming' | 'shooting' | 'learning';
 export type TraitKind =
   | 'hardy' | 'frail' | 'thickBlooded' | 'coldSensitive' | 'swift' | 'greenThumb' | 'deadeye'
   | 'tireless' | 'cheerful' | 'gloomy' | 'brave' | 'quickLearner';
@@ -379,6 +390,7 @@ export interface GameState {
   quest: Quest | null;
   deep: DeepState;
   goals: Record<GoalKind, Goal>;
+  research: ResearchState;
   hearth: HearthState;
   /** 0 snow .. 255 spring, row-major like `heat`: land won back by relit towers. */
   thaw: Uint8Array;
@@ -467,6 +479,8 @@ export type Command =
   | { type: 'callPod' }
   | { type: 'acceptPod'; candidateId: number }
   | { type: 'curfew'; on: boolean }
+  /** Puts a step last in line to be studied, or first with `next`; `on: false` takes it out again. What was begun keeps. */
+  | { type: 'research'; kind: ResearchKind; on: boolean; next?: boolean }
   | { type: 'upgradeTier' }
   /** Pays for the next stage of the Great Hearth; people with building work raise it. A great raid comes that night. */
   | { type: 'raiseHearth' }
@@ -519,6 +533,7 @@ export type GameEvent =
   /** Once per threshold in EMBERS.warnings each time the stock falls that low, and at dusk if it will not last the night. */
   | { type: 'coalLow'; secondsLeft: number; tonight: boolean }
   | { type: 'relit' }
+  | { type: 'researched'; kind: ResearchKind; at: Vec2 }
   | { type: 'tierUp'; tier: Tier }
   | { type: 'hearthRaised'; stage: number; at: Vec2 }
   | { type: 'towerRelit'; siteId: number; at: Vec2 }

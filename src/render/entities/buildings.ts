@@ -1,6 +1,6 @@
-import { BUILDINGS } from '../../shared/config';
+import { BUILDINGS, knows } from '../../shared/config';
 import type { Session } from '../../shared/session';
-import type { Building, BuildingKind, GameState, Tier, Unit, Vec2 } from '../../shared/types';
+import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { damp, dampAngle, warmthAt } from './climate';
 import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
@@ -39,6 +39,8 @@ interface BuildingView {
   /** Seconds under the pointer. */
   hovered: number;
   pose: BuildingPose;
+  /** How many of SHOWS it wears. */
+  finds: number;
   seen: number;
 }
 
@@ -51,10 +53,12 @@ const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
 /** What visibly changes with the age, and so deserves a flourish. */
-const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret', 'mine']);
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret', 'mine', 'study']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
-const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum']);
+const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum', 'study']);
+/** What shows on them once it has been worked out. */
+const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation'], pylon: ['tallPylons', 'bankedFires'], turret: ['longBarrels', 'blastShells', 'piercingBolts'] };
 
 const approach = (value: number, goal: boolean, step: number): number => (goal ? Math.min(1, value + step) : Math.max(0, value - step));
 const ease = (k: number): number => k * k * (3 - 2 * k);
@@ -150,7 +154,7 @@ export class Buildings {
     if (!v) {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
-        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, low: false, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0,
+        id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, low: false, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0, finds: -1,
         pose: { ...idlePose(b.kind === 'core' ? state.tier : this.upgrade.tierAt(c.x, c.z)), on, fire, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
       };
       this.views.set(b.id, v);
@@ -167,6 +171,10 @@ export class Buildings {
     const tier = b.kind === 'core' ? state.tier : this.upgrade.tierAt(v.x, v.z);
     if (tier !== p.tier && built && RENEWS.has(b.kind)) this.effects.renewed(v, BUILDINGS[b.kind].size);
     p.tier = tier;
+    const finds = SHOWS[b.kind]?.filter((kind) => knows(state, kind)).length ?? 0;
+    if (built && v.finds >= 0 && finds > v.finds) this.effects.renewed(v, BUILDINGS[b.kind].size);
+    v.finds = finds;
+    p.known = state.research.steps;
     p.heading = dampAngle(p.heading, b.heading, 14, dt);
     p.recoil = Math.max(0, p.recoil - dt * 6);
     p.fitting = b.outfitting.length > 0 && b.operational;
@@ -174,7 +182,7 @@ export class Buildings {
     p.stage = b.kind === 'hearth' ? state.hearth.stage : 0;
     p.raising = b.kind === 'hearth' ? state.hearth.raising : null;
     p.pressing = damp(p.pressing, b.pressing && b.workerIds.length ? 1 : 0, 1.5, dt);
-    p.digging = b.kind === 'mine' && b.workerIds.length > 0;
+    p.digging = (b.kind === 'mine' || b.kind === 'study') && b.workerIds.length > 0;
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }

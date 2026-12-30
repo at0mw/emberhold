@@ -4,7 +4,7 @@ import type { Part, Pen } from '../core/parts';
 import type { Who } from './people';
 
 export type Action =
-  | 'none' | 'chop' | 'hammer' | 'tend' | 'water' | 'pick' | 'attack' | 'warm' | 'arm' | 'kneel' | 'play' | 'downed'
+  | 'none' | 'chop' | 'hammer' | 'tend' | 'water' | 'pick' | 'study' | 'attack' | 'warm' | 'arm' | 'kneel' | 'play' | 'downed'
   // at home
   | 'sleep' | 'sit' | 'stove' | 'chat';
 
@@ -21,6 +21,9 @@ export interface UnitPose {
   /** Fuel for idle variation; stable per entity. */
   seed: number;
   carrying: ResourceKind | null;
+  /** Steel-headed tools, and a sledge for the load. */
+  bright: boolean;
+  sledge: boolean;
   /** 0 frozen .. 1 toasty. */
   warmth: number;
   /** Null for raiders. */

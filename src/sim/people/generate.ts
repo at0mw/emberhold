@@ -6,7 +6,9 @@ import type { World } from '../world';
 import { TRADITIONS } from './names';
 import { BACKGROUNDS } from './stories';
 
-const SKILL_KINDS: SkillKind[] = ['labour', 'building', 'farming', 'shooting'];
+/** What a past is built on. Learning comes on top of whichever it was. */
+const SKILL_KINDS = ['labour', 'building', 'farming', 'shooting'] as const;
+type Trade = (typeof SKILL_KINDS)[number];
 const GREY = 5;
 
 const TRAIT_POOL: TraitKind[] = [
@@ -68,7 +70,7 @@ function pickLook(rng: Rng, tradition: (typeof TRADITIONS)[number], sex: Sex, pe
 }
 
 /** One adult per entry of `sexes`, each unlike the others and everyone in the hold. */
-function createAdults(w: World, sexes: Sex[], skills: SkillKind[]): Candidate[] {
+function createAdults(w: World, sexes: Sex[], skills: readonly Trade[]): Candidate[] {
   const peers = [...w.state.units.values()].map((u) => u.person);
   return sexes.map((sex, i) => {
     const person = createAdult(w, sex, skills[i % skills.length], peers);
@@ -77,17 +79,18 @@ function createAdults(w: World, sexes: Sex[], skills: SkillKind[]): Candidate[] 
   });
 }
 
-function createAdult(w: World, sex: Sex, skill: SkillKind, peers: Person[]): Person {
+function createAdult(w: World, sex: Sex, skill: Trade, peers: Person[]): Person {
   const rng = w.peopleRng;
   const tradition = pick(rng, TRADITIONS);
   const first = pickFresh(w, tradition[sex]);
   // Some families crossed the world before the cold did.
   const last = pickLast(w, first, (rng.next() < 0.15 ? pick(rng, TRADITIONS) : tradition).last);
   const story = pickFresh(w, BACKGROUNDS.filter((b) => b.skill === skill).map((b) => b.story));
-  const { side } = BACKGROUNDS.find((b) => b.story === story)!;
+  const { side, learned } = BACKGROUNDS.find((b) => b.story === story)!;
   const skills = Object.fromEntries(SKILL_KINDS.map((kind) => [kind, clampSkill(
     kind === skill ? rng.range(6, 7.6) : kind === side ? rng.range(2.8, 4.6) : rng.range(0.5, 2.8),
   )])) as Person['skills'];
+  skills.learning = clampSkill(createRng(rng.state() ^ 0x1ea2).range(...(learned ? [5, 7.5] : [0.5, 4]) as [number, number]));
   const knack = KNACKS[skill];
   return {
     first, last, sex, story, skills,
@@ -104,7 +107,7 @@ function ageOnArrival(rng: Rng) {
   return Math.round(createRng(rng.state() ^ 0xa9ed).range(least, most) * 10) / 10;
 }
 
-function shuffled<T>(rng: Rng, items: T[]): T[] {
+function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
   const left = [...items];
   return items.map(() => left.splice(rng.int(left.length), 1)[0]);
 }
@@ -145,6 +148,8 @@ export function createChild(w: World, mother: Person, father: Person, parentIds:
   })) as Person['skills'];
   const best = SKILL_KINDS.reduce((a, b) => (skills[b] > skills[a] ? b : a));
   skills[best] = Math.max(skills[best], 4.5);
+  // Every child here grows up with a book in reach.
+  skills.learning = clampSkill((mother.skills.learning + father.skills.learning) / 2 + createRng(rng.state() ^ 0x1ea2).range(0, 1.5));
 
   const { look: a } = mother, { look: b } = father;
   const hair = [a.hair, b.hair].filter((h) => h !== GREY);

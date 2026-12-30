@@ -53,6 +53,7 @@ function workingArms(pen: Pen, pose: UnitPose, work: Duty, part: string, shoulde
   const { right, left, lean, spread = 0.12, tool, holding, basket, load } = work;
   pen.save().move(-shoulder, 0.37, 0).rotX(right).rotZ(-spread).draw(part);
   if (tool) pen.draw(`tool.${tool}`);
+  if (tool && pose.bright) pen.draw(`bright.${tool}`);
   if (holding) {
     pen.move(0, -0.36, 0.05).rotX(-right + 0.42).draw(holding);
     if (fx && !pen.ghost) pour(pen, fx, pose.dt);

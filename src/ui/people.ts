@@ -1,4 +1,4 @@
-import { FAMILY, LIFE, NODES, skillFactor, SKILLS, TRAITS } from '../shared/config';
+import { FAMILY, LIFE, NODES, RESEARCH, skillFactor, SKILLS, TRAITS } from '../shared/config';
 import type { Controller } from '../input/controller';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
 import { fullHealth, isOnWatch, isSoldier } from '../input/people';
@@ -31,6 +31,7 @@ export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
   const node = unit.activity === 'gathering' ? state.nodes.get(unit.targetId ?? -1) : undefined;
   if (node) return NODES[node.kind].yields;
   if (unit.activity === 'farming' && isMining(state, unit)) return 'steel';
+  if (unit.activity === 'farming' && isStudying(state, unit)) return 'study';
   return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
 }
 
@@ -41,6 +42,7 @@ export function activityOf(unit: Unit, controller: Controller): string {
   if (unit.activity === 'building' && unit.targetId === null) return isPlanting(state, unit) ? 'Planting saplings' : 'Laying the road';
   if (unit.activity === 'gathering' && state.nodes.get(unit.targetId ?? -1)?.marked) return 'Clearing trees';
   if (unit.activity === 'farming' && isMining(state, unit)) return 'Mining steel';
+  if (unit.activity === 'farming' && isStudying(state, unit)) return state.research.queue.length ? `Studying ${RESEARCH[state.research.queue[0]].name.toLowerCase()}` : 'Reading, for want of anything to study';
   if (unit.activity === 'farming' && isUnderTrees(state, unit)) return state.tier > 2 ? 'Working the Synthesiser' : 'Tending the Arboretum';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
@@ -59,6 +61,7 @@ function isPlanting({ plans }: Readonly<GameState>, { x, z }: Unit): boolean {
 }
 
 const isMining = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'mine';
+const isStudying = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'study';
 const isUnderTrees = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'arboretum';
 
 /** Nobody takes a step while time stands still, whatever they were told. */
@@ -178,6 +181,7 @@ const LACKING: Record<SkillKind, string> = {
   building: 'No real builder, so everything goes up slowly',
   farming: 'No one with a feel for growing food',
   labour: 'Nobody is used to hard labour',
+  learning: 'Nobody here has read much',
 };
 
 export function teamReport(people: readonly Person[]): TeamReport {
@@ -195,7 +199,8 @@ export function suggestTeam<T extends { person: Person }>(pool: readonly T[], si
   const score = (team: T[]) => {
     const people = team.map(({ person }) => person);
     const { best, warnings } = teamReport(people);
-    const cover = SKILL_KINDS.reduce((sum, kind) => sum + Math.min(8, best[kind]!.skills[kind]) * 2, 0);
+    // A good head is welcome, but nobody is left behind for want of one.
+    const cover = SKILL_KINDS.filter((kind) => kind !== 'learning').reduce((sum, kind) => sum + Math.min(8, best[kind]!.skills[kind]) * 2, 0);
     const depth = people.reduce((sum, p) => sum + SKILL_KINDS.reduce((all, kind) => all + p.skills[kind], 0) * 0.25 + p.traits.reduce((all, t) => all + (TRAITS[t].good ? 1.2 : -1.2), 0), 0);
     return cover + depth - warnings.length * 12;
   };
@@ -208,4 +213,4 @@ export function suggestTeam<T extends { person: Person }>(pool: readonly T[], si
 }
 
 export const groupOf = (unit: Unit) => (unit.kind === 'child' ? 'children' : isSoldier(unit) ? 'soldiers' : 'villagers');
-export const skillIcon = (kind: SkillKind) => icon(({ labour: 'labour', building: 'hammer', farming: 'greenhouse', shooting: 'rifleman' } as const)[kind]);
+export const skillIcon = (kind: SkillKind) => icon(({ labour: 'labour', building: 'hammer', farming: 'greenhouse', shooting: 'rifleman', learning: 'study' } as const)[kind]);

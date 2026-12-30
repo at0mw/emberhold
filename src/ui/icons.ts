@@ -83,6 +83,7 @@ const GLYPHS = {
   road: '<path class="s" d="M8 2h8l6 20H2z"/><path class="d" d="M8 2h8l.9 3H7.100zM6.200 8h11.600l.9 3H5.300zM4.400 14h15.200l.9 3H3.500zM2.600 20h18.800l.6 2H2z"/>',
   fell: '<path class="s" d="M4 20L15 7l2.500 2L6.500 22z"/><path class="d" d="M9.500 4.500c3.500-3 8-2.500 12 1l-3.500 8c-1.500-3.500-4.500-6-8.500-6z"/>',
   sapling: '<path class="l" d="M12 20V9"/><path class="d" d="M12 13c-4 0-6.500-2.200-6.500-6.500 4 0 6.500 2.200 6.500 6.500zM12 10c0-4 2.200-6.500 6.500-6.500 0 4-2.200 6.500-6.500 6.500z"/><path class="s" d="M4 22c0-3 3.500-4 8-4s8 1 8 4z"/>',
+  study: '<path class="s" d="M2 5c4-1 7-.5 10 1.500V21c-3-2-6-2.500-10-1.500z"/><path class="d" d="M22 5c-4-1-7-.5-10 1.500V21c3-2 6-2.500 10-1.500zM14 9.500c2-1 4-1.300 6-1.200v1.400c-2-.1-4 .2-6 1.200zM14 13.500c2-1 4-1.300 6-1.200v1.400c-2-.1-4 .2-6 1.200z"/>',
   mine: '<path class="s" d="M10.500 7h3L18 21h-2.500l-1-3.500h-5L8.500 21H6z"/><path class="d" d="M2 20h20v2.500H2zM9.800 13h4.400v1.800H9.800z"/><circle class="d" cx="12" cy="5" r="3.600"/><circle class="k" cx="12" cy="5" r="1.300"/>',
   arboretum: '<path class="s" d="M2 19a10 12 0 0 1 20 0z"/><path class="l" d="M2 19a10 12 0 0 1 20 0"/><path class="d" d="M12 8.500l4 5h-2l3 4h-4v2.500h-2v-2.500H7l3-4H8z"/><path class="d" d="M1.500 18.500h21V21h-21z"/>',
   unpave: '<path class="s" d="M8 2h8l6 20H2z"/><path class="l" d="M4 5l16 14M20 5L4 19"/>',

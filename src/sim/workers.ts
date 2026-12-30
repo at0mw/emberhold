@@ -1,7 +1,8 @@
-import { BUILDINGS, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../shared/config';
+import { BUILDINGS, carryLimit, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH, toolFactor } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { dig, paceAt } from './deposits';
+import { study } from './research';
 import { tendDome } from './domes';
 import { finishStage, isUnfinished, raise } from './greatHearth';
 import { isExplored } from './exploration';
@@ -100,7 +101,7 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   const mismatched = u.carrying && u.carrying.kind !== NODES[order.kind].yields;
   // With the fires out, whatever coal they have goes home before they freeze with it.
   const isUrgent = !w.fuelled && u.carrying?.kind === 'coal' && u.warmth < WARMTH.retreatAt * 1.6;
-  const full = isUrgent || (u.carrying && u.carrying.amount >= GATHER.carry);
+  const full = isUrgent || (u.carrying && u.carrying.amount >= carryLimit(w.state));
   if (order.hauling || mismatched || full) {
     order.hauling = true;
     haul(w, u, order);
@@ -123,11 +124,11 @@ function gather(w: World, u: SimUnit, order: OrderOf<'gather'>) {
   }
   u.activity = 'gathering';
   faceToward(u, node);
-  const amount = Math.min(GATHER.perSecond * paceAt(w, node) * workFactor(u, 'labour') * DT, node.amount, GATHER.carry - (u.carrying?.amount ?? 0));
+  const amount = Math.min(GATHER.perSecond * toolFactor(w.state) * paceAt(w, node) * workFactor(u, 'labour') * DT, node.amount, carryLimit(w.state) - (u.carrying?.amount ?? 0));
   practise(w, u, 'labour', DT);
   u.carrying ??= { kind: NODES[node.kind].yields, amount: 0 };
   u.carrying.amount += amount;
-  if (GATHER.carry - u.carrying.amount < 1e-6) u.carrying.amount = GATHER.carry;
+  if (carryLimit(w.state) - u.carrying.amount < 1e-6) u.carrying.amount = carryLimit(w.state);
   dig(w, node, amount);
 }
 
@@ -274,7 +275,8 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   standAtSlot(w, u, b);
   if (!b.operational) return;
   const craft = craftOf(b.kind);
-  tendDome(w, b, workFactor(u, craft));
+  if (b.kind === 'study') { if (!study(w, b, workFactor(u, craft))) return; }
+  else tendDome(w, b, workFactor(u, craft));
   practise(w, u, craft, DT);
 }
 

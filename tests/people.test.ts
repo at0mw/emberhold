@@ -34,7 +34,7 @@ describe('generated people', () => {
       for (const skill of ['shooting', 'building', 'farming', 'labour'] as const) expect(best(pool, skill)).toBeGreaterThanOrEqual(6);
       for (const { person } of pool) {
         expectSensible(person);
-        const levels = Object.values(person.skills).sort((a, b) => b - a);
+        const { learning: _, ...trades } = person.skills, levels = Object.values(trades).sort((a, b) => b - a);
         expect(levels[0] - levels[1], 'a clear strength').toBeGreaterThan(1);
       }
     }
