@@ -17,7 +17,7 @@ export function rerollFounders(w: World) {
 }
 
 /** Starts the game with the chosen founders, one of whom may land with a rifle in hand. Returns null on success or a player-facing reason. */
-export function settle(w: World, ids: number[], guardId: number | null, mode: GameMode = 'endless', ageing = true): string | null {
+export function settle(w: World, ids: number[], guardId: number | null, mode: GameMode = 'endless', ageing = true, oneFire = false): string | null {
   const { founding } = w.state;
   if (!founding) return 'The hold is already founded';
   const chosen = founding.filter((c) => ids.includes(c.id));
@@ -26,6 +26,7 @@ export function settle(w: World, ids: number[], guardId: number | null, mode: Ga
   if (!Object.hasOwn(MODES, mode)) return 'There is no such way to play';
   w.state.founding = null;
   w.state.ageing = !!ageing;
+  w.state.oneFire = !!oneFire;
   chooseMode(w, mode);
   updateClimate(w);
   guardTowers(w);

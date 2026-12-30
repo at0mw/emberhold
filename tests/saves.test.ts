@@ -30,7 +30,7 @@ const story = (endedAt: number, lines = 1): Volume => ({
 const h = harness(7, true, true);
 h.run(120);
 const sim = h.sim.save();
-const saved = (day = 12) => ({ savedAt: 1000, day, population: 9, view: null, sim });
+const saved = (day = 12) => ({ hold: 'ours', savedAt: 1000, day, population: 9, view: null, sim });
 const SETTINGS = { 'emberhold.volume.music': '0.36', 'emberhold.muted': '1', 'emberhold.edgePan': '0' };
 
 type Page = Awaited<ReturnType<typeof browser>>['page'];
@@ -150,5 +150,17 @@ describe('a file that cannot be used', () => {
     expect(local.getItem('emberhold.save')).toBe('mine');
     expect(page.readBooks()).toHaveLength(1);
     expect(page.writeSave(saved()), 'the game here goes on').toBe(true);
+  });
+});
+
+describe('a hold that falls more than once', () => {
+  it('has one story on the shelf, the latest, and other holds keep theirs', async () => {
+    const { page } = await browser();
+    page.keepBook({ ...story(1), hold: 'a' });
+    page.keepBook({ ...story(2), hold: 'b' });
+    page.keepBook(story(3));
+    page.keepBook({ ...story(4), hold: 'a' });
+    page.keepBook(story(5));
+    expect(page.readBooks().map(({ endedAt }) => endedAt)).toEqual([5, 4, 3, 2]);
   });
 });

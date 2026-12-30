@@ -40,7 +40,7 @@ export function dispatch(w: World, command: Command): CommandResult {
 function carryOut(w: World, command: Command): CommandResult {
   if (w.state.status !== 'playing') return fail('The game is over');
   if (w.state.founding) {
-    if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null, command.mode, command.ageing));
+    if (command.type === 'settle') return result(settle(w, command.candidateIds, command.guardId ?? null, command.mode, command.ageing, command.oneFire));
     if (command.type !== 'rerollFounders') return fail('Choose your founders first');
     rerollFounders(w);
     return OK;

@@ -1,5 +1,5 @@
 import { restoreSimulation } from './sim';
-import { SAVE_VERSION } from './sim/save';
+import { OLDEST, SAVE_VERSION } from './sim/save';
 import { abridged, readVolume, type Volume } from './ui/book/volume';
 
 /** The one saved game and the shelf of finished stories, in localStorage. Nothing here throws: storage may be blocked, full or tampered with. */
@@ -9,7 +9,7 @@ const SHELF = 'emberhold.stories';
 /** How the player had things arranged, which the simulation knows nothing about. */
 export interface SavedView { focus: { x: number; z: number }; groups: [index: number, ids: number[]][]; peak: number }
 
-export interface SavedGame { savedAt: number; day: number; population: number; view: SavedView | null; sim: string }
+export interface SavedGame { /** Which hold this is, or nothing in a save from before holds were told apart. */ hold: string; savedAt: number; day: number; population: number; view: SavedView | null; sim: string }
 
 /** The outcome of the latest attempt to save, for the interface to report honestly. */
 let latest: { at: number; ok: boolean } | null = null;
@@ -33,13 +33,15 @@ let replaced = false;
 export const giveWay = () => { replaced = true; };
 
 /** A short header line, then the simulation's own text untouched: escaping it as JSON would only make it larger. */
-export function writeSave({ sim, ...header }: SavedGame): boolean {
+export const asText = ({ sim, ...header }: SavedGame) => `${JSON.stringify(header)}\n${sim}`;
+
+export function writeSave(game: SavedGame): boolean {
   if (replaced) return false;
-  const text = `${JSON.stringify(header)}\n${sim}`;
+  const text = asText(game);
   current = text;
   // A failed write leaves any earlier save as it was.
   const ok = write(KEY, text) || makeRoom(text);
-  latest = { at: header.savedAt, ok };
+  latest = { at: game.savedAt, ok };
   return ok;
 }
 
@@ -58,13 +60,22 @@ function makeRoom(save: string): boolean {
 
 export const readSave = (): SavedGame | null => parseSave(read(KEY));
 
+/** Puts another game in the running one's place, for the next page to open. False, and nothing changed, when there is no room. */
+export const replaceSave = (text: string) => !replaced && write(KEY, text);
+
+/** What stands in the way of carrying a save on, or null. */
+export function whyNot(text: string): 'version' | 'damaged' | null {
+  const game = parseSave(text), version = game ? versionOf(game.sim) : 0;
+  return game && runs(game.sim) ? null : version && version !== SAVE_VERSION ? 'version' : 'damaged';
+}
+
 function parseSave(text: string | null): SavedGame | null {
   try {
     const split = text?.indexOf('\n') ?? -1;
     if (!text || split < 0) return null;
-    const { savedAt, day, population, view } = JSON.parse(text.slice(0, split)) as Partial<SavedGame>;
+    const { hold, savedAt, day, population, view } = JSON.parse(text.slice(0, split)) as Partial<SavedGame>;
     if (!isNumber(savedAt) || !isNumber(day) || !isNumber(population)) return null;
-    return { savedAt, day, population, view: readView(view), sim: text.slice(split + 1) };
+    return { hold: typeof hold === 'string' ? hold : '', savedAt, day, population, view: readView(view), sim: text.slice(split + 1) };
   } catch { return null; }
 }
 
@@ -83,10 +94,10 @@ export function readBooks(): Volume[] {
   } catch { return []; }
 }
 
-/** Puts a finished story on the shelf, giving up older ones if there is no room. */
+/** Puts a finished story on the shelf, giving up older ones if there is no room. A hold that falls again after going back has one story, the latest. */
 export function keepBook(book: Volume): boolean {
   if (replaced) return false;
-  const others = readBooks().filter(({ endedAt }) => endedAt !== book.endedAt);
+  const others = readBooks().filter(({ endedAt, hold }) => endedAt !== book.endedAt && !(hold && hold === book.hold));
   for (let kept = others.length; kept >= 0; kept--) if (write(SHELF, JSON.stringify([book, ...others.slice(0, kept)]))) return true;
   // A very long story may be too much even alone; its turning points are better than nothing.
   const short = abridged(book);
@@ -121,9 +132,9 @@ export interface Parcel {
 }
 export type Unusable = 'foreign' | 'damaged' | 'newer' | 'empty';
 
-/** This page's game if it has one, otherwise the one in storage, with all the stories and settings. */
-export function packUp(at: number): { text: string; day: number | null } {
-  const save = current ?? (refused?.why === 'damaged' ? null : read(KEY));
+/** With `one` as its game, or this page's if it has one, otherwise the one in storage, with all the stories and settings. */
+export function packUp(at: number, one?: string): { text: string; day: number | null } {
+  const save = one ?? current ?? (refused?.why === 'damaged' ? null : read(KEY));
   const game = parseSave(save);
   const settings = readSettings((key) => read(`emberhold.${key}`));
   return { day: game && game.day, text: JSON.stringify({ game: 'emberhold', format: FORMAT, at, save: game && save, stories: readBooks(), settings: Object.fromEntries(settings) }) };
@@ -147,7 +158,7 @@ export function openParcel(text: string): Parcel | Unusable {
   const game = parseSave(save);
   const version = game ? versionOf(game.sim) : 0;
   if (version > SAVE_VERSION) return 'newer';
-  const outdated = version < SAVE_VERSION;
+  const outdated = version < OLDEST;
   if (save !== null && (!game || !version || (!outdated && !runs(game.sim)))) return 'damaged';
 
   const books = stories.map(readVolume);

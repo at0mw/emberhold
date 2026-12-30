@@ -11,7 +11,7 @@ import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnem
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
 export const SAVE_VERSION = 9;
 /** The oldest that can still be read. */
-const OLDEST = 8;
+export const OLDEST = 8;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;

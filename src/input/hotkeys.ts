@@ -66,6 +66,9 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
     // Leave browser shortcuts such as cmd+R alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
+    // Not while something is being placed: Shift is held for that, and S still moves the view. Nor when S was down before Shift.
+    if (code === 'KeyS' && shiftKey && !repeat && !session.placing && !session.paving && !session.woods) { event.preventDefault(); controller.saveWanted = true; return; }
+    if (code === 'KeyL' && shiftKey) { event.preventDefault(); if (!repeat) controller.savesWanted = true; return; }
     if (HELD_CODES.has(code)) { event.preventDefault(); held.add(code); return; }
     const pad = Number(/^Numpad([1-3])$/.exec(code)?.[1]);
     if (isSpeed(pad)) { event.preventDefault(); if (!repeat) controller.setSpeed(pad); return; }

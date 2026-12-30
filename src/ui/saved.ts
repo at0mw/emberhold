@@ -9,15 +9,22 @@ const SECONDS = 2.6;
 const FAILED_SECONDS = 9;
 
 /** A whisper in the corner whenever the game has been kept, and an honest word the first time it could not be. */
-export function createSavedNote(): Component {
+export function createSavedNote(): Component & { say(words: string, ok?: boolean): void } {
   const text = h('span');
   const setLabel = setText(text);
   const element = h('div', { class: 'saved', role: 'status' }, icon('save'), text);
   let seen = lastSave();
   let warned = false;
   let left = 0;
+  function say(words: string, ok = true) {
+    setLabel(words);
+    element.classList.toggle('is-bad', !ok);
+    element.classList.add('is-shown');
+    left = ok ? SECONDS : FAILED_SECONDS;
+    if (ok) playSfx('saved');
+  }
   return {
-    element,
+    element, say,
     update({ dt }) {
       const save = lastSave();
       if (left > 0 && (left -= dt) <= 0) element.classList.remove('is-shown');
@@ -25,11 +32,7 @@ export function createSavedNote(): Component {
       seen = save;
       if (!save.ok && warned) return;
       warned ||= !save.ok;
-      setLabel(save.ok ? 'Saved' : 'Not saved. This browser will not let the game keep anything');
-      element.classList.toggle('is-bad', !save.ok);
-      element.classList.add('is-shown');
-      left = save.ok ? SECONDS : FAILED_SECONDS;
-      if (save.ok) playSfx('saved');
+      say(save.ok ? 'Saved' : 'Not saved. This browser will not let the game keep anything', save.ok);
     },
   };
 }

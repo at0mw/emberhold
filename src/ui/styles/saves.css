@@ -1,0 +1,32 @@
+.modal--saves { z-index: 6; }
+.saves { --cut: 1.2em; display: flex; flex-direction: column; gap: 0.7em; width: 52em; max-width: 94vw; height: 44em; max-height: 92vh; padding: 1.3em 1.5em 1em; background: linear-gradient(175deg, #1a2c3f, #0b1725 45%); }
+.saves > header { display: flex; align-items: center; gap: 0.6em; }
+.saves > header .icon { color: var(--amber); }
+.saves h2 { flex: 1; font: 700 1.6em/1.2 var(--display); }
+.saves h3 { margin: 0.4em 0; font: 700 1.1em/1.2 var(--display); color: var(--amber-soft); }
+.saves input { flex: 1; min-width: 0; padding: 0.55em 0.8em; font: inherit; color: #fff; user-select: text; background: rgb(2 8 15 / 0.6); border: 0; box-shadow: inset 0 0 0 1px rgb(159 214 255 / 0.4); }
+.saves input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--amber); }
+.saves input::placeholder { color: #8b9cab; }
+.saves-add { display: flex; gap: 0.6em; }
+.saves-add .cta { flex: none; padding: 0.4em 1.3em; font-size: 1.1em; }
+.saves [hidden] { display: none; }
+.saves-only { color: #ffd79a; }
+.saves-note { min-height: 1.35em; color: var(--amber-soft); }
+.saves-note.is-bad { color: #ffb59c; }
+.saves-list { flex: 1; min-height: 0; overflow-y: auto; }
+.saves-list ul { list-style: none; display: grid; gap: 0.45em; }
+.saves-list > p, .saves > footer { color: var(--muted); }
+.save { display: flex; align-items: center; gap: 0.8em; min-height: 5.1em; padding-right: 0.9em; background: rgb(159 214 255 / 0.07); }
+.save-load { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.9em; text-align: left; }
+.save-load:hover, .save-load:focus-visible { background: rgb(255 196 107 / 0.14); }
+.save-load:hover b { color: var(--amber-soft); }
+.save-picture { flex: none; display: grid; place-items: center; width: 9em; height: 5.1em; color: #6f8496; background: #0d1823 center / cover; }
+.save-what { min-width: 0; line-height: 1.35; }
+.save-what b, .save-what small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-what small { color: var(--muted); font-size: 0.9em; }
+.save-acts { flex: none; display: flex; gap: 0.9em; }
+.save .link.is-danger { color: #ffb59c; }
+.save-ask { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 0.5em 0 0.5em 0.9em; }
+.save-row { grid-template-columns: 1fr 1fr; }
+.save-row small { grid-column: 1 / -1; }
+@media (max-width: 800px) { .save { flex-wrap: wrap; padding-bottom: 0.5em; } .save-load { flex-basis: 100%; } .save-acts { margin-left: 0.9em; } }

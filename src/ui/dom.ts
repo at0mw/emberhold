@@ -50,6 +50,17 @@ export function offerFile(name: string, type: string, text: string): boolean {
   } catch { return false; }
 }
 
+/** A small picture of what a canvas shows, or null if the browser will not give one. Only right after drawing: the canvas is not kept. */
+export function thumbnail(canvas: HTMLCanvasElement, width = 320, height = 180): string | null {
+  try {
+    const small = h('canvas');
+    Object.assign(small, { width, height });
+    const scale = Math.max(width / canvas.width, height / canvas.height), w = canvas.width * scale, tall = canvas.height * scale;
+    small.getContext('2d')!.drawImage(canvas, (width - w) / 2, (height - tall) / 2, w, tall);
+    return small.toDataURL('image/jpeg', 0.72);
+  } catch { return null; }
+}
+
 /** Setters that touch the DOM only when the value really changed. */
 export function setText(node: Node): (value: string | number) => void {
   let last: string | null = null;

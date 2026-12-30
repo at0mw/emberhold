@@ -23,6 +23,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
 
   let mode: GameMode = 'endless';
   let ageing = true;
+  let oneFire = false;
   const kinds = Object.keys(MODES) as GameMode[];
   const modeButtons = kinds.map((kind) => {
     const node = button({ class: 'mode', role: 'radio', describe: MODES[kind].description, onclick: () => setMode(kind) }, MODES[kind].name);
@@ -34,8 +35,11 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   const ages = toggle('People grow old', () => ageing, (on) => { ageing = on; });
   ages.node.append(h('kbd', {}, 'A'));
   tooltips.attach(ages.node, () => ({ title: 'People grow old', hotkey: 'A', body: 'Everyone gets a year older each day, and the very old may die in their sleep, leaving the hold to those raised in it. You can change your mind later in the menu.' }));
+  const fire = toggle('One Fire', () => oneFire, (on) => { oneFire = on; drawMode(); });
+  fire.node.append(h('kbd', {}, 'O'));
+  tooltips.attach(fire.node, () => ({ title: 'One Fire', hotkey: 'O', body: 'No harder, but there is no going back. The hold has a single save, always written over, and it is gone when the hold falls. This cannot be changed later.' }));
   const modes = h('div', { class: 'modes' },
-    h('div', { class: 'mode-row' }, h('div', { class: 'mode-choice', role: 'radiogroup', label: 'How to play' }, ...modeButtons), h('kbd', {}, 'M'), ages.node), modeText);
+    h('div', { class: 'mode-row' }, h('div', { class: 'mode-choice', role: 'radiogroup', label: 'How to play' }, ...modeButtons), h('kbd', {}, 'M'), ages.node, fire.node), modeText);
   function setMode(kind: GameMode) {
     if (kind !== mode) playSfx('click');
     mode = kind;
@@ -43,7 +47,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
   function drawMode() {
     modeButtons.forEach((node, i) => { node.setAttribute('aria-checked', String(kinds[i] === mode)); node.tabIndex = kinds[i] === mode ? 0 : -1; });
-    setModeText(MODES[mode].description);
+    setModeText(oneFire ? 'One Fire: a single save, always written over. If the hold falls, it is gone for good.' : MODES[mode].description);
   }
   const nextMode = (by = 1) => setMode(kinds[(kinds.indexOf(mode) + by + kinds.length) % kinds.length]);
   drawMode();
@@ -114,7 +118,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
   }
 
   function settle() {
-    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen], guardId, mode, ageing })) return;
+    if (chosen.size !== FOUNDERS || !controller.send({ type: 'settle', candidateIds: [...chosen], guardId, mode, ageing, oneFire })) return;
     playSfx('arrived');
     // Read what follows as one motion: the cards fall away and the hold is there.
     element.classList.add('is-leaving');
@@ -208,6 +212,7 @@ export function createFounders({ state, session, controller, tooltips }: HudCont
     else if (event.code === 'KeyR') { if (!event.repeat) reroll.click(); }
     else if (event.code === 'KeyM') { if (!event.repeat) nextMode(); }
     else if (event.code === 'KeyA') { if (!event.repeat) ages.node.click(); }
+    else if (event.code === 'KeyO') { if (!event.repeat) fire.node.click(); }
     else if (event.code === 'KeyG') { if (!event.repeat) passRifle(); }
     else if (event.code === 'KeyF') { if (!event.repeat) pickForMe(); }
     else if (!moveFocus(event.code)) return;

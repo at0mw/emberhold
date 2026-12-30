@@ -40,6 +40,9 @@ export interface Controller {
   jobsOpen: boolean;
   goalsOpen: boolean;
   /** What the hold knows, and could. */
+  /** Asked for by key: a save at once, and the list of saves. The interface sees to it. */
+  saveWanted: boolean;
+  savesWanted: boolean;
   readonly researchOpen: boolean;
   showResearch(open: boolean): void;
   /** Whether what wants an answer is spread out or tucked away. */
@@ -176,6 +179,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     rosterOpen: false,
     jobsOpen: false,
     goalsOpen: false,
+    saveWanted: false,
+    savesWanted: false,
     get researchOpen() { return researchOpen; },
     showResearch(open) {
       if (open === researchOpen) return;

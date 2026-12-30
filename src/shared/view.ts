@@ -1,5 +1,5 @@
 import type { Camera, Scene, Vector2 } from 'three';
-import type { GameEvent, GamePort, Vec2 } from './types';
+import type { GameEvent, GameMode, GamePort, Tier, Vec2 } from './types';
 
 /** Per-rendered-frame input to every view. */
 export interface Frame {
@@ -46,8 +46,49 @@ export interface InputController { update(frame: Frame): void }
 
 /** src/ui/index.ts exports createHud(root, game, session, stage, actions): Hud */
 export interface Hud { update(frame: Frame): void }
+/** By hand under a name; with one key; at dawn; and a hold as it was when the player went to another. */
+export type SaveKind = 'named' | 'quick' | 'dawn' | 'left';
+export interface SaveHead {
+  id: string;
+  kind: SaveKind;
+  name: string;
+  /** The same for every save of one hold. */
+  hold: string;
+  savedAt: number;
+  day: number;
+  population: number;
+  tier: Tier;
+  mode: GameMode;
+  oneFire: boolean;
+  /** A small picture of the hold, as a data URL. */
+  picture: string | null;
+}
+/** Why a save was not loaded: `keep` when the hold that is being left could not be kept. */
+export type LoadRefusal = 'gone' | 'version' | 'damaged' | 'full' | 'keep';
+
+/** Every save but the running game's own. */
+export interface SaveActions {
+  /** The hold being played. */
+  readonly hold: string;
+  /** Newest first. */
+  list(): Promise<SaveHead[]>;
+  /** False while there is nothing to save, and in a hold with One Fire, which has only its own. */
+  canKeep(): boolean;
+  /** `over` is a save to write over. False when there is no room. */
+  keep(kind: 'named' | 'quick', name: string, over?: string): Promise<boolean>;
+  rename(id: string, name: string): Promise<boolean>;
+  remove(id: string): Promise<boolean>;
+  /** Everything in one file, with this save as its game. */
+  pack(id: string): Promise<string | null>;
+  /** Puts the running game among the saves, and opens this one instead. Returns only when it could not. `anyway` even if the running one is lost by it. */
+  load(id: string, anyway?: boolean): Promise<LoadRefusal>;
+  /** Puts the running game among the saves before something else takes its place. False when it could not be. */
+  setAside(): Promise<boolean>;
+}
+
 export interface HudActions {
-  /** Forgets the save and starts a new game. */
+  readonly saves: SaveActions;
+  /** Forgets the running game's own save and goes straight to the founding of a new one. */
   restart(): void;
   /** Whether it could be kept; storage may be blocked in embedded pages. */
   save(): boolean;

@@ -391,6 +391,8 @@ export interface GameState {
   curfew: boolean;
   status: 'playing' | 'lost';
   mode: GameMode;
+  /** One life: a single save, always written over, that ends with the hold. */
+  oneFire: boolean;
   /** Whether people grow old. */
   ageing: boolean;
   season: Season;
@@ -478,7 +480,7 @@ export type Command =
   | { type: 'build'; kind: BuildingKind; tx: number; ty: number; workerIds: number[] }
   | { type: 'demolish'; buildingId: number }
   /** Exactly FOUNDERS ids from state.founding. `guardId`, one of them, lands already armed as a rifleman at no cost. */
-  | { type: 'settle'; candidateIds: number[]; guardId: number | null; mode?: GameMode; ageing?: boolean }
+  | { type: 'settle'; candidateIds: number[]; guardId: number | null; mode?: GameMode; ageing?: boolean; oneFire?: boolean }
   | { type: 'rerollFounders' }
   /** null leaves home. Partners and their children move together when there is room. */
   | { type: 'assignHome'; unitIds: number[]; buildingId: number | null }

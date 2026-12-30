@@ -27,6 +27,7 @@ import { createKing, createQuest } from './quests';
 import { createResearch } from './research';
 import { createRoster } from './roster';
 import { createSavedNote } from './saved';
+import { createSaves } from './saves';
 import { createEndScreen, createPauseMenu, createTitle } from './screens';
 import { createGroups, createSelection } from './selection';
 import './styles/base.css';
@@ -37,6 +38,7 @@ import './styles/jobs.css';
 import './styles/book.css';
 import './styles/goals.css';
 import './styles/research.css';
+import './styles/saves.css';
 import { createTooltips } from './tooltip';
 import { createResources, createStatus } from './topbar';
 
@@ -76,10 +78,11 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
   const planBar = createPlanBar(context);
   const stillness = createStillness(context);
   const saved = createSavedNote();
+  const saves = createSaves(context, saved.say);
   const founders = createFounders(context);
-  const title = createTitle(context, book);
-  const pause = createPauseMenu(context, objectives);
-  const end = createEndScreen(context, book);
+  const title = createTitle(context, book, saves);
+  const pause = createPauseMenu(context, objectives, saves);
+  const end = createEndScreen(context, book, saves);
 
   const dock = h('div', { class: 'dock' }, commands.element, h('div', { class: 'dock-main' }, picker.element, groups.element, selection.element));
   const play = h('div', { class: 'play' },
@@ -87,10 +90,10 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
     h('div', { class: 'compass' }, powers.element, minimap.element), king.element, celebration.element);
   // What stands in the left-hand rail ends where the dock begins, however tall that is just now.
   new ResizeObserver(() => play.style.setProperty('--dock', `${dock.offsetHeight}px`)).observe(dock);
-  root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element, book.element);
+  root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element, book.element, saves.element);
 
   const inPlay: Component[] = [quest, king, resources, dial, status, objectives, advice, alerts, commands, picker, groups, selection, powers, minimap, roster, priorities, research, offer, memorial, planBar, stillness, saved, goals, happenings, celebration];
-  const always: Component[] = [frost, founders, pause, end, book];
+  const always: Component[] = [frost, founders, pause, end, book, saves];
   const started = setClass(root, 'is-started');
   const founding = setClass(root, 'is-founding');
   const roomy = setClass(root, 'has-roster');

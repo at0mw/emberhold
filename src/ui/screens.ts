@@ -14,7 +14,8 @@ import { createShelf } from './shelf';
 import { lastSave, readBooks, readSave, turnedAway } from '../storage';
 import { since } from './saved';
 import { createExport, createImport } from './transfer';
-import { load, save } from './storage';
+import type { Saves } from './saves';
+import { load, save, STRAIGHT_IN } from './storage';
 import { count, nightsHeld } from './times';
 import { GOALS } from './goals';
 import { face } from './portrait';
@@ -22,8 +23,6 @@ import { face } from './portrait';
 const TITLE_TURN_PER_SECOND = 0.025;
 /** Faces shown beside Continue. */
 const MAX_FACES = 7;
-/** Left behind for the page that follows, so that choosing a new game does not lead back to the same screen. */
-const STRAIGHT_IN = 'straightIn';
 
 type Row = [keys: string, what: string];
 /** By what the hand is doing, each short enough to be taken in at a glance. */
@@ -33,6 +32,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Space', 'Stop or start time. Orders and building still work'],
     ['F', 'Plan with time stopped. G gives the word to build'],
     ['Esc or P  ·  M', 'Menu  ·  mute'],
+    ['Shift + S  ·  Shift + L', 'Save at once  ·  all saves'],
   ]],
   ['Build', [
     ['Shift + 1 to 0', 'Pick a building. 4 to 0 work alone too'],
@@ -108,7 +108,7 @@ function wordmark() {
 }
 
 /** The first thing anyone sees: the live blizzard, a name, and one button. */
-export function createTitle({ state, session, stage, actions }: HudContext, book: Book): Component {
+export function createTitle({ state, session, stage, actions }: HudContext, book: Book, saves: Saves): Component {
   const { resumed } = actions;
   let turned = 0;
   let leaving = false;
@@ -117,12 +117,21 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
   const people = [...state.units.values()];
   const kept = resumed && h('div', { class: 'title-kept' },
     h('div', { class: 'title-faces' }, ...people.slice(0, MAX_FACES).map(({ person, kind }) => face(person, kind)), people.length > MAX_FACES && h('b', {}, `+${people.length - MAX_FACES}`)),
-    h('p', {}, h('b', {}, `Day ${resumed.day}`), ` · ${MODES[state.mode].name} · ${resumed.population} ${resumed.population === 1 ? 'person' : 'people'} · saved ${since(resumed.savedAt)}`));
-  const fresh = resumed && button({ class: 'ghost', onclick: () => ask(true) }, 'New game');
+    h('p', {}, h('b', {}, `Day ${resumed.day}`), ` · ${MODES[state.mode].name}${state.oneFire ? ', One Fire' : ''} · ${resumed.population} ${resumed.population === 1 ? 'person' : 'people'} · saved ${since(resumed.savedAt)}`));
+  const fresh = resumed && button({ class: 'ghost', onclick: () => void startAnew() }, 'New game');
   const keep = button({ class: 'ghost', onclick: () => ask(false) }, 'Keep them');
   const question = h('div', { class: 'title-question', role: 'alertdialog', label: 'Start a new game?', hidden: true },
-    h('p', {}, `A new game replaces this one. ${people.length > 1 ? `${people[0].person.first} and the others` : 'Your people'} will be gone for good.`),
-    h('div', { class: 'title-actions' }, keep, button({ class: 'ghost is-danger', onclick: () => { save(STRAIGHT_IN, '1'); actions.restart(); } }, 'Start a new game')));
+    h('p', {}, `This browser will not keep this hold beside a new one. ${people.length > 1 ? `${people[0].person.first} and the others` : 'Your people'} will be gone for good.`),
+    h('div', { class: 'title-actions' }, keep, button({ class: 'ghost is-danger', onclick: () => actions.restart() }, 'Start a new game')));
+  const loadGame = button({ class: 'ghost', hidden: true, onclick: () => { unfold(null); saves.open(); } }, 'Load game');
+  void saves.any().then((any) => { loadGame.hidden = !any; });
+  /** The hold here goes among the saves; only when it cannot is there anything to ask. */
+  async function startAnew() {
+    if (fresh) fresh.disabled = true;
+    if (await actions.saves.setAside()) return actions.restart();
+    if (fresh) fresh.disabled = false;
+    ask(true);
+  }
   const shelf = createShelf(book);
   /** The controls and the shelf share one place under the buttons. */
   function unfold(panel: HTMLElement | null) {
@@ -147,10 +156,10 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
   }));
   sparks.setAttribute('aria-hidden', 'true');
   const bring = createImport({
-    here: readSave, leave: () => true,
+    here: readSave, leave: () => true, setAside: actions.saves.setAside,
     onAsk(asking) { unfold(null); choices.hidden = asking; },
   });
-  const choices = h('div', { class: 'title-actions' }, start, fresh, past, bring.opener, howButton);
+  const choices = h('div', { class: 'title-actions' }, start, fresh, loadGame, past, bring.opener, howButton);
   const element = h('section', { class: 'title', label: 'Emberhold' }, sparks,
     h('div', { class: 'title-block' },
       wordmark(),
@@ -180,9 +189,10 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
 
   // Enter works immediately, without hunting for focus.
   requestAnimationFrame(() => start.focus({ preventScroll: true }));
-  if (load(STRAIGHT_IN) === '1') {
+  const straight = load(STRAIGHT_IN);
+  if (straight === '1' || straight === 'loaded') {
     save(STRAIGHT_IN, '0');
-    if (!resumed) begin();
+    if ((straight === 'loaded') === (resumed !== null)) begin();
   }
 
   return {
@@ -197,18 +207,25 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
 
 export interface GuideSwitch { readonly enabled: boolean; setEnabled(on: boolean): void }
 
-export function createPauseMenu({ session, state, actions, controller }: HudContext, guide: GuideSwitch): Component {
+export function createPauseMenu({ session, state, actions, controller }: HudContext, guide: GuideSwitch, saves: Saves): Component {
   const resume = button({ class: 'cta', onclick: () => { playSfx('click'); session.paused = false; } }, 'Return to the fire');
-  let confirming = false;
+  let confirming: false | 'kept' | 'lost' = false;
   const restart = button({ class: 'ghost', onclick: () => {
-    if (confirming) return actions.restart();
-    confirming = true;
-    restart.textContent = 'Abandon this hold?';
+    if (confirming === 'lost') return actions.restart();
+    if (confirming === 'kept') return void actions.saves.setAside().then((kept) => {
+      if (kept) return actions.restart();
+      confirming = 'lost';
+      restart.textContent = 'No room to keep it. Leave?';
+      playSfx('error');
+    });
+    confirming = 'kept';
+    restart.textContent = 'Leave it? It will be kept';
     playSfx('click');
-  } }, 'Start over');
+  } }, 'New game');
   const savedText = h('small', { role: 'status' });
   const setSaved = setText(savedText);
   const saveButton = button({ class: 'ghost save', onclick: () => {
+    if (actions.saves.canKeep()) return saves.open();
     const kept = actions.save();
     if (kept) playSfx('saved'); else playSfx('error');
     saveNote.classList.toggle('is-bad', !kept);
@@ -216,13 +233,14 @@ export function createPauseMenu({ session, state, actions, controller }: HudCont
     describeSave();
   } }, icon('save'), 'Save');
   let refused = false;
-  const saveNote = h('div', { class: 'save-row' }, saveButton, savedText);
-  const bring = createImport({ here: () => (state.founding ? readSave() : { day: state.weather.day, population: state.population }), leave: actions.save });
+  const loadButton = button({ class: 'ghost', onclick: () => saves.open() }, 'Load');
+  const saveNote = h('div', { class: 'save-row' }, saveButton, loadButton, savedText);
+  const bring = createImport({ here: () => (state.founding ? readSave() : { day: state.weather.day, population: state.population }), leave: actions.save, setAside: actions.saves.setAside });
   const transfer = h('div', { class: 'transfer' }, createExport(actions.save, bring.tell), bring.opener, bring.element);
   function describeSave() {
     const latest = lastSave();
     setSaved(refused || latest?.ok === false ? 'Could not save. This browser is not letting the game keep anything here, so leaving the page ends this hold.'
-      : latest ? `Saved ${since(latest.at)}. It also saves at every dawn and when you leave.` : 'Saves by itself at every dawn and when you leave.');
+      : latest ? `Saved ${since(latest.at)}. ${state.oneFire ? 'This hold has One Fire: one save, always the latest.' : 'It also saves at every dawn and when you leave. Shift S saves at once.'}` : 'Saves by itself at every dawn and when you leave.');
   }
   const speeds = ([1, 2, 3] as const).map((speed) => {
     const node = button({ class: 'speed', label: `Speed ${speed}`, onclick: () => { session.speed = speed; playSfx('click'); } }, `${speed}×`);
@@ -266,9 +284,9 @@ export function createPauseMenu({ session, state, actions, controller }: HudCont
           bring.reset();
           saveNote.classList.toggle('is-bad', lastSave()?.ok === false);
           describeSave();
-          restart.textContent = 'Start over';
+          restart.textContent = 'New game';
           for (const { sync } of [mute, edge, hints, freeze, ask, ages, full]) sync();
-          kind.textContent = `${MODES[state.mode].name}, day ${state.weather.day}`;
+          kind.textContent = `${MODES[state.mode].name}${state.oneFire ? ', One Fire' : ''}, day ${state.weather.day}`;
           resume.focus({ preventScroll: true });
           playSfx('open');
         } else (document.activeElement as HTMLElement | null)?.blur();
@@ -288,7 +306,7 @@ function remembered(story: readonly Entry[]): Entry[] {
   return [...goals, ...others].slice(0, 4).sort((a, b) => a.time - b.time);
 }
 
-export function createEndScreen({ state, controller, actions }: HudContext, book: Book): Component {
+export function createEndScreen({ state, controller, actions }: HudContext, book: Book, saves: Saves): Component {
   const element = h('section', { class: 'modal modal--end is-lost', role: 'dialog', label: 'The end', hidden: true });
   const hide = setHidden(element);
   let drawn = false;
@@ -309,6 +327,7 @@ export function createEndScreen({ state, controller, actions }: HudContext, book
       h('h2', {}, title), h('div', {}, ...people.map(({ person, kind, note }) => h('figure', {}, face(person, kind), h('figcaption', {}, h('b', {}, fullName(person)), h('small', {}, note))))));
     const living = [...state.units.values()].map(({ person, kind }) => ({ person, kind, note: kind === 'child' ? 'Growing up in the warm' : person.kills ? `${person.kills} frozen destroyed` : `Here since day ${person.since}` }));
     const fallen = state.fallen.map((lost) => ({ person: lost.person, kind: lost.outfit, note: epitaph(lost) }));
+    const back = button({ class: 'cta', hidden: true, onclick: () => saves.open() }, icon('save'), 'Go back to a save');
     const again = button({ class: 'cta', onclick: () => actions.restart() }, icon('overdrive'), 'Light another fire');
     // The shelf's own copy when there is one, so that both are known by the same date.
     const [newest] = readBooks();
@@ -316,15 +335,22 @@ export function createEndScreen({ state, controller, actions }: HudContext, book
     const volume = isKept ? newest : composeVolume(state, Date.now());
     const read = button({ class: 'ghost', onclick: () => book.read(volume) }, icon('book'), 'Read the whole story');
     const file = button({ class: 'ghost', onclick: () => { if (!saveBook(volume)) playSfx('error'); } }, icon('save'), 'Save it as a file');
-    const next = h('div', { class: 'ending-actions' }, again, read, file, h('small', {}, isKept ? 'The story is kept under Past stories, on the title.' : 'This browser would not keep the story, so save it as a file if you want it.'));
-    element.replaceChildren(h('div', { class: 'ending' }, h('small', { class: 'ending-mode' }, MODES[state.mode].name),
+    const next = h('div', { class: 'ending-actions' }, back, again, read, file, h('small', {}, isKept ? 'The story is kept under Past stories, on the title.' : 'This browser would not keep the story, so save it as a file if you want it.'));
+    element.replaceChildren(h('div', { class: 'ending' }, h('small', { class: 'ending-mode' }, `${MODES[state.mode].name}${state.oneFire ? ', One Fire' : ''}`),
       h('h1', {}, 'The fire is out'),
       h('p', {}, nights ? `For ${count(nights, 'night')} there was light here, and ${everyone.length} people to share it.` : 'It burned for less than a day. Someone will find the embers.'),
+      state.oneFire && h('p', {}, 'It had One Fire, and there is no going back. The story stays.'),
       honours, h('dl', {}, ...stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))),
       h('div', { class: 'rolls' }, lines.length > 0 && h('section', { class: 'roll roll--story' }, h('h2', {}, 'What will be told'), ...lines.map(({ day, text }) => h('p', {}, h('small', {}, `Day ${day}`), text))),
         roll('Still breathing', living, 'roll--living'), roll('We remember', fallen, 'roll--fallen')), next));
     hide(false);
     again.focus({ preventScroll: true });
+    if (!state.oneFire) void saves.any(true).then((any) => {
+      if (!any) return;
+      back.hidden = false;
+      again.className = 'ghost';
+      back.focus({ preventScroll: true });
+    });
   }
   return {
     element,

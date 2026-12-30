@@ -15,6 +15,9 @@ export interface Volume {
   ending: 'won' | 'lost' | null;
   /** Earlier versions also had a challenge of ten nights; its books are still on some shelves. */
   mode: GameMode | 'tenNights';
+  /** Whose story it is: a hold that is gone back to and falls again has only one. */
+  hold?: string;
+  oneFire?: boolean;
   day: number;
   people: Character[];
   story: Entry[];
@@ -22,10 +25,10 @@ export interface Volume {
 
 const portray = ({ first, last, sex, look, morale }: Person): Portrayed => ({ first, last, sex, look: { ...look }, morale: Math.round(morale) });
 
-export function composeVolume(state: Readonly<GameState>, endedAt = 0): Volume {
+export function composeVolume(state: Readonly<GameState>, endedAt = 0, hold?: string): Volume {
   const founder = ({ since, parentIds }: Person) => since <= 1 && !parentIds.length;
   return {
-    endedAt, ending: state.status === 'playing' ? null : state.status, mode: state.mode, day: state.weather.day,
+    endedAt, ending: state.status === 'playing' ? null : state.status, mode: state.mode, day: state.weather.day, ...(hold && { hold }), ...(state.oneFire && { oneFire: true }),
     people: [
       ...[...state.units.values()].map(({ id, kind, person }) => ({ id, kind, person: portray(person), founder: founder(person), fallen: null })),
       ...state.fallen.map(({ id, outfit, person, day, cause }) => ({ id, kind: outfit, person: portray(person), founder: founder(person), fallen: { day, cause } })),
@@ -50,7 +53,7 @@ export const chapters = (story: readonly Entry[]): [day: number, entries: Entry[
 
 export interface Part { /** "The Cold, year 2" */ name: string; short: string; icon: string; year: number; days: [day: number, entries: Entry[]][] }
 
-export const modeName = ({ mode }: Volume) => (mode === 'tenNights' ? 'Ten Nights' : MODES[mode].name);
+export const modeName = ({ mode, oneFire }: Volume) => (mode === 'tenNights' ? 'Ten Nights' : `${MODES[mode].name}${oneFire ? ', One Fire' : ''}`);
 
 /** A long story falls into seasons, a chapter each; the old ten nights are one. */
 export function parts(book: Volume): Part[] {
@@ -119,7 +122,7 @@ export function readVolume(raw: unknown): Volume | null {
   if (!isObject(raw) || !isNumber(raw.endedAt)) return null;
   const story = list(raw.story, MAX.story).flatMap(readEntry);
   if (!story.length) return null;
-  return { endedAt: raw.endedAt, ending: raw.ending === 'won' ? 'won' : 'lost',
+  return { endedAt: raw.endedAt, ending: raw.ending === 'won' ? 'won' : 'lost', ...(typeof raw.hold === 'string' && raw.hold && { hold: raw.hold.slice(0, 40) }), ...(raw.oneFire === true && { oneFire: true }),
     // Books from before there was a choice were all of that kind.
     mode: typeof raw.mode === 'string' && Object.hasOwn(MODES, raw.mode) ? raw.mode as GameMode : 'tenNights', day: count(raw.day), people: list(raw.people, MAX.people).flatMap(readCharacter), story };
 }

@@ -251,10 +251,18 @@ No list of research lasts for ever, and endless small numbers would be dull. Wha
 
 **To settle with the owner:** the looks of the ages, and which further lines of research to keep.
 
-## Round ten: saves to go back to, and a mode without them (later)
+## Round ten: saves to go back to, and a mode without them (done)
 From the owner: the game may well get harder, so a player who makes a mistake and loses should be able to go back to an earlier save. Saving is done by hand, as in RimWorld. A hard mode does without: lose the hold, and it is gone.
 
-Today there is one save, overwritten at each dawn, and a lost hold clears it.
+**As built.** `src/library.ts` holds every save but the running game's own, which stays in the small storage (`src/storage.ts`) because leaving a page leaves no time for the larger one. Loading puts the chosen save in the running game's place and opens the page anew. `src/ui/saves.ts` is the list.
+
+- **Keys:** Shift S saves at once (asked for by the owner, who did not want function keys), Shift L opens the list. Neither fires while something is being placed, nor while S is held to move the view.
+- **What is kept for each hold:** every named save; the last three quick saves, dawns and "where you left off". Of holds not being played, one dawn. When there is no room only old dawns give way.
+- **Leaving a hold keeps it.** Loading, a new game and an import put the running hold in the list first, and ask again if it cannot be kept.
+- **One Fire** is `state.oneFire`, apart from endless and peaceful, so either can be played with it. Its list shows other holds only. Leaving it for another hold keeps it as a single save, which moves back out of the list when it is carried on.
+- **The shelf** has one story for each hold. It is put there when the hold falls, not only when let go as planned below, so that closing the page at the end loses nothing; falling again replaces it.
+
+The plan it was built from:
 
 - **Save when you like.** From the pause menu, under a name of your own or one made for you ("Day 23, 18 people"). As many as there is room for.
 - **A list to choose from.** On the title screen and in the pause menu: name, day, people, age, when it was saved, and a small picture of the hold. Load, rename, overwrite, delete and export each. Overwriting and deleting ask first, and so does loading over a game that has moved on since.
@@ -267,4 +275,4 @@ Today there is one save, overwritten at each dawn, and a lost hold clears it.
 
 Best built before or with round eight, so that harder nights arrive together with a way back.
 
-**To settle with the owner:** whether going back should rule out achievements.
+**Settled with the owner:** going back to a save does not rule out achievements. One Fire gets a few of its own.
