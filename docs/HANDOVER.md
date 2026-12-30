@@ -6,11 +6,27 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/living-world https://github.com/at0mw/emberhold.git
+git clone -b feat/what-lies-below https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
-npm run dev
+npm run dev -- --port 5181 --strictPort
 ```
+
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/what-lies-below`, `git pull`, `npm ci`.
+
+Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 6).
+
+## Where it stopped
+Paused by the owner on 29 December 2026, with stage three finished and no work half done.
+
+- **Next is the owner's choice:** walls (stage four), settling the ages first, or the steel problem under "Not tuned or not checked". Ask before starting.
+- **Last checks**, on Windows: 212 of 213 tests in the full run. The other only ran out of time, and passes now that it is allowed longer. The production build works.
+- **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
+
+## Working rules from the owner
+- Never push or merge to `main` unless asked. No pull request unless asked.
+- One branch per stage, on top of the last.
+- Finish and measure a stage before the next, and say plainly what was not checked.
 
 ## Branches
 | Branch | What |
