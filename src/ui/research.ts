@@ -16,14 +16,20 @@ const doneWith = (state: State, kind: ResearchKind) => state.research.steps[kind
 const studies = (state: State) => [...state.buildings.values()].filter(({ kind, progress }) => kind === 'study' && progress >= 1);
 const scholars = (state: State) => studies(state).reduce((sum, { workerIds }) => sum + workerIds.length, 0);
 
+/** What is being worked out and how far along it is, or null before anything has begun. */
+export function underStudy(state: State): { name: string; progress: number } | null {
+  const [now] = state.research.queue;
+  return now && !researchShort(state, now).length ? { name: RESEARCH[now].name, progress: doneWith(state, now) } : null;
+}
+
+/** How the desks stand. How far the work has come is a bar of its own, see `underStudy`. */
 export function studyStatus(state: State, study: Building): string {
   const [now] = state.research.queue;
   if (!now) return 'Nothing to study. Choose something under Research';
   const { name } = RESEARCH[now], short = researchShort(state, now);
   if (short.length) return `${notEnough(short)} to begin ${name}`;
-  const at = `${name}, ${Math.floor(doneWith(state, now) * 100)}% done`;
   const free = freePlots(state, study);
-  return !study.workerIds.length ? `${at}. Nobody is at a desk` : free ? `${at}. Room for ${free} more` : at;
+  return !study.workerIds.length ? 'Nobody is at a desk' : free ? `Room for ${free} more at the desks` : 'Every desk is taken';
 }
 
 /** Everything there is to work out, a line to a row, in the order it can be done. */
@@ -45,7 +51,7 @@ export function createResearch({ state, controller }: HudContext): Component {
       level(progress);
       known(isKnown); queued(place >= 0); now(place === 0); shut(!isKnown && place < 0 && refusal !== null);
       setBadge(isKnown ? '✓' : place >= 0 ? String(place + 1) : '');
-      setWord(isKnown ? 'Known' : place === 0 && short.length ? 'Waiting for goods' : progress > 0 ? `${Math.floor(progress * 100)}%` : place > 0 ? 'Lined up' : refusal ?? '');
+      setWord(isKnown ? 'Known' : place === 0 && short.length ? 'Waiting for goods' : progress > 0 ? `${Math.floor(progress * 100)}% done` : place > 0 ? 'Lined up' : refusal ?? '');
       setCosts(JSON.stringify([progress > 0, short]), () => (progress > 0 ? [] : costEntries(cost).map(([resource, amount]) => h('span', { class: `cost res-${resource}${short.includes(resource) ? ' is-missing' : ''}` }, icon(resource), String(amount)))));
       const label = `${name}. ${description} ${look}. ${isKnown ? 'Known' : place >= 0 ? `Number ${place + 1} in line` : refusal ?? costEntries(cost).map(([k, n]) => `${n} ${k}`).join(', ')}`;
       if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
@@ -85,7 +91,7 @@ export function createResearch({ state, controller }: HudContext): Component {
       setNote(!any ? `It takes a Study: ${BUILDINGS.study.cost.wood} wood, somewhere warm. You can line things up already.` : !places.length ? 'The Study is still going up.' : !now ? 'Nobody has anything to study. Choose something.'
         : places.every(({ operational }) => !operational) ? 'The Study is too cold to sit in. Bring heat closer.'
           : researchShort(state, now).length ? `${notEnough(researchShort(state, now))} to begin ${RESEARCH[now].name}. Anything you asked to keep in hand is left alone.`
-            : people ? `${people === 1 ? 'One person is' : `${people} people are`} working on ${RESEARCH[now].name}.` : `${RESEARCH[now].name} is next, but nobody is at a desk just now.`);
+            : people ? `${people === 1 ? 'One person is' : `${people} people are`} working on ${RESEARCH[now].name}, ${Math.floor(doneWith(state, now) * 100)}% done.` : `${RESEARCH[now].name} is next, but nobody is at a desk just now.`);
       for (const { update } of cards.values()) update();
     },
   };

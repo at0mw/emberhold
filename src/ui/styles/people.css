@@ -283,6 +283,7 @@ button.person-link:hover { background: rgb(255 196 107 / 0.18); }
   .bed .face, .bed-face { width: 3.2em; height: 3.2em; }
   .beds--plots { grid-template-columns: repeat(3, 4.1em); }
   .selection:has(.beds--plots) > .details { min-width: 0; max-width: 13em; }
+  .selection:has(.beds--plots) > .details--study { min-width: 12em; }
   .has-offer .objective { display: none; }
   .has-roster .offer { left: 44%; }
   .founders > header, .founders > footer, .candidates { padding-left: 1.2em; padding-right: 1.2em; }

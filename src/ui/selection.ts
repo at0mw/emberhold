@@ -3,7 +3,7 @@ import { ageNeeds, ageRefusal, hearthRefusal } from '../shared/ages';
 import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF, knows, NIGHT_STOVES } from '../shared/config';
 import type { NextTier, Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
-import { studyStatus } from './research';
+import { studyStatus, underStudy } from './research';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
 import { answerTo, BURROW_NAME, burrowNotes, canChallenge, canCollapse } from '../input/burrows';
 import { hearthCost, raidWarning, stageWarmth } from '../input/hearth';
@@ -43,7 +43,7 @@ export function createSelection(context: HudContext): Component {
     if (entity.type === 'burrow') return `${entity.value.id}|${canCollapse(state, entity.value)}|${canChallenge(state)}|${state.deep.beaten}|${state.deep.sealed}`;
     if (entity.type !== 'building') return String(entity.value.id);
     const { id, progress, kind, residentIds, outfitting } = entity.value;
-    return [id, progress < 1, kind === 'core' && `${state.tier}${state.tierProgress !== null}`, kind === 'hearth' && `${state.hearth.stage}${state.hearth.raising !== null}`, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', outfitting.map(({ unitId, outfit }) => unitId + outfit).join(), BUILDINGS[kind].outfits ? comingToChange(id).map(({ unitId, outfit }) => unitId + outfit).join() : ''].join('|');
+    return [id, progress < 1, kind === 'core' && `${state.tier}${state.tierProgress !== null}`, kind === 'hearth' && `${state.hearth.stage}${state.hearth.raising !== null}`, residentIds.join(), BUILDINGS[kind].farmSlots ? farmersOf(state, entity.value).map((unit) => unit.id).join() : '', kind === 'study' && underStudy(state)?.name, outfitting.map(({ unitId, outfit }) => unitId + outfit).join(), BUILDINGS[kind].outfits ? comingToChange(id).map(({ unitId, outfit }) => unitId + outfit).join() : ''].join('|');
   }
 
   /** A hole in the ground, what is known of it, and what can be done about it. */
@@ -99,11 +99,13 @@ export function createSelection(context: HudContext): Component {
     const building = entity.type === 'building' ? entity.value : null;
     const work = building && (building.progress < 1 || (building.kind === 'core' && state.tierProgress !== null) || (building.kind === 'hearth' && state.hearth.raising !== null))
       ? createBar('progress', building.progress < 1 ? 'Construction' : building.kind === 'hearth' ? `Stage ${state.hearth.stage + 1}` : 'Advancing') : null;
+    const subject = building?.kind === 'study' && building.progress >= 1 ? underStudy(state) : null;
+    const learning = subject && createBar('progress', subject.name);
     const surroundings = building && (isLivedIn(building.kind) || isAmenity(building.kind)) ? drawComfort(building) : null;
     const extra = building && building.progress >= 1 ? (building.kind === 'hearth' ? drawStages() : BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length || comingToChange(id).length ? drawOutfitting(building) : building.kind === 'core' ? drawNextAge() : null) : null;
 
     return {
-      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity, state)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
+      nodes: [portrait, h('div', { class: `details${learning ? ' details--study' : ''}` }, h('h2', {}, nameOf(entity, state)), statusNode, learning?.node, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
       update() {
         const now = findEntity(state, id);
         if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan' || now.type === 'burrow') return;
@@ -114,6 +116,8 @@ export function createSelection(context: HudContext): Component {
         cold(!now.value.operational);
         const progress = now.value.progress < 1 ? now.value.progress : (now.value.kind === 'hearth' ? state.hearth.raising : state.tierProgress) ?? 0;
         work?.set(progress, `${Math.floor(progress * 100)}%`);
+        const studied = underStudy(state)?.progress ?? 0;
+        learning?.set(studied, `${Math.floor(studied * 100)}%`);
         surroundings?.update();
         extra?.update();
       },
