@@ -1,6 +1,5 @@
 import { BURROWS, ENEMIES, knows, LIFE, RANKS, TICK_RATE, UNITS } from '../../shared/config';
 import type { Enemy, EnemyKind, GameState, Person, Unit, UnitActivity, UnitKind, Vec2 } from '../../shared/types';
-import type { Frame } from '../../shared/view';
 import { facing, LIP, moundHeight } from '../burrow-ground';
 import type { Buildings } from './buildings';
 import { Burrows } from './burrows';
@@ -18,7 +17,7 @@ import { lookOf } from './models/people';
 import { WALKWAY } from './models/walls';
 import type { Action, UnitModel, UnitPose } from './models/pose';
 import { childScale, unitModels } from './models/units';
-import type { View } from './view';
+import type { View, WorldFrame } from './view';
 
 export type ActorKind = UnitKind | EnemyKind;
 export const actorModels: Record<ActorKind, UnitModel> = { ...unitModels, ...enemyModels };
@@ -99,7 +98,7 @@ export class Actors {
   /** Where someone is, for events that name only a unit. */
   locate(id: number): Vec2 | null { return this.views.get(id) ?? null; }
 
-  update(state: Readonly<GameState>, frame: Frame, view: View): void {
+  update(state: Readonly<GameState>, frame: WorldFrame, view: View): void {
     this.stamp++;
     for (const u of state.units.values()) {
       const v = this.track(u, frame, state);
@@ -151,7 +150,7 @@ export class Actors {
     return best;
   }
 
-  private track(e: { id: number; kind: ActorKind; dormant?: boolean; rank?: Enemy['rank']; person?: Person; onWall?: number | null; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
+  private track(e: { id: number; kind: ActorKind; dormant?: boolean; rank?: Enemy['rank']; person?: Person; onWall?: number | null; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: WorldFrame, state: Readonly<GameState>): ActorView {
     let x = e.prevX + (e.x - e.prevX) * frame.alpha, z = e.prevZ + (e.z - e.prevZ) * frame.alpha;
     let v = this.views.get(e.id);
     const burrow = Burrows.at(state, x, z);
@@ -172,7 +171,7 @@ export class Actors {
       v.hp = e.hp;
       if (e.person) v.pose.who = lookOf(e.person, e.id);
     }
-    const { dt } = frame;
+    const { dt, real } = frame;
     const travelled = Math.hypot(x - v.x, z - v.z);
     const model = actorModels[e.kind];
     if (travelled < 3) v.pose.stride += (travelled / model.strideLength) * Math.PI * 2;
@@ -184,7 +183,7 @@ export class Actors {
     v.sinceHit += dt;
     if (e.hp < v.hp - 0.8) { v.flash = Math.min(1, 0.25 + ((v.hp - e.hp) / v.maxHp) * 3); v.sinceHit = 0; }
     v.hp = e.hp;
-    v.flash = Math.max(0, v.flash - dt * 7);
+    v.flash = Math.max(0, v.flash - real * 7);
     v.warm = damp(v.warm, warmthAt(state, x, z), 4, dt);
     v.pose.t = frame.elapsed; v.pose.dt = dt;
     v.pose.recoil = Math.max(0, v.pose.recoil - dt * 5);
@@ -208,7 +207,7 @@ export class Actors {
   }
 
   /** Hauling itself up the side of the shaft: hands first, then a heave, then over the edge on its belly. */
-  private climb(e: Enemy, v: ActorView, frame: Frame, state: Readonly<GameState>): void {
+  private climb(e: Enemy, v: ActorView, frame: WorldFrame, state: Readonly<GameState>): void {
     const { pose } = v;
     // Ticks are coarse next to frames; this is where the last one and the next meet.
     pose.climb = e.emerging > 0 ? Math.min(1, e.emerging + (1 - frame.alpha) / (TICK_RATE * BURROWS.climb)) : 0;
@@ -330,7 +329,7 @@ export class Actors {
     else this.fx.burst(8, 0.7, 0.7, { x: v.x, y: 0.4, z: v.z, life: 0.9, size: 0.2, grow: 2, color: LIGHT.frost, alpha: 0.5, matter: 1, shape: Shape.Smoke, drag: 2 });
   }
 
-  private updateCorpses(frame: Frame, view: View): void {
+  private updateCorpses(frame: WorldFrame, view: View): void {
     this.corpses = this.corpses.filter((c) => (c.age += frame.dt) < (isEnemy(c.view.kind) ? RAIDER_TIME : CORPSE_TIME));
     for (const { view: v, age, way } of this.corpses) {
       const raider = isEnemy(v.kind), big = v.kind === 'breaker', { height } = actorModels[v.kind];

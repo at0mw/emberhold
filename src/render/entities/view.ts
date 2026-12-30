@@ -1,7 +1,14 @@
 import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three';
+import type { Frame } from '../../shared/view';
 
 /** Closer than this, homes in view open up. */
 const PEEK = 12.5;
+
+/** A frame on the hold's own clock, which stands still whenever the simulation does. */
+export interface WorldFrame extends Frame {
+  /** Real seconds since the last frame, for flashes, which finish even when time stops. */
+  real: number;
+}
 
 /** The camera reduced to what the entities care about. */
 export class View {

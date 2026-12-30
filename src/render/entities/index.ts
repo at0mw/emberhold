@@ -28,7 +28,7 @@ import { pick } from './pick';
 import { Plans } from './plans';
 import { Pod, podParts } from './pod';
 import { Sites } from './sites';
-import { View } from './view';
+import { View, type WorldFrame } from './view';
 import { dressing } from './models/ages';
 import { Celebrations, celebrationParts } from './celebrations';
 import { Wildlife, wildlifeParts } from './wildlife';
@@ -92,7 +92,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       // with a clock of its own at zero every flash of that fight would stay and pile onto the last.
       const dt = session.paused || session.frozen ? 0 : realFrame.dt;
       clock += dt;
-      const frame: Frame = { ...realFrame, dt, elapsed: clock };
+      const frame: WorldFrame = { ...realFrame, dt, elapsed: clock, real: realFrame.dt };
       uniforms.uTime.value = clock;
       fx.bloom = 1 - 0.55 * view.intimacy;
       fx.wind = 0.45 + state.weather.storm * 2.6;

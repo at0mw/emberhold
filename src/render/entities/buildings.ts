@@ -2,7 +2,6 @@ import { sum, whereGoodsLie, type Lying } from '../../shared/stores';
 import { areWallsHot, BUILDINGS, HOME_SLOTS, knows, isWall, buildingHp, wallGrade } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
-import type { Frame } from '../../shared/view';
 import { walkwaySide } from '../../shared/walls';
 import { damp, dampAngle, warmthAt } from './climate';
 import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
@@ -20,7 +19,7 @@ import { coatColour } from './models/people';
 import { footholdAt, linksOf, wallTiles, woundOf } from './models/walls';
 import { fireIn, gutter } from '../embers';
 import type { Upgrade } from '../upgrade';
-import type { View } from './view';
+import type { View, WorldFrame } from './view';
 
 interface BuildingView {
   id: number;
@@ -92,7 +91,7 @@ export class Buildings {
     return kind === 'core' ? tier : (kind === 'park' || kind === 'tree' ? this.streets : this.upgrade).tierAt(x, z);
   }
 
-  update(state: Readonly<GameState>, frame: Frame, session: Session, view: View): void {
+  update(state: Readonly<GameState>, frame: WorldFrame, session: Session, view: View): void {
     this.stamp++;
     this.guests.clear();
     this.lying = whereGoodsLie(state);
@@ -182,9 +181,9 @@ export class Buildings {
     return { beds: HOME_SLOTS.beds.map((_, i) => ({ quilt: [1, 1, 1], asleep: taken.has(i) })), child: false, occupied: guests.length > 0 };
   }
 
-  private track(b: Building, state: Readonly<GameState>, frame: Frame, overdrive: number): BuildingView {
+  private track(b: Building, state: Readonly<GameState>, frame: WorldFrame, overdrive: number): BuildingView {
     let v = this.views.get(b.id);
-    const { dt } = frame;
+    const { dt, real } = frame;
     const built = b.progress >= 1, fire = fireIn(b, state);
     // A wall that has become a gate, or the other way about, is a new thing to look at.
     if (!v || v.kind !== b.kind) {
@@ -236,7 +235,7 @@ export class Buildings {
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }
     v.hp = b.hp;
-    v.flash = Math.max(0, v.flash - dt * (b.kind === 'barrier' ? 2.2 : 6));
+    v.flash = Math.max(0, v.flash - real * (b.kind === 'barrier' ? 2.2 : 6));
     v.warm = damp(v.warm, b.operational ? Math.max(0.35, warmthAt(state, v.x, v.z)) : 0, 2.5, dt);
     v.built = built;
     v.seen = this.stamp;
@@ -322,7 +321,7 @@ export class Buildings {
     this.pen.start(x, z, angle).move(0, 0.12, 0).scale(length, FIELD_HEIGHT, 1).draw('barrier.field');
   }
 
-  private drawFalling(frame: Frame): void {
+  private drawFalling(frame: WorldFrame): void {
     this.falling = this.falling.filter((f) => (f.age += frame.dt) < COLLAPSE_TIME);
     for (const { view: v, age } of this.falling) {
       const k = (age / COLLAPSE_TIME) ** 2, model = buildingModels[v.kind], height = v.kind === 'hearth' ? hearthHeight(v.pose.stage) : model.height;
