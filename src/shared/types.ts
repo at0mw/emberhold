@@ -16,7 +16,10 @@ export type UnitKind = Outfit | 'child';
 export type EnemyKind = 'husk' | 'stalker' | 'breaker';
 export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache' | 'ironVein';
 export type PowerKind = 'overdrive' | 'flare';
-export type Tier = 1 | 2 | 3;
+/** The five ages: Ember, Furnace, Lantern, Fusion and Aurora. */
+export type Tier = 1 | 2 | 3 | 4 | 5;
+/** Those there are to advance to. */
+export type NextTier = Exclude<Tier, 1>;
 /** Only losing the hold ends a game. peaceful: no raids; packs in the wilds still sleep there. */
 export type GameMode = 'endless' | 'peaceful';
 export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
@@ -29,8 +32,9 @@ export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring' | 'deep';
 
 /** Steps of research, see RESEARCH. */
 export type ResearchKind =
-  | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts' | 'stoneWalls' | 'platedWalls';
-export type ResearchLine = 'homes' | 'heat' | 'digging' | 'guns' | 'walls';
+  | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts' | 'stoneWalls' | 'platedWalls'
+  | 'kitchens' | 'stormglass' | 'winches' | 'borers' | 'growLamps' | 'doubleGlass' | 'synthesis' | 'cobbles' | 'lamplight' | 'causeways' | 'skyways' | 'breastplates' | 'heavyWalkers' | 'furCoats' | 'dressings';
+export type ResearchLine = 'homes' | 'heat' | 'streets' | 'domes' | 'digging' | 'mines' | 'guns' | 'walls' | 'arms' | 'care';
 export interface ResearchState {
   /** 0..1 for every step begun, which is to say paid for; at 1 it is known for good. */
   steps: Partial<Record<ResearchKind, number>>;
@@ -428,7 +432,7 @@ export interface GameState {
   /** 1 where someone has been close enough to see, row-major like `heat`. Never goes back to 0. */
   explored: Uint8Array;
   exploredVersion: number;
-  /** 1 where paving is laid, row-major like `heat`. Its looks and bonuses follow `tier`, see COMFORT. */
+  /** 1 where paving is laid, row-major like `heat`. Its looks and bonuses follow the research into streets, see `streetGrade`. */
   paved: Uint8Array;
   pavedVersion: number;
   sites: Map<number, Site>;

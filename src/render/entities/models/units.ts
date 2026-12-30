@@ -119,7 +119,10 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
   if (leaning) right = -0.62 + Math.sin(stride) * 0.3 * pace;
   lean += bent;
   pen.rotX(lean).rotY(Math.sin(stride) * 0.12 * pace + sway).tint(coat).draw(body);
-  if (!indoors) { if (!pose.hood && !child) pen.draw('hoodDown'); if (!child && action !== 'downed') pen.draw('pack'); }
+  if (!indoors) {
+    if (pose.fur && action !== 'downed') pen.save().move(0, 0.41, -0.01).scale(shoulder / 0.27).draw('fur').restore();
+    if (pose.satchel && !child) pen.draw('satchel');
+    if (!pose.hood && !child) pen.draw('hoodDown'); if (!child && action !== 'downed') pen.draw('pack'); }
   pen.save().move(-shoulder, 0.35, 0).rotX(right).rotZ(-spread).draw(tool);
   if (pose.bright && tool.startsWith('arm.')) pen.draw(tool.replace('arm', 'bright'));
   if (indoors) pen.tint(who.skin).draw('hand');

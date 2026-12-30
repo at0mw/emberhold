@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, COMFORT, DAY_LENGTH, FARM_SLOTS, NIGHT_START, PAVING } from '../src/shared/config';
-import type { Building, BuildingKind, Command, Unit } from '../src/shared/types';
+import type { Building, BuildingKind, Command, ResearchKind, Unit } from '../src/shared/types';
 import { MAX_PLANS } from '../src/sim/plans';
 import type { SimUnit } from '../src/sim/world';
 import { CENTRE, findSpot, harness, ids, nearestNode, onlyDo, raiders, type Harness } from './helpers';
@@ -86,17 +86,17 @@ describe('paving', () => {
     expect(reason(h, { type: 'pave', tiles, lift: true })).toBe('There is no paving there');
   });
 
-  it('speeds people up with the age, and draws them out of their way when that is quicker', () => {
+  it('speeds people up with better roads, and draws them out of their way when that is quicker', () => {
     const LENGTH = 20;
-    const walk = (paved: boolean, tier: 1 | 2 | 3) => {
+    const walk = (paved: boolean, steps: ResearchKind[] = []) => {
       const { h, tx, ty } = openStretch(LENGTH);
       const [u] = h.units('worker');
       u.person.traits = [];
       h.state.stock.wood = 100;
       // A road two tiles aside from the straight line.
       if (paved) layRoad(h, row(tx, ty + 2, LENGTH));
-      h.state.tier = tier;
-      // Has the routes follow the age.
+      for (const kind of steps) h.state.research.steps[kind] = 1;
+      // Has the routes follow the grade.
       if (paved) h.sim.dispatch({ type: 'pave', tiles: row(tx + LENGTH - 1, ty + 2, 1), lift: true });
       Object.assign(u, { x: tx + 0.5, z: ty + 0.5, prevX: tx + 0.5, prevZ: ty + 0.5 });
       const start = h.state.time, to = tx + LENGTH - 0.5;
@@ -105,18 +105,18 @@ describe('paving', () => {
       inPeace(h, 20, () => { furthest = Math.max(furthest, u.z); return u.activity === 'idle' && u.x > to - 0.5; });
       return { time: h.state.time - start, detour: furthest > ty + 1.9 };
     };
-    const plain = walk(false, 1), boards = walk(true, 1), causeway = walk(true, 3);
+    const plain = walk(false), boards = walk(true), causeway = walk(true, ['cobbles', 'lamplight', 'causeways']);
     console.info(`20 tiles: ${plain.time.toFixed(1)}s on snow, ${boards.time.toFixed(1)}s by boardwalk, ${causeway.time.toFixed(1)}s by causeway`);
     expect(plain.detour).toBe(false);
     expect([boards.detour, causeway.detour]).toEqual([true, true]);
     expect(boards.time).toBeLessThan(plain.time * 0.95);
     expect(causeway.time).toBeLessThan(plain.time * 0.8);
-    expect(causeway.time).toBeGreaterThan(plain.time / PAVING.speed[3]);
+    expect(causeway.time).toBeGreaterThan(plain.time / PAVING.speed[4]);
   });
 });
 
 describe('comfort', () => {
-  it('adds up what is near, counts repeats for less, grows with the age and is capped', () => {
+  it('adds up what is near, counts repeats for less, grows with the streets and is capped', () => {
     const h = harness();
     const at = { x: CENTRE + 8, z: CENTRE };
     expect(h.sim.comfortAt(at.x, at.z)).toBe(0);
@@ -129,10 +129,13 @@ describe('comfort', () => {
     expect(two).toBeGreaterThan(one);
     expect(two).toBeLessThan(one * 1.6);
     h.finish('tree', 6);
-    h.state.tier = 3;
+    h.state.tier = 5;
+    const byAge = comfortBeside(first);
+    for (const kind of ['cobbles', 'lamplight', 'causeways'] as const) h.state.research.steps[kind] = 1;
     h.state.stock.wood = 500;
     const near = findSpot(h.sim, 'tree', 0, { x: first.tx + 1.5, z: first.ty + 4 })!;
     layRoad(h, [near]);
+    expect(comfortBeside(first)).toBeGreaterThan(byAge * 1.4);
     expect(comfortBeside(first)).toBe(COMFORT.most);
     expect(h.sim.comfortAt(CENTRE + 60, CENTRE)).toBe(0);
   });

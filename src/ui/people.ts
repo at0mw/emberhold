@@ -1,4 +1,4 @@
-import { FAMILY, LIFE, NODES, RESEARCH, skillFactor, SKILLS, TRAITS } from '../shared/config';
+import { FAMILY, LIFE, NODES, RESEARCH, skillFactor, SKILLS, TRAITS, knows } from '../shared/config';
 import type { Controller } from '../input/controller';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
 import { fullHealth, isOnWatch, isSoldier } from '../input/people';
@@ -43,7 +43,7 @@ export function activityOf(unit: Unit, controller: Controller): string {
   if (unit.activity === 'gathering' && state.nodes.get(unit.targetId ?? -1)?.marked) return 'Clearing trees';
   if (unit.activity === 'farming' && isMining(state, unit)) return 'Mining steel';
   if (unit.activity === 'farming' && isStudying(state, unit)) return state.research.queue.length ? `Studying ${RESEARCH[state.research.queue[0]].name.toLowerCase()}` : 'Reading, for want of anything to study';
-  if (unit.activity === 'farming' && isUnderTrees(state, unit)) return state.tier > 2 ? 'Working the Synthesiser' : 'Tending the Arboretum';
+  if (unit.activity === 'farming' && isUnderTrees(state, unit)) return knows(state, 'synthesis') ? 'Working the Synthesiser' : 'Tending the Arboretum';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
   return controller.headingOf(unit)?.text ?? (isSoldier(unit) && unit.job === null ? 'Heading to their post' : ACTIVITY.moving);

@@ -2,7 +2,7 @@ import { playSfx } from '../audio';
 import { BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { SavedView } from '../storage';
-import type { Building, BuildingKind, Command, GamePort, JobKind, Outfit, PowerKind, Priority, ResourceKind, Unit, Vec2 } from '../shared/types';
+import type { NextTier, Building, BuildingKind, Command, GamePort, JobKind, Outfit, PowerKind, Priority, ResourceKind, Unit, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
 import { spareSettled } from './boxSelect';
 import { buildingCentre, findCore, findEntity, idleWorkers, missingFor, notEnough, positionOf } from './entities';
@@ -259,7 +259,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
         return;
       }
       if (!controller.selectedUnits('worker').length) return fail('Select a worker to build');
-      if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as 2 | 3].name}`);
+      if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as NextTier].name}`);
       const missing = missingFor(state.stock, def.cost);
       if (missing.length) return fail(notEnough(missing));
       controller.cancelMode();
@@ -269,7 +269,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
 
     usePower(power) {
       const def = POWERS[power];
-      if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as 2 | 3].name}`);
+      if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as NextTier].name}`);
       const { cooldown } = state.powers[power];
       if (cooldown > 0) return fail(`${def.name} ready in ${Math.ceil(cooldown)}s`);
       controller.cancelMode();

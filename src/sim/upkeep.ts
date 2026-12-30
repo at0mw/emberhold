@@ -1,4 +1,4 @@
-import { BUILDINGS } from '../shared/config';
+import { BUILDINGS, stormShare } from '../shared/config';
 import type { BuildingKind } from '../shared/types';
 import type { SimBuilding, World } from './world';
 
@@ -16,7 +16,7 @@ export function updateUpkeep(w: World) {
   if (storm < 0.1) return;
   for (const b of w.state.buildings.values()) {
     const { hp } = BUILDINGS[b.kind], share = EXPOSED[b.kind];
-    if (share && b.progress >= 1 && b.hp > hp * WORN) b.hp = Math.max(hp * WORN, b.hp - (hp * share * storm) / STORM_SECONDS);
+    if (share && b.progress >= 1 && b.hp > hp * WORN) b.hp = Math.max(hp * WORN, b.hp - (hp * share * storm * stormShare(w.state)) / STORM_SECONDS);
   }
 }
 

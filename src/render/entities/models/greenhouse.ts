@@ -3,8 +3,8 @@ import { FARM_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
-import { aged, wear } from './ages';
-import { foundation, lantern, melted, part, snowdrift, type BuildingModel } from './model';
+import { aged, dress, wear } from './ages';
+import { foundation, lantern, melted, part, slight, snowdrift, type BuildingModel } from './model';
 
 /** Height of the flagstones inside. */
 export const DOME_FLOOR = 0.2;
@@ -183,15 +183,18 @@ const greenhouseParts: BuildingModel['parts'] = {
   }),
   'greenhouse.inside': part(interior),
   'greenhouse.lamps': part(lamps),
+  'dome.rose': part((s) => s.mirror((side) => { for (const z of [-0.75, 0, 0.75]) s.block(0.24, 0.05, 0.5, C.steelLight, { x: side * 0.78, y: 1.3, z }, 0.015).box(0.19, 0.025, 0.44, 0xff7fae, { x: side * 0.78, y: 1.27, z, glow: 1.8 }); })),
+  // Broad hoops just outside the glass.
+  'dome.ribs': slight((s) => { for (const ry of [0, Math.PI / 3, -Math.PI / 3]) s.torus(R + 0.09, 0.034, C.steelLight, { y: RIM, ry }, 40, Math.PI); }),
   ...Object.fromEntries(BEDS.map((crop, i) => [`greenhouse.crop${i}`, part(crop)])),
 };
 
 export const greenhouseModel: BuildingModel = {
   height: 2.5,
   parts: greenhouseParts,
-  draw(pen, { t, dt, on, open, seed, tier }, fx) {
+  draw(pen, { t, dt, on, open, seed, tier, known }, fx) {
     const { look } = pen, { warm } = look;
-    wear(pen, 'greenhouse.base', tier).draw(`greenhouse.dress${tier}`);
+    dress(wear(pen, 'greenhouse.base', tier), 'greenhouse', tier);
     // An outline needs only its shell, and there may be dozens of them.
     if (pen.ghost) { wear(pen, 'greenhouse.frame', tier).draw('greenhouse.glass'); return; }
     // Under the lamps it is always summer.
@@ -206,9 +209,9 @@ export const greenhouseModel: BuildingModel = {
       pen.scale(w, grown * life, 1).draw(`greenhouse.crop${i}`).restore();
     });
     look.warm = warm;
-    melted(pen, open * 0.82, () => pen.draw('greenhouse.lamps'));
+    melted(pen, open * 0.82, () => { pen.draw('greenhouse.lamps'); if (known.growLamps! >= 1) pen.draw('dome.rose'); });
     pen.draw('greenhouse.kerb');
-    melted(pen, open, () => wear(pen, 'greenhouse.frame', tier).draw('greenhouse.glass'));
+    melted(pen, open, () => { wear(pen, 'greenhouse.frame', tier).draw('greenhouse.glass'); if (known.doubleGlass! >= 1) pen.draw('dome.ribs'); });
     if (!fx || on < 0.05) return;
     const shut = 1 - open, p = { ...pen.at(0, 1, 0) };
     fx.glow(p.x, p.y, p.z, 2.7, LIGHT.amber, (0.13 + Math.sin(t * 1.3) * 0.015) * on * shut);

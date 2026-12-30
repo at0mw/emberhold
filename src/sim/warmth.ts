@@ -1,4 +1,4 @@
-import { CLIMATE, WARMTH } from '../shared/config';
+import { CLIMATE, WARMTH, coatChill } from '../shared/config';
 import { hurtUnit } from './casualties';
 import { chillFactor, maxHp } from './people/skills';
 import { tileAt, tileCentre } from './geometry';
@@ -16,7 +16,7 @@ export function updateWarmth(w: World) {
       u.warmth = Math.min(100, u.warmth + WARMTH.gainPerSecond * DT);
       if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(maxHp(u.person, u.kind), u.hp + REGEN_PER_SECOND * DT);
     } else {
-      u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * chillFactor(u.person, u.kind) * DT);
+      u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * chillFactor(u.person, u.kind) * coatChill(w.state) * DT);
     }
     if (u.warmth > WARMTH.retreatAt) u.frozenAlerted = false;
     // Somebody always gives the children the warm coat.

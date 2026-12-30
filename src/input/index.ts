@@ -244,7 +244,7 @@ export function createInput(
       const { kind } = hovered.value;
       const hands = controller.selectedUnits('hands').length;
       return {
-        title: planName(kind, state.tier), text: planStatus(state, hovered.value), bad: false,
+        title: planName(kind, state), text: planStatus(state, hovered.value), bad: false,
         notes: [{ text: costEntries(planCost(kind)).map(([resource, amount]) => `${amount} ${resource}`).join(', ') },
           { text: hands ? 'Right-click to build it now' : 'Click to select', action: true }],
       };

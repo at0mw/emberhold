@@ -1,7 +1,7 @@
 import { POD_TEXT } from '../input/commands';
 import { missingFor } from '../input/entities';
 import { POD, POWERS, TIERS } from '../shared/config';
-import type { PowerKind } from '../shared/types';
+import type { NextTier, PowerKind } from '../shared/types';
 import type { Component, HudContext } from './context';
 import { button, h, setClass, setText, setVar } from './dom';
 import { icon } from './icons';
@@ -37,7 +37,7 @@ export function createPowers(context: HudContext): Component {
     const left = h('b');
     const node = button({ class: `power power--${kind}`, label: def.name, onclick: () => controller.usePower(kind) },
       h('span', { class: 'power-face' }, icon(kind)), left, h('kbd', {}, def.hotkey));
-    const lockedBy = () => (def.tier > state.tier ? `Requires the ${TIERS[def.tier as 2 | 3].name}` : null);
+    const lockedBy = () => (def.tier > state.tier ? `Requires the ${TIERS[def.tier as NextTier].name}` : null);
     tooltips.attach(node, () => ({
       title: def.name, hotkey: def.hotkey, body: def.description, facts: [`${def.cooldown}s cooldown`],
       warning: lockedBy() ?? (state.powers[kind].cooldown > 0 ? `Ready in ${Math.ceil(state.powers[kind].cooldown)}s` : null),

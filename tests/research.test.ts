@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, carryLimit, CLIMATE, coalPerSecond, GATHER, gunOf, heatRadius, homeComfort, RESEARCH, toolFactor } from '../src/shared/config';
+import { BUILDINGS, carryLimit, CLIMATE, armourOf, coalPerSecond, coatChill, GATHER, harvest, lastsDowned, mealSize, steelPerSecond, stormShare, strikeOf, tendTime, gunOf, heatRadius, homeComfort, RESEARCH, toolFactor } from '../src/shared/config';
 import type { GameState, ResearchKind } from '../src/shared/types';
 import { restoreSimulation } from '../src/sim';
 import { updateTurrets } from '../src/sim/combat';
@@ -28,6 +28,39 @@ function school(seed = 1): Harness {
   return h;
 }
 
+describe('what the later studies do', () => {
+  const state = (...kinds: ResearchKind[]) => ({ research: { steps: Object.fromEntries(kinds.map((kind) => [kind, 1])) } });
+  const none = state();
+
+  it('makes less food go further, and keeps domes growing in the dark', () => {
+    expect(mealSize(state('kitchens'))).toBeLessThan(mealSize(none));
+    expect(harvest(state('growLamps'), 0)).toBeGreaterThan(harvest(none, 0));
+    expect(harvest(none, 0.4)).toBeCloseTo(0.6);
+    expect(harvest(state('doubleGlass'), 0.4)).toBe(1);
+  });
+
+  it('digs faster, step by step', () => {
+    const steps = [none, state('winches'), state('winches', 'borers')].map(steelPerSecond);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(new Set(steps).size).toBe(3);
+  });
+
+  it('keeps people warmer, safer and quicker to mend', () => {
+    expect(coatChill(state('furCoats'))).toBeLessThan(coatChill(none));
+    expect(stormShare(state('stormglass'))).toBeLessThan(1);
+    expect(lastsDowned(state('dressings'))).toBeGreaterThan(lastsDowned(none));
+    expect(tendTime(state('dressings'))).toBeLessThan(tendTime(none));
+  });
+
+  it('armours soldiers and walkers apart', () => {
+    expect(armourOf(state('breastplates'), 'rifleman')).toBeLessThan(1);
+    expect(armourOf(state('breastplates'), 'walker')).toBe(1);
+    expect(armourOf(state('heavyWalkers'), 'walker')).toBeLessThan(1);
+    expect(strikeOf(state('heavyWalkers'), 'walker')).toBeGreaterThan(1);
+    expect(armourOf(state('breastplates', 'heavyWalkers'), 'worker')).toBe(1);
+  });
+});
+
 describe('lining things up', () => {
   it('keeps to the order they build on each other', () => {
     const h = harness(1);
@@ -43,6 +76,17 @@ describe('lining things up', () => {
     expect(plan(h, 'stoves')).toMatch(/already/);
     expect(plan(h, 'stoves', false)).toBe('');
     expect(h.state.research.queue).toEqual(['steelPicks']);
+  });
+
+  it('waits for old plans from the wilds where nobody could think of it at home', () => {
+    const h = harness(1);
+    h.state.tier = 5;
+    learn(h, 'breastplates', 'bankedFires');
+    for (const [kind, place] of [['heavyWalkers', 'den'], ['stormglass', 'mast']] as const) {
+      expect(plan(h, kind)).toMatch(/plans lie in a/);
+      [...h.state.sites.values()].find((site) => site.kind === place)!.progress = 1;
+      expect(plan(h, kind)).toBe('');
+    }
   });
 
   it('lets a hold have one kind of shot or the other', () => {

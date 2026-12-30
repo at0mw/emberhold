@@ -1,7 +1,7 @@
 import { emitCount, LIGHT, Ring } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
-import { aged, wear } from './ages';
+import { aged, dress, wear } from './ages';
 import { chimneySmoke, foundation, lampPost, lantern, part, slight, snowdrift, type BuildingModel } from './model';
 
 /** Red-brown rock shot through with ore, for the bare vein and the walls of the cutting alike. */
@@ -50,24 +50,36 @@ export const mineModel: BuildingModel = {
     'mine.dress1': slight((s) => { s.block(0.7, 0.03, 0.6, C.canvas, { x: -1.35, y: 0.66, z: 1.25, rz: 0.1, rough: 0.04 }, 0.01); }),
     'mine.dress2': slight((s) => { s.mirror((x) => { for (const dz of [-0.6, 0.6]) s.block(0.24, 0.3, 0.24, 0x9a432c, { x: x * 0.72, y: 0.25, z: WHEEL.z + dz }, 0.03); }); s.cyl(0.13, 0.11, 0.08, 8, 0xe0a648, { x: 1.62, y: 1.86, z: 1.1 }); }),
     'mine.dress3': slight((s) => { s.mirror((x) => { for (const dz of [-0.6, 0.6]) s.rod([x * 0.79, 0.3, WHEEL.z + dz], [x * 0.33, WHEEL.y - 0.4, WHEEL.z + dz * 0.45], 0.018, C.gold, { glow: 2 }); }); s.box(0.7, 0.03, 0.025, C.gold, { x: 1.35, y: 0.98, z: 1.72, glow: 1.9 }); }),
+    'mine.boiler': part((s) => {
+      s.cyl(0.24, 0.24, 0.62, 12, C.copper, { x: 0.68, y: 0.5, z: 1.42, rz: Math.PI / 2 }).cyl(0.07, 0.09, 0.62, 8, C.iron, { x: 0.52, y: 0.95, z: 1.42 }).block(0.6, 0.2, 0.4, C.iron, { x: 0.68, y: 0.2, z: 1.42 }, 0.03);
+      for (const x of [0.46, 0.9]) s.torus(0.245, 0.025, C.brass, { x, y: 0.5, z: 1.42, ry: Math.PI / 2 }, 16);
+      s.cyl(0.1, 0.1, 0.03, 10, C.ember, { x: 0.68, y: 0.46, z: 1.655, rx: Math.PI / 2, glow: 1.9 });
+    }),
+    'mine.drill': part((s) => {
+      s.cyl(0.1, 0.1, 0.5, 10, C.steelLight, { y: 0.2 }).cone(0.2, 0.42, 8, C.steelDark, { y: -0.22, rx: Math.PI });
+      for (let i = 0; i < 4; i++) s.torus(0.17 - i * 0.034, 0.02, C.gold, { y: -0.08 - i * 0.09, rx: Math.PI / 2 + 0.2, glow: 1.9 }, 14);
+    }),
     'mine.wheel': part((s) => {
       s.torus(0.4, 0.045, C.iron, {}, 18).cyl(0.07, 0.07, 0.16, 8, C.brass, { rx: Math.PI / 2 });
       for (let i = 0; i < 3; i++) s.box(0.78, 0.045, 0.045, C.steelLight, { rz: (i * Math.PI) / 3 });
     }),
     'mine.bucket': part((s) => { s.cyl(0.19, 0.14, 0.3, 8, C.steelDark, {}).ball(0.13, 0xa3492c, { y: 0.15, rough: 0.06 }, 0).cyl(0.01, 0.01, 2.6, 4, C.iron, { y: 1.45 }); }),
   },
-  draw(pen, { t, dt, on, tier, digging, seed }, fx) {
+  draw(pen, { t, dt, on, tier, digging, seed, known }, fx) {
     pen.draw('mine.rock');
-    wear(pen, 'mine', tier).draw(`mine.dress${tier}`);
+    dress(wear(pen, 'mine', tier), 'mine', tier);
     // Down empty and up full, the wheel turning with it.
     const lift = 0.5 - 0.5 * Math.cos((digging ? t : seed * 9) * 0.9 + seed * 6);
     pen.save().move(0, WHEEL.y, WHEEL.z).rotZ(lift * 9).draw('mine.wheel').restore();
+    if (known.winches! >= 1) pen.draw('mine.boiler');
+    if (known.borers! >= 1) pen.save().move(0, 1.22, WHEEL.z).rotY(digging ? t * 5 : seed).draw('mine.drill').restore();
     // The rope is hidden in the frame's head once the bucket is up.
     pen.save().move(0, 0.05 + lift * 0.5, WHEEL.z).draw('mine.bucket').restore();
     if (!fx) return;
     const lamp = pen.at(0, 1.55, WHEEL.z - 0.3);
     fx.glow(lamp.x, lamp.y, lamp.z, 1.1, LIGHT.amber, 0.16 * on);
     fx.decal(Ring.Pool, lamp.x, lamp.z, 3, LIGHT.amber, 0.12 * on);
+    if (digging && known.winches! >= 1) chimneySmoke(fx, pen.at(0.52, 1.3, 1.42), emitCount(3 * on, dt), 0.22, 0.6);
     if (digging) chimneySmoke(fx, pen.at(1.62, 1.95, 1.1), emitCount(2.5 * on, dt), 0.24, 0.7);
   },
 };

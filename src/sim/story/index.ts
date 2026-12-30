@@ -29,6 +29,9 @@ const QUIET_NIGHTS = 5;
 
 const isLate = (w: World) => w.state.weather.day >= LONG_AGO;
 
+/** Somebody of this hold, even if they died in the very moment that is being told of. */
+const whoWas = ({ state: { units, fallen } }: World, id: number) => units.get(id) ?? fallen.find((f) => f.id === id)!;
+
 interface Telling { people?: { id: number }[]; at?: Vec2 | null; major?: boolean }
 
 /** `options` are ways of saying the same thing; each is used once before any comes round again. */
@@ -214,14 +217,14 @@ function tell(w: World, e: GameEvent) {
       return;
     }
     case 'paired': {
-      const pair = e.unitIds.map((id) => units.get(id)!);
+      const pair = e.unitIds.map((id) => whoWas(w, id));
       write(w, 'pairing', 'pairing', lines.pairing(pair[0].person, pair[1].person), { people: pair, at: e.at });
       return;
     }
     case 'born': {
-      const u = units.get(e.unitId)!;
+      const u = whoWas(w, e.unitId);
       saga.season.born++;
-      const parents = u.person.parentIds.map((id) => units.get(id)!);
+      const parents = u.person.parentIds.map((id) => whoWas(w, id));
       const born = [...units.values()].filter((o) => o.person.parentIds.length > 0 && o !== u);
       const sibling = born.find((o) => o.person.parentIds[0] === u.person.parentIds[0]);
       const isFirst = born.length === 0 && !state.fallen.some((f) => f.person.parentIds.length > 0);
@@ -232,7 +235,7 @@ function tell(w: World, e: GameEvent) {
       return;
     }
     case 'grownUp': {
-      const u = units.get(e.unitId)!;
+      const u = whoWas(w, e.unitId);
       const parents = u.person.parentIds.map((id) => units.get(id)).filter((o): o is SimUnit => o !== undefined);
       write(w, 'grownUp', 'grown up', lines.grownUp(u.person, parents.map((o) => o.person)), { people: [u, ...parents], at: e.at });
       return;

@@ -1,3 +1,4 @@
+import { ageRefusal, hearthRefusal, nextTier } from '../src/shared/ages';
 import { buildingHp, climbsWalls, BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
 import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResearchKind, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
 import { CENTRE, findSpot, type Harness } from './helpers';
@@ -271,12 +272,13 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const [b] = h.buildings('study');
     if (!b) return h.buildings('habitat').length > 2 && place('study', { x: CENTRE, z: CENTRE }, 4);
     if (b.progress < 1) return false;
-    const order: ResearchKind[] = ['steelPicks', 'longBarrels', ...(walled ? ['stoneWalls'] as const : []), 'tallPylons', 'stoves', studies, ...(walled ? ['platedWalls'] as const : []), 'bankedFires', 'sledges', 'insulation'];
+    const order: ResearchKind[] = ['steelPicks', 'longBarrels', ...(walled ? ['stoneWalls'] as const : []), 'tallPylons', 'winches', 'stoves', studies, 'furCoats', 'breastplates', ...(walled ? ['platedWalls'] as const : []), 'growLamps', 'bankedFires', 'cobbles', 'sledges', 'insulation',
+      'dressings', 'doubleGlass', 'borers', 'lamplight', 'kitchens', 'heavyWalkers', 'causeways', 'synthesis', ...(walled ? [] : ['stoneWalls', 'platedWalls'] as const), 'stormglass', 'skyways'];
     for (const kind of order) if (!state.research.queue.includes(kind)) sim.dispatch({ type: 'research', kind, on: true });
     const [now] = state.research.queue;
-    if (!now || !b.operational || state.wave.active || b.workerIds.length >= (state.population > 20 ? 2 : 1)) return false;
+    if (!now || !b.operational || state.wave.active || b.workerIds.length >= (state.population > 32 ? 3 : state.population > 18 ? 2 : 1)) return false;
     // Guns and the next age come first.
-    if (state.research.steps[now] === undefined && !affordable({ ...RESEARCH[now].cost, steel: (RESEARCH[now].cost.steel ?? 0) + 80 })) return false;
+    if (state.research.steps[now] === undefined && !affordable({ ...RESEARCH[now].cost, steel: (RESEARCH[now].cost.steel ?? 0) + 80 + saving.steel! })) return false;
     const head = workers().filter((u) => jobOf(u) !== 'build').sort((x, y) => y.person.skills.learning - x.person.skills.learning)[0];
     if (head) sim.dispatch({ type: 'interact', unitIds: [head.id], targetId: b.id });
     return false;
@@ -290,11 +292,16 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     return place('pylon', { x: cold.tx + 1.5, z: cold.ty + 1.5 }, 0, 2, 0);
   }
 
+  /** Goods are put by for the next age only once the hold can look after itself. */
+  const canSave = () => h.buildings('turret').length >= (state.tier === 1 ? 4 : 7) && (state.tier === 1 || state.population >= 14);
+
   /** Foundations, then stage after stage, each in the morning and never on the heels of a bad night. */
   function ambition() {
     const { hearth, weather } = state;
     saving = { wood: 0, steel: 0, coal: 0, food: 0 };
-    if (careless || state.tier < 3 || weather.day < 13 || hearth.stage >= HEARTH.stages || hearth.raising !== null) return false;
+    const next = nextTier(state.tier);
+    if (state.tier > 1 && next && canSave() && state.tierProgress === null && ageRefusal(state, next) === null) { saving = { ...saving, ...TIERS[next].cost }; return false; }
+    if (careless || state.tier < BUILDINGS.hearth.tier || hearthRefusal(state) || hearth.stage >= HEARTH.stages || hearth.raising !== null) return false;
     const [b] = h.buildings('hearth');
     if (b && b.progress < 1) return false;
     const cost = b ? HEARTH.costs[hearth.stage - 1] : BUILDINGS.hearth.cost;
@@ -377,7 +384,8 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
       const have = h.buildings(kind).length;
       if (have >= (goals[kind] ?? 0) || state.tier < BUILDINGS[kind].tier) continue;
       // Once there is a decent line of guns, steel is put aside for the Furnace Age.
-      const saving = state.tier === 1 && state.tierProgress === null && h.buildings('turret').length >= 4 ? TIERS[2].cost.steel! : 0;
+      const next = nextTier(state.tier);
+      const saving = next && state.tierProgress === null && ageRefusal(state, next) === null && canSave() ? TIERS[next].cost.steel! : 0;
       if (have > 0 && state.stock.steel < saving + (BUILDINGS[kind].cost.steel ?? 0)) continue;
       if (kind === 'pylon' && state.stock.coal < 300) continue;
       if (kind === 'turret') place(kind, settled && have >= 10 ? ringPoint(9.5, have) : guardPoint(gunsAt, have), 0);
@@ -406,8 +414,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
 
   function advance() {
     if (bunker) return;
-    if (state.tier === 1 && state.weather.day >= 4) sim.dispatch({ type: 'upgradeTier' });
-    if (state.tier === 2 && state.weather.day >= 7) sim.dispatch({ type: 'upgradeTier' });
+    if (state.weather.day >= 4 && state.tierProgress === null) sim.dispatch({ type: 'upgradeTier' });
   }
 
   /** Arms the best shots before dusk and sends them back to work once the night's attack is over. */

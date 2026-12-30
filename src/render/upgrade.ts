@@ -22,11 +22,15 @@ export class Upgrade {
   radius = DONE;
   private primed = false;
 
+  /** `gradeOf` is what spreads: the age itself, or how far the streets have come. */
+  constructor(private readonly gradeOf: (state: Readonly<GameState>) => Tier = ({ tier }) => tier) {}
+
   update(state: Readonly<GameState>, dt: number): void {
-    if (!this.primed || state.tier !== this.to) {
+    const grade = this.gradeOf(state);
+    if (!this.primed || grade !== this.to) {
       this.centre = holdCentre(state);
-      this.from = this.primed ? this.to : state.tier;
-      this.to = state.tier;
+      this.from = this.primed ? this.to : grade;
+      this.to = grade;
       this.radius = this.primed ? 0 : DONE;
       this.primed = true;
     }

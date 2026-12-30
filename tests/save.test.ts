@@ -3,7 +3,7 @@ import { BUILDINGS, DAY_LENGTH, NIGHT_START } from '../src/shared/config';
 import type { Command } from '../src/shared/types';
 import { createSimulation, restoreSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
-import { SAVE_VERSION } from '../src/sim/save';
+import { checksum, SAVE_VERSION } from '../src/sim/save';
 import { createBot } from './bot';
 import { attach, CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
 
@@ -100,6 +100,23 @@ describe('the text itself', () => {
     expect(JSON.parse(text)).toMatchObject({ game: 'emberhold', version: SAVE_VERSION });
   }, 30_000);
 
+  it('opens from before there were five ages, keeping all the ages gave', () => {
+    const older = (tier: number, tierProgress: number | null = null) => {
+      const world = JSON.parse(harness(1).sim.save()).world;
+      Object.assign(world.state, { tier, tierProgress });
+      const text = JSON.stringify(world);
+      return restoreSimulation(`{"game":"emberhold","version":8,"check":${checksum(text)},"world":${text}}`)!.state;
+    };
+    const known = (state: { research: { steps: object } }) => Object.keys(state.research.steps).sort();
+    const all = ['borers', 'causeways', 'cobbles', 'lamplight', 'synthesis', 'winches'];
+    expect([older(1).tier, known(older(1))]).toEqual([1, []]);
+    expect([older(2).tier, known(older(2))]).toEqual([2, ['cobbles', 'winches']]);
+    expect([older(3).tier, known(older(3))]).toEqual([4, all]);
+    // Paid for, and still on its way there.
+    const late = older(2, 0.5);
+    expect([late.tier, late.tierProgress, known(late)]).toEqual([3, 0.5, all]);
+  });
+
   it('is turned away when damaged, foreign or from another version, without throwing', () => {
     const h = harness(1);
     h.run(DUSK / 4);
@@ -108,7 +125,7 @@ describe('the text itself', () => {
     const spoilt = [
       '', '{}', 'null', '[]', 'hello', '{"game":"emberhold"}', `{"game":"emberhold","version":${SAVE_VERSION},"check":0,"world":{}}`,
       text.slice(0, -1), text.slice(0, text.length / 2), text.slice(1), `${text} `, 
-      ...[SAVE_VERSION - 1, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
+      ...[SAVE_VERSION - 2, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
       text.replace('"wood":300', '"wood":999'), text.replace('"worker"', '"warden"'), text.replace(/\d/g, '7'),
     ];
     expect(spoilt.every((bad) => bad !== text)).toBe(true);

@@ -1,12 +1,13 @@
 import type { Tier } from '../../../shared/types';
 import { C } from '../core/palette';
 import type { Part, Pen } from '../core/parts';
-import { hash, sculpt, type Sculpt } from '../core/sculpt';
+import { hash, sculpt, type Put, type Sculpt } from '../core/sculpt';
 import { lantern, slight } from './model';
 
 /**
  * The hold grows up with its people. Every building keeps its shape, and wears what the age can make: rough timber and
- * scrap from the pods, then brick, brass and glass, then pale panels and quiet fusion light.
+ * scrap from the pods, then brick and brass, then plaster, dark oak and lanterns, then pale panels and quiet fusion light,
+ * then pearl and rose gold with a ribbon of the northern lights.
  */
 type Dye = ReadonlyMap<number, number>;
 const dye = (to: Partial<Record<keyof typeof C, number>>): Dye => new Map(Object.entries(to).map(([name, hex]) => [C[name as keyof typeof C], hex!]));
@@ -22,12 +23,20 @@ const DYES: Record<Tier, Dye> = {
     plank: 0xa14a31, timber: 0x8c3e2a, timberLight: 0xcf9a5c, timberDark: 0x3d3230, rust: 0x3f7a6c, orange: 0xd98a34, cream: 0xf0dfbc,
   }),
   3: dye({
+    steelDark: 0x33403f, steel: 0xd9c39a, steelLight: 0xc9a45e, concrete: 0xa39a8c, brick: 0xc9835a, brass: 0xe8b04c, copper: 0x5fa08c,
+    plank: 0xe2cfa6, timber: 0x5a3a28, timberLight: 0xe6c68a, timberDark: 0x38261d, rust: 0x4f9482, orange: 0x4f9482, mustard: 0xd9a03e, cream: 0xf6e8c8,
+  }),
+  4: dye({
     steelDark: 0x505b68, steel: 0xd9d4ca, steelLight: 0xf3ece0, concrete: 0xa7a9a8, iron: 0x3a434f, brick: 0xddd3c4, brass: 0xf2c06a, copper: 0xeaa463,
     plank: 0xe9e1d3, timber: 0xd6cbbb, timberLight: 0xf1c98a, timberDark: 0x4c5561, rust: 0x3b4757, orange: 0xf0903f, mustard: 0xf3b85c, cream: 0xfaf3e6,
   }),
+  5: dye({
+    steelDark: 0x6a6f88, steel: 0xeee8ee, steelLight: 0xfffaf4, concrete: 0xc3c0cc, iron: 0x454b63, brick: 0xe9dfe6, brass: 0xf0b48c, copper: 0xeaa088,
+    plank: 0xf4ecea, timber: 0xe3d8dc, timberLight: 0xf4c9a4, timberDark: 0x5e6480, rust: 0x5a5f86, orange: 0xe88f6a, mustard: 0xf2b98c, cream: 0xfff8f2,
+  }),
 };
 
-const TIERS: readonly Tier[] = [1, 2, 3];
+const TIERS: readonly Tier[] = [1, 2, 3, 4, 5];
 
 /** The same shape in the materials of each age, made when it is first seen. */
 export function aged(key: string, shape: (s: Sculpt) => void): Record<string, Part> {
@@ -45,8 +54,56 @@ const patch = (s: Sculpt, w: number, x: number, y: number, z: number, seed: numb
 const guy = (s: Sculpt, from: [number, number, number], to: [number, number]): void => { s.rod(from, [to[0], 0.02, to[1]], 0.012, C.canvas, {}, 4).cone(0.035, 0.16, 5, C.timberDark, { x: to[0], y: 0.06, z: to[1] }); };
 const strip = (s: Sculpt, w: number, x: number, y: number, z: number, ry = 0): void => { s.box(w, 0.03, 0.025, C.gold, { x, y, z, ry, glow: 1.9 }); };
 
+/** Lanterns of oiled paper, hung wherever somebody might walk home late. */
+export const paper = (s: Sculpt, put: Put, colour: number = C.lamp): void => {
+  s.group(put, () => { s.ball(0.1, colour, { sy: 1.15, glow: 1.5 }, 1).cyl(0.05, 0.05, 0.03, 7, C.timberDark, { y: 0.115 }).cyl(0.045, 0.045, 0.03, 7, C.timberDark, { y: -0.115 }).cyl(0.008, 0.008, 0.14, 4, C.iron, { y: 0.19 }); });
+};
+const PAPER = [C.lamp, 0xff9a5c, 0xffd9a0] as const;
+/** A lantern on a bracket, held out along +z. */
+export const bracket = (s: Sculpt, put: Put, colour: number = C.lamp): void => { s.group(put, () => { s.rod([0, 0, 0], [0, 0.05, 0.24], 0.018, C.timberDark, {}, 4); paper(s, { y: -0.2, z: 0.22 }, colour); }); };
+
+const SKY = [0x6ff0b4, 0x63dfd0, 0x7fb6ff, 0xb08cff] as const;
+/** A strip of northern lights in `n` pieces along a curve given for 0..1. */
+export function ribbon(s: Sculpt, n: number, at: (k: number) => [number, number, number], size: number): void {
+  for (let i = 0; i < n; i++) {
+    const a = at(i / n), b = at((i + 1) / n), swell = 0.75 + 0.25 * Math.sin((i / n) * Math.PI * 6);
+    s.rod(a, b, size * swell, SKY[Math.floor((0.5 - 0.5 * Math.cos((i / n) * Math.PI * 2)) * (SKY.length - 0.01))], { glow: 1.25 }, 4);
+  }
+}
+/** The same as a ring lying flat, rising and falling a little. */
+const wreath = (s: Sculpt, r: number, y: number, size = 0.022, sway = 0.05): void => ribbon(s, 36, (k) => [Math.cos(k * Math.PI * 2) * r, y + Math.sin(k * Math.PI * 6) * sway, Math.sin(k * Math.PI * 2) * r], size);
+const crest = (s: Sculpt, from: [number, number, number], to: [number, number, number], size = 0.024): void =>
+  ribbon(s, 14, (k) => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI * 4) * 0.035, from[2] + (to[2] - from[2]) * k], size);
+
+/** The Lantern and Aurora ages keep the outlines of the ages before them, and add these. */
+const finery: Record<string, Part> = {
+  'depot.lantern': slight((s) => { paper(s, { x: -0.56, y: 0.9, z: 0.68 }, PAPER[1]); paper(s, { x: 0.04, y: 0.9, z: 0.68 }); paper(s, { x: 0.66, y: 1.36, z: 0.36 }, PAPER[2]); }),
+  'depot.aurora': slight((s) => crest(s, [-0.26, 1.48, -0.9], [-0.26, 1.48, 0.66])),
+  'greenhouse.lantern': slight((s) => { s.ring(4, (i) => { s.cyl(0.03, 0.045, 1.0, 6, C.timberDark, { y: 0.5, z: 1.9 }); bracket(s, { y: 0.98, z: 1.86 }, PAPER[i % 3]); }, Math.PI / 4); }),
+  'greenhouse.aurora': slight((s) => wreath(s, 1.86, 0.52, 0.024, 0.07)),
+  'armoury.lantern': slight((s) => { s.mirror((side) => paper(s, { x: -0.22 + side * 0.5, y: 1.0, z: 0.96 }, PAPER[1])); paper(s, { x: 1.0, y: 1.2, z: 1.2 }); }),
+  'armoury.aurora': slight((s) => crest(s, [-1.25, 1.18, 0.86], [0.81, 1.18, 0.86])),
+  'turret.lantern': slight((s) => bracket(s, { y: 1.42, z: -0.42, ry: Math.PI }, PAPER[1])),
+  'turret.aurora': slight((s) => s.mirror((side) => crest(s, [side * 0.52, 1.32, -0.5], [side * 0.52, 1.32, 0.3], 0.016))),
+  'barrier.lantern': slight((s) => paper(s, { y: 1.62 }, PAPER[1])),
+  'barrier.aurora': slight((s) => wreath(s, 0.2, 1.5, 0.014, 0.02)),
+  'study.lantern': slight((s) => { s.mirror((side) => bracket(s, { x: side * 0.62, y: 1.2, z: 1.46 }, PAPER[side > 0 ? 0 : 1])); s.mirror((side) => bracket(s, { x: side * 1.46, y: 1.2, ry: side * Math.PI / 2 }, PAPER[2])); }),
+  'study.aurora': slight((s) => wreath(s, 1.5, 1.42, 0.022, 0.06)),
+  'mine.lantern': slight((s) => { s.mirror((side) => bracket(s, { x: side * 0.62, y: 1.0, z: 0.66 }, PAPER[side > 0 ? 0 : 1])); }),
+  'mine.aurora': slight((s) => s.mirror((side) => crest(s, [side * 0.86, 0.34, -0.7], [side * 0.86, 0.34, 0.9], 0.018))),
+  'core.lantern': slight((s) => {
+    s.ring(4, (i) => {
+      s.cyl(0.035, 0.055, 2.3, 6, C.timberDark, { y: 1.15, z: 1.92 }).ball(0.06, 0xe8b04c, { y: 2.34, z: 1.92 }, 1);
+      // A garland from each mast to the next, sagging between them.
+      for (let k = 1; k < 5; k++) { const f = k / 5, a = f * Math.PI / 2, r = 1.92 * (1 - 0.24 * Math.sin(f * Math.PI)); paper(s, { x: Math.sin(a) * r, y: 2.08 - Math.sin(f * Math.PI) * 0.36, z: Math.cos(a) * r }, PAPER[(i + k) % 3]); }
+    }, Math.PI / 8);
+  }),
+  'core.aurora': slight((s) => { ribbon(s, 60, (k) => [Math.cos(k * Math.PI * 2) * (1.62 + 0.1 * Math.sin(k * Math.PI * 10)), Math.sin(k * Math.PI * 4) * 0.22, Math.sin(k * Math.PI * 2) * (1.62 + 0.1 * Math.sin(k * Math.PI * 10))], 0.05); }),
+};
+
 /** What each age adds to them, small enough to leave every outline as it was. */
 export const dressing: Record<string, Part> = {
+  ...finery,
   'depot.dress1': slight((s) => {
     patch(s, 0.5, -0.26, 0.5, -0.8, 1); guy(s, [-0.8, 1.05, 0.55], [-0.93, 0.9]); guy(s, [-0.8, 1.05, -0.6], [-0.95, -0.85]);
     s.block(0.62, 0.03, 0.5, C.canvas, { x: 0.68, y: 0.52, z: 0.66, rz: 0.08, rough: 0.03 }, 0.01);
@@ -104,3 +161,10 @@ export const dressing: Record<string, Part> = {
 
 /** Draw a part made with `aged` as it looks in this age. */
 export const wear = (pen: Pen, key: string, tier: Tier): Pen => pen.draw(`${key}.${tier}`);
+
+/** Which of the three sets of shapes an age builds on. */
+export const shapeOf = (tier: Tier): 1 | 2 | 3 => (tier < 2 ? 1 : tier < 4 ? 2 : 3);
+/** What the Lantern and Aurora ages add to a kind, if this is one of them. */
+export const adorn = (pen: Pen, kind: string, tier: Tier): Pen => (tier === 3 ? pen.draw(`${kind}.lantern`) : tier === 5 ? pen.draw(`${kind}.aurora`) : pen);
+/** Everything an age adds to a kind. */
+export const dress = (pen: Pen, kind: string, tier: Tier): Pen => adorn(pen.draw(`${kind}.dress${shapeOf(tier)}`), kind, tier);

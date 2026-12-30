@@ -1,5 +1,5 @@
 import { BUILDINGS, CLIMATE, coalPerSecond, DAY_LENGTH, EMBERS, HEARTH, heatRadius, homeComfort, MAP_SIZE, OVERDRIVE, SPRING, TICK_RATE, TIERS, WILDS } from '../shared/config';
-import type { Building, Vec2 } from '../shared/types';
+import type { NextTier, Building, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, CENTRE, distance, eachTile, tileCentre, tileIndex } from './geometry';
 import { nextDeepWinter, winterDepth } from './seasons';
 import { isRelit } from './sites';
@@ -92,7 +92,7 @@ export function emitterOutput(w: World, b: Building): { output: number; radius: 
   const glow = b.kind === 'core' ? w.hearth.core : w.hearth.pylon;
   if (!heat || b.progress < 1 || glow === 0) return null;
   const { tier, powers } = w.state;
-  const bonus = b.kind === 'core' && tier > 1 ? TIERS[tier as 2 | 3] : null;
+  const bonus = b.kind === 'core' && tier > 1 ? TIERS[tier as NextTier] : null;
   const boost = powers.overdrive.active > 0 && w.fuelled ? OVERDRIVE.heatMultiplier : 1;
   return { output: (heat.output + (bonus?.coreHeatBonus ?? 0)) * boost * glow, radius: heatRadius(w.state, b.kind) + (bonus?.coreRadiusBonus ?? 0) };
 }

@@ -1,3 +1,4 @@
+import { ageRefusal, nextTier } from '../shared/ages';
 import { BUILDINGS, DEMOLISH_REFUND, MAP_SIZE, TIERS, UNITS } from '../shared/config';
 import type { Command, CommandResult, Outfit, Vec2 } from '../shared/types';
 import { acceptPod, callPod, rerollFounders, settle } from './arrivals';
@@ -278,9 +279,12 @@ function research(w: World, { kind, on, next }: CommandOf<'research'>) {
 
 function upgradeTier(w: World) {
   const { state } = w;
-  if (state.tier === 3) return fail('The Core is at its peak');
+  const next = nextTier(state.tier);
+  if (next === null) return fail('The Core is at its peak');
   if (state.tierProgress !== null) return fail('The Core is already upgrading');
-  const { cost } = TIERS[(state.tier + 1) as 2 | 3];
+  const refusal = ageRefusal(state, next);
+  if (refusal) return fail(refusal);
+  const { cost } = TIERS[next];
   const missing = missingResource(w, cost);
   if (missing) return fail(`Not enough ${missing}`);
   credit(w, cost, -1);

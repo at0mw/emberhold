@@ -204,9 +204,10 @@ describe('replanting', () => {
 });
 
 describe('the Arboretum', () => {
-  function grown(tier: 2 | 3) {
+  function grown(tier: 2 | 4) {
     const h = harness(3);
     h.state.tier = tier;
+    if (tier === 4) h.state.research.steps.synthesis = 1;
     const dome = h.finish('arboretum', 3);
     h.run(1);
     expect(dome.operational).toBe(true);
@@ -242,8 +243,8 @@ describe('the Arboretum', () => {
     expect(dome.workerIds).toContain(one.id);
   });
 
-  it('presses wood from food and coal in the Fusion Age, but only from plenty', () => {
-    const { h, dome } = grown(3);
+  it('presses wood from food and coal once that is worked out, but only from plenty', () => {
+    const { h, dome } = grown(4);
     onlyDo(h, { wood: 1 });
     Object.assign(h.state.stock, { food: 3000, coal: 3000, wood: 60 });
     h.run(40, safely(h, () => dome.workerIds.length === 4 && !!dome.pressing));
@@ -261,7 +262,7 @@ describe('the Arboretum', () => {
   });
 
   it('respects what the player said to always keep', () => {
-    const { h } = grown(3), w = inside(h);
+    const { h } = grown(4), w = inside(h);
     Object.assign(w.state.stock, { food: 3000, coal: 3000 });
     updatePresses(w);
     const [dome] = [...w.state.buildings.values()].filter((b) => b.kind === 'arboretum');

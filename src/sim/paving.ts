@@ -1,4 +1,4 @@
-import { DEMOLISH_REFUND, MAP_SIZE, PAVING } from '../shared/config';
+import { DEMOLISH_REFUND, MAP_SIZE, PAVING, streetGrade } from '../shared/config';
 import type { Cost, ResourceKind, Vec2 } from '../shared/types';
 import { groundRefusal } from './construction';
 import { inBounds, tileAt, tileCentre, tileIndex, type TileRect } from './geometry';
@@ -54,7 +54,7 @@ export function liftPaving(w: World, tiles: Tile[]): string | null {
   return null;
 }
 
-/** Call whenever paving is taken up or the age changes. */
+/** Call whenever paving is taken up or a better kind is worked out. */
 export function refreshPaving(w: World) {
   w.state.pavedVersion++;
   w.comfort.clear();
@@ -75,7 +75,7 @@ export function updatePavedRoutes(w: World) {
 }
 
 const usePaving = (w: World, bounds: TileRect | null) =>
-  w.nav.setPaving(bounds && { tiles: w.state.paved, cost: 1 / PAVING.speed[w.state.tier], bounds });
+  w.nav.setPaving(bounds && { tiles: w.state.paved, cost: 1 / PAVING.speed[streetGrade(w.state)], bounds });
 
 /** How well people get along on what is underfoot. */
-export const footing = (w: World, at: Vec2) => (w.state.paved[tileAt(at.x, at.z)] ? PAVING.speed[w.state.tier] : woodsPace(w, at));
+export const footing = (w: World, at: Vec2) => (w.state.paved[tileAt(at.x, at.z)] ? PAVING.speed[streetGrade(w.state)] : woodsPace(w, at));

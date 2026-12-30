@@ -1,4 +1,4 @@
-import { COMFORT } from '../shared/config';
+import { COMFORT, streetGrade } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { buildingCentre, distance, inBounds, tileAt, tileCentre, tileIndex } from './geometry';
 import type { World } from './world';
@@ -27,7 +27,7 @@ export function surroundings(w: World, at: Vec2): Surroundings {
 function assess(w: World, at: Vec2): Surroundings {
   const given = { park: greenery(w, at, 'park'), tree: greenery(w, at, 'tree'), arboretum: greenery(w, at, 'arboretum'), paving: COMFORT.paving * Math.min(1, pavedShare(w, at) / WELL_PAVED) };
   const best = (Object.keys(given) as ComfortSource[]).reduce((a, b) => (given[b] > given[a] ? b : a));
-  const total = (given.park + given.tree + given.arboretum + given.paving) * COMFORT.byTier[w.state.tier];
+  const total = (given.park + given.tree + given.arboretum + given.paving) * COMFORT.byTier[streetGrade(w.state)];
   return { comfort: Math.min(COMFORT.most, total), best: total > 0 ? best : null };
 }
 

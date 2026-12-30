@@ -1,6 +1,7 @@
 import { RESEARCH, researchRefusal, researchShort } from '../shared/config';
 import type { ResearchKind } from '../shared/types';
 import { buildingCentre } from './geometry';
+import { refreshPaving } from './paving';
 import { tellResearch } from './story';
 import { strengthen } from './walls';
 import { credit, DT, type SimBuilding, type SimUnit, type World } from './world';
@@ -46,6 +47,7 @@ export function study(w: World, b: SimBuilding, effort: number): boolean {
   strengthen(w, () => { research.steps[now] = 1; });
   research.queue.shift();
   w.heatDirty = true;
+  if (RESEARCH[now].line === 'streets') refreshPaving(w);
   const scholars = b.workerIds.map((id) => w.state.units.get(id)).filter((u): u is SimUnit => u !== undefined);
   w.events.push({ type: 'researched', kind: now, at: buildingCentre(b) });
   tellResearch(w, now, scholars, buildingCentre(b));

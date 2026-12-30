@@ -63,12 +63,12 @@ describe('a Mine', () => {
     const before = h.state.stock.steel;
     h.run(30, content(h));
     const each = (h.state.stock.steel - before) / 30 / mine.workerIds.length;
-    expect(each).toBeGreaterThan(MINE.steelPerSecond[1] * 0.5);
-    expect(each).toBeLessThan(MINE.steelPerSecond[1] * 2);
-    h.state.tier = 3;
+    expect(each).toBeGreaterThan(MINE.steelPerSecond[0] * 0.5);
+    expect(each).toBeLessThan(MINE.steelPerSecond[0] * 2);
+    h.state.research.steps.winches = h.state.research.steps.borers = 1;
     const later = h.state.stock.steel;
     h.run(30, content(h));
-    expect(h.state.stock.steel - later).toBeGreaterThan((later - before) * 1.8);
+    expect(h.state.stock.steel - later).toBeGreaterThan((later - before) * 1.5);
   });
 
   it('leaves its vein behind, and can be built there again', () => {

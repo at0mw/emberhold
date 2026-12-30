@@ -3,6 +3,7 @@ import { buildingCentre, costEntries, isExplored, missingFor } from '../input/en
 import { findHearth, hearthCost, raidWarning, stageWarmth } from '../input/hearth';
 import { answerTo, deepNeeds } from '../input/burrows';
 import { distance, HEARTH as CORE } from '../input/wilds';
+import { ageName, nextTier, hearthRefusal } from '../shared/ages';
 import { BUILDINGS, BURROWS, DEEP, HEARTH, SEASONS, SPRING, THRIVING, TIERS } from '../shared/config';
 import type { Cost, GameState, GoalKind, Site } from '../shared/types';
 import type { Component, HudContext } from './context';
@@ -83,10 +84,10 @@ function nextStep(context: HudContext, kind: GoalKind): Step {
   const hearth = findHearth(state);
   const { stage: reached, raising } = state.hearth;
   if (!hearth) {
-    if (state.tier < 3) {
-      const next = (state.tier + 1) as 2 | 3;
+    const next = nextTier(state.tier);
+    if (state.tier < BUILDINGS.hearth.tier && next !== null) {
       const core = [...state.buildings.values()].find((building) => building.kind === 'core');
-      return { text: `It takes the craft of the ${TIERS[3].name}. ${state.tierProgress === null ? `Advance the Core to the ${TIERS[next].name} first.` : 'The Core is advancing already.'}`, cost: state.tierProgress === null ? TIERS[next].cost : undefined, action: core && { label: 'Go to the Core', run: () => controller.visit(core.id) } };
+      return { text: `It takes the craft of the ${ageName(BUILDINGS.hearth.tier)}. ${state.tierProgress === null ? `Advance the Core to the ${TIERS[next].name} first.` : 'The Core is advancing already.'}`, cost: state.tierProgress === null ? TIERS[next].cost : undefined, action: core && { label: 'Go to the Core', run: () => controller.visit(core.id) } };
     }
     return { text: `Lay the foundations on open ground, ${BUILDINGS.hearth.size} tiles across. That is the first stage.`, cost: BUILDINGS.hearth.cost, warning: raidWarning(state) ?? undefined, action: { label: 'Choose a place', run: () => controller.layOut('hearth') } };
   }
@@ -94,7 +95,8 @@ function nextStep(context: HudContext, kind: GoalKind): Step {
   if (hearth.progress < 1) return { text: `The foundations are ${Math.floor(hearth.progress * 100)}% done. The more builders, the sooner.`, action: look };
   if (raising !== null) return { text: `Stage ${reached + 1} is ${Math.floor(raising * 100)}% done. Anyone with building work helps.`, action: look };
   if (reached >= HEARTH.stages) return { text: 'It burns for good.', action: look };
-  const { radius } = stageWarmth(reached + 1);
+  const { radius } = stageWarmth(reached + 1), early = hearthRefusal(state);
+  if (early) return { text: `${early}. Its warmth will reach ${radius} tiles.`, action: look };
   return { text: `Raise stage ${reached + 1} of ${HEARTH.stages}. Its warmth will reach ${radius} tiles.`, cost: hearthCost(state) ?? undefined, warning: raidWarning(state) ?? undefined, action: look };
 }
 

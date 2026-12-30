@@ -1,6 +1,6 @@
 import { fuelLeft } from '../input/fuel';
-import { nextAge } from '../input/comfort';
-import { FOOD_PER_PERSON_PER_DAY, BUILDINGS, DAY_LENGTH, POWERS, THRIVING, TIERS, UNITS } from '../shared/config';
+import { newStudies, nextTier } from '../shared/ages';
+import { mealSize, BUILDINGS, DAY_LENGTH, POWERS, THRIVING, TIERS, UNITS } from '../shared/config';
 import type { GameState, Tier } from '../shared/types';
 import { UNIT_PLURAL } from '../input/people';
 
@@ -13,18 +13,16 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** Everything the next age brings, or nothing at the last. */
 export function ageGifts(tier: Tier): Gift[] {
-  const gains = nextAge(tier);
-  if (!gains) return [];
-  const next = (tier + 1) as 2 | 3;
-  const before = tier === 2 ? TIERS[2] : { coreRadiusBonus: 0 };
+  const next = nextTier(tier);
+  if (next === null) return [];
+  const before = tier === 1 ? { coreRadiusBonus: 0 } : TIERS[tier];
   const of = <T extends { tier: Tier }>(all: Record<string, T>) => (Object.entries(all)).filter(([, def]) => def.tier === next);
   return [
     { icon: 'heat', text: `Warmth +${TIERS[next].coreRadiusBonus - before.coreRadiusBonus} tiles` },
     ...of(BUILDINGS).map(([kind, { name }]) => ({ icon: kind, text: name })),
     ...of(UNITS).map(([kind]) => ({ icon: kind, text: capital(UNIT_PLURAL[kind as keyof typeof UNIT_PLURAL]) })),
     ...of(POWERS).map(([kind, { name }]) => ({ icon: kind, text: name })),
-    { icon: 'road', text: `Roads ${gains.speed} faster` },
-    { icon: 'park', text: `Parks ${gains.comfort} nicer` },
+    { icon: 'study', text: `${newStudies(next).length} new studies` },
   ];
 }
 
@@ -49,7 +47,7 @@ export function thriving(state: State): Condition[] {
   // One or two without do not make a hold unhappy.
   const most = people.length * 0.92;
   const spirits = people.length ? people.reduce((sum, { person }) => sum + person.morale, 0) / people.length : 0;
-  const food = state.stock.food / Math.max(1, people.length * FOOD_PER_PERSON_PER_DAY);
+  const food = state.stock.food / Math.max(1, people.length * mealSize(state));
   const days = Math.min(food, fuelLeft(state) / DAY_LENGTH);
   return [
     { name: 'People', value: `${people.length} of ${THRIVING.people}`, met: people.length >= THRIVING.people },

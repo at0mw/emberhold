@@ -1,4 +1,4 @@
-import { DAY_LENGTH, DOWNED } from '../shared/config';
+import { DAY_LENGTH, DOWNED, armourOf, lastsDowned, tendTime } from '../shared/config';
 import type { Fallen } from '../shared/types';
 import { buildingRect, distance, nodeRect, tileAt, type TileRect } from './geometry';
 import { homeOf, moveOut } from './homes';
@@ -19,7 +19,7 @@ const SNOW_HASTE = 1.75;
 
 export function hurtUnit(w: World, u: SimUnit, damage: number, cause: Fallen['cause'] = 'killed') {
   if (u.hp <= 0 || w.state.time < u.safeUntil) return;
-  u.hp -= damage;
+  u.hp -= cause === 'killed' ? damage * armourOf(w.state, u.kind) : damage;
   if (cause === 'killed') {
     u.lastHurt = w.state.time;
     alertAttack(w, { x: u.x, z: u.z });
@@ -43,7 +43,7 @@ function bailOut(w: World, u: SimUnit) {
 function goDown(w: World, u: SimUnit, cause: Fallen['cause']) {
   u.hp = 0;
   // A second fall so soon after the last leaves less time.
-  u.downed = DOWNED.seconds * (w.state.time < u.weakUntil ? WEAKENED_TIME : 1);
+  u.downed = lastsDowned(w.state) * (w.state.time < u.weakUntil ? WEAKENED_TIME : 1);
   u.weakUntil = w.state.time + DAY_LENGTH;
   u.downedBy = cause;
   u.tended = 0;
@@ -63,7 +63,7 @@ export function updateDowned(w: World) {
     if (u.downed === null) continue;
     if (u.attendedAt === w.state.time) {
       u.tended += DT;
-      if (u.tended >= DOWNED.tendTime) getUp(w, u);
+      if (u.tended >= tendTime(w.state)) getUp(w, u);
       continue;
     }
     u.tended = 0;

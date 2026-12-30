@@ -56,7 +56,7 @@ export function createErrands(state: Readonly<GameState>) {
       errands.delete(unit.id);
       if (unit.activity !== 'moving') return null;
       const target = findEntity(state, unit.targetId);
-      if (target) return { point: positionOf(target), text: target.type === 'enemy' ? 'Closing in' : `Off to the ${nameOf(target).toLowerCase()}` };
+      if (target) return { point: positionOf(target), text: target.type === 'enemy' ? 'Closing in' : `Off to the ${nameOf(target, state).toLowerCase()}` };
       return isSoldier(unit) && unit.job === null && unit.guard.post ? { point: unit.guard.post, text: 'Heading to their post' } : null;
     },
   };

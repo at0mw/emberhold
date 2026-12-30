@@ -1,5 +1,6 @@
-import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF } from '../shared/config';
-import type { Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
+import { ageNeeds, ageRefusal, hearthRefusal } from '../shared/ages';
+import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF, knows } from '../shared/config';
+import type { NextTier, Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { studyStatus } from './research';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
@@ -101,7 +102,7 @@ export function createSelection(context: HudContext): Component {
     const extra = building && building.progress >= 1 ? (building.kind === 'hearth' ? drawStages() : BUILDINGS[building.kind].beds ? drawBeds(building) : BUILDINGS[building.kind].farmSlots ? drawPlots(building) : building.outfitting.length || comingToChange(id).length ? drawOutfitting(building) : building.kind === 'core' ? drawNextAge() : null) : null;
 
     return {
-      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity, state.tier)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
+      nodes: [portrait, h('div', { class: 'details' }, h('h2', {}, nameOf(entity, state)), statusNode, hp.node, work?.node, surroundings?.node), ...(extra ? extra.nodes : [])],
       update() {
         const now = findEntity(state, id);
         if (!now || now.type === 'unit' || now.type === 'site' || now.type === 'plan' || now.type === 'burrow') return;
@@ -146,13 +147,13 @@ export function createSelection(context: HudContext): Component {
   function drawPlans(plans: Plan[]): Drawing {
     const [first] = plans;
     const counts = new Map<string, number>();
-    for (const { kind } of plans) { const name = planName(kind, state.tier); counts.set(name, (counts.get(name) ?? 0) + 1); }
+    for (const { kind } of plans) { const name = planName(kind, state); counts.set(name, (counts.get(name) ?? 0) + 1); }
     const status = h('p');
     const setStatus = setText(status);
     const cost = costEntries(plans.length > 1 ? totalCost(plans) : planCost(first.kind));
     return {
       nodes: [h('div', { class: 'portrait portrait--plan' }, icon(planIcon(first.kind))),
-        h('div', { class: 'details' }, h('h2', {}, plans.length > 1 ? `${plans.length} outlines` : planName(first.kind, state.tier)), status,
+        h('div', { class: 'details' }, h('h2', {}, plans.length > 1 ? `${plans.length} outlines` : planName(first.kind, state)), status,
           plans.length > 1 && h('p', {}, [...counts].map(([name, count]) => `${count} × ${name}`).join(', ')),
           h('div', { class: 'costs' }, ...cost.map(([kind, amount]) => h('span', { class: `cost res-${kind}` }, icon(kind), String(amount)))))],
       update() {
@@ -197,17 +198,25 @@ export function createSelection(context: HudContext): Component {
   function drawNextAge(): Drawing | null {
     const gifts = ageGifts(state.tier);
     if (!gifts.length) return null;
-    const next = (state.tier + 1) as 2 | 3;
+    const next = (state.tier + 1) as NextTier;
     const waiting = state.tierProgress === null;
     const prices = costEntries(TIERS[next].cost).map(([kind, amount]) => ({ kind, amount, node: h('span', { class: `cost res-${kind}` }, icon(kind), String(amount)) }));
     const advance = button({ class: 'plan-go hearth-raise', onclick: () => controller.upgradeTier() }, icon('upgrade'), 'Advance', h('kbd', {}, 'T'));
+    const { studies, deeds } = ageNeeds(state, next);
+    const line = () => { const mark = h('span', { class: 'need-mark' }), text = h('span', {}), node = h('li', {}, mark, text); return { node, met: setClass(node, 'is-met'), setMark: setText(mark), say: setText(text) }; };
+    const study = line(), feats = deeds.map(line);
+    const needs = waiting && (studies.wanted > 0 || deeds.length > 0) && h('div', { class: 'age-needs' }, h('h3', {}, 'It asks for'), h('ul', {}, study.node), h('p', {}, 'And any one of these'), h('ul', {}, ...feats.map(({ node }) => node)));
     return {
-      nodes: [h('div', { class: 'age-gifts' }, h('h3', {}, waiting ? `The ${TIERS[next].name} brings` : `On its way with the ${TIERS[next].name}`), h('ul', {}, ...gifts.map((gift) => h('li', {}, icon(gift.icon), gift.text))),
+      nodes: [...(needs ? [needs] : []), h('div', { class: 'age-gifts' }, h('h3', {}, waiting ? `The ${TIERS[next].name} brings` : `On its way with the ${TIERS[next].name}`), h('ul', {}, ...gifts.map((gift) => h('li', {}, icon(gift.icon), gift.text))),
         waiting && h('div', { class: 'hearth-next' }, h('div', { class: 'costs' }, ...prices.map(({ node }) => node)), advance))],
       update() {
         const poor = prices.filter(({ kind, amount }) => state.stock[kind] < amount);
         for (const price of prices) price.node.classList.toggle('is-missing', poor.includes(price));
-        advance.classList.toggle('is-poor', poor.length > 0);
+        advance.classList.toggle('is-poor', poor.length > 0 || ageRefusal(state, next) !== null);
+        const now = ageNeeds(state, next);
+        const show = (to: ReturnType<typeof line>, text: string, have: number, wanted: number) => { to.met(have >= wanted); to.setMark(have >= wanted ? '✓' : ''); to.say(wanted > 1 && have < wanted ? `${text}: ${have} so far` : text); };
+        show(study, `Study ${now.studies.wanted} things`, now.studies.have, now.studies.wanted);
+        now.deeds.forEach(({ text, have, wanted }, i) => show(feats[i], text, have, wanted));
       },
     };
   }
@@ -231,7 +240,7 @@ export function createSelection(context: HudContext): Component {
       update() {
         for (const { kind, amount, node } of prices) node.classList.toggle('is-missing', state.stock[kind] < amount);
         raise?.classList.toggle('is-poor', prices.some(({ kind, amount }) => state.stock[kind] < amount));
-        setWarning(raidWarning(state) ?? '');
+        setWarning(hearthRefusal(state) ?? raidWarning(state) ?? '');
       },
     };
   }
@@ -386,10 +395,10 @@ export function createSelection(context: HudContext): Component {
     const entities = things.filter((entity) => entity.type !== 'plan' && entity.type !== 'burrow');
     const shown = entities.slice(0, MAX_TILES).map((entity) => {
       const { id } = entity.value;
-      const node = button({ class: 'tile', label: nameOf(entity), onclick: (event) => controller.select([id], event.shiftKey) }, icon(entity.value.kind));
+      const node = button({ class: 'tile', label: nameOf(entity, state), onclick: (event) => controller.select([id], event.shiftKey) }, icon(entity.value.kind));
       const setHp = setVar(node, '--level');
       const cold = setClass(node, 'is-cold');
-      tooltips.attach(node, () => ({ title: nameOf(entity), body: 'Click to select. Shift-click to remove from the group.' }));
+      tooltips.attach(node, () => ({ title: nameOf(entity, state), body: 'Click to select. Shift-click to remove from the group.' }));
       return {
         node,
         update() {
@@ -401,7 +410,7 @@ export function createSelection(context: HudContext): Component {
       };
     });
     const counts = new Map<string, number>();
-    for (const entity of entities) counts.set(nameOf(entity), (counts.get(nameOf(entity)) ?? 0) + 1);
+    for (const entity of entities) counts.set(nameOf(entity, state), (counts.get(nameOf(entity, state)) ?? 0) + 1);
     const summary = [...counts].map(([name, count]) => `${count} ${count > 1 ? plural(name) : name}`).join(' · ');
     const more = entities.length - shown.length;
     return {
@@ -437,7 +446,7 @@ export function createSelection(context: HudContext): Component {
     if (def.farmSlots) {
       const free = freePlots(state, building);
       if (def.grows === 'wood' && building.workerIds.length) {
-        return building.pressing ? 'Pressing wood from food and coal to spare' : state.tier === 3 ? 'Growing. It presses wood once food and coal are plentiful' : 'Growing slow, steady wood';
+        return building.pressing ? 'Pressing wood from food and coal to spare' : knows(state, 'synthesis') ? 'Growing. It presses wood once food and coal are plentiful' : 'Growing slow, steady wood';
       }
       if (building.kind === 'mine') return building.workerIds.length ? `Bringing up steel. ${free ? `Room for ${free} more` : 'Every place is taken'}` : free === def.farmSlots ? 'Nobody is digging. It wants miners' : 'The miners are away';
       if (building.kind === 'study') return studyStatus(state, building);

@@ -1,5 +1,5 @@
 import { TIERS } from '../../shared/config';
-import type { BuildingKind, EnemyKind, Fallen, Person, SiteKind, SkillKind, Stockpile, Vec2 } from '../../shared/types';
+import type { NextTier, BuildingKind, EnemyKind, Fallen, Person, SiteKind, SkillKind, Stockpile, Vec2 } from '../../shared/types';
 import { CENTRE, distance } from '../geometry';
 import { sicknessDeath } from './later';
 import { bearing, buildings, capital, child, count, full, horde, list, names, number, ordinal, past, pronouns, sides } from './words';
@@ -340,13 +340,25 @@ export const hunger = (population: number) => [
   `The last of the food is gone, and ${number(population)} people went to bed talking about bread.`,
 ];
 
-export const age = (tier: 2 | 3) => (tier === 2 ? [
-  `The Core was opened up, relined and lit again, and it burns twice as bright. This is the start of the ${TIERS[2].name}.`,
-  `The ${TIERS[2].name} has begun. The snow drew back three paces all around, and people went out to stand where it had been.`,
-] : [
-  `The Core no longer burns so much as shines. The ${TIERS[3].name} has begun, and for the first time there are bare stones to sit on.`,
-  `The ${TIERS[3].name} has begun. The light from the Core went white, and the whole hold came outside to look at its own shadow.`,
-]);
+const AGES: Record<NextTier, string[]> = {
+  2: [
+    `The Core was opened up, relined and lit again, and it burns twice as bright. This is the start of the ${TIERS[2].name}.`,
+    `The ${TIERS[2].name} has begun. The snow drew back three paces all around, and people went out to stand where it had been.`,
+  ],
+  3: [
+    `Somebody hung a lamp over every door tonight, and nobody took them down again. They are calling it the ${TIERS[3].name}.`,
+    `The ${TIERS[3].name} has begun. For the first time the streets were lit just because it looked nice.`,
+  ],
+  4: [
+    `The Core no longer burns so much as shines. The ${TIERS[4].name} has begun, and for the first time there are bare stones to sit on.`,
+    `The ${TIERS[4].name} has begun. The light from the Core went white, and the whole hold came outside to look at its own shadow.`,
+  ],
+  5: [
+    `The sky lit up green over the Core, and stayed. The ${TIERS[5].name} has begun, and the children think it has always been like this.`,
+    `The ${TIERS[5].name} has begun. Nobody went to bed. They sat out on the walls and watched the winter give a little ground.`,
+  ],
+};
+export const age = (tier: NextTier) => AGES[tier];
 
 const FIRSTS: Record<BuildingKind, (at: Vec2, who: string | null) => string[]> = {
   core: () => ['The Core is lit.'],

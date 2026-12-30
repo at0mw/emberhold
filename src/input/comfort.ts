@@ -16,13 +16,6 @@ export const roadSpeed = (tier: Tier) => percent(PAVING.speed[tier]);
 export const amenityFacts = (kind: 'park' | 'tree', tier: Tier) =>
   [`+${Math.round(COMFORT[kind].amount * COMFORT.byTier[tier])} comfort nearby`, `Reaches ${COMFORT[kind].radius} tiles`];
 
-/** What the next age does to roads and greenery by itself, or null at the last. */
-export function nextAge(tier: Tier): { road: string; speed: string; comfort: string } | null {
-  if (tier === 3) return null;
-  const next = (tier + 1) as Tier;
-  return { road: PAVING.names[next], speed: percent(PAVING.speed[next]), comfort: percent(COMFORT.byTier[next] / COMFORT.byTier[tier]) };
-}
-
 /** Whether people spend their days or nights in a building, and so care what is outside it. */
 export const isLivedIn = (kind: BuildingKind) => {
   const { beds, farmSlots, outfits } = BUILDINGS[kind];

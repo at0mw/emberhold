@@ -2,6 +2,7 @@ import { playSfx } from '../audio';
 import { findCore, missingFor } from '../input/entities';
 import { bareVeins, RUNS_DEEP } from '../input/supplies';
 import { distance, HEARTH } from '../input/wilds';
+import { ageRefusal, nextTier } from '../shared/ages';
 import { BUILDINGS, DAY_LENGTH, MAX_POPULATION, POD, RESEARCH, researchRefusal, TIERS } from '../shared/config';
 import type { ResearchKind, ResourceKind } from '../shared/types';
 import type { Component, HudContext } from './context';
@@ -56,8 +57,9 @@ function hints({ state, controller, supplies }: HudContext): Hint[] {
   if (room > 0 && !pod.offer && !pod.incoming && pod.cooldown <= 0 && !missingFor(stock, POD.cost).length) {
     found.push({ id: 'pod', icon: 'pod', text: `${spell(room)} ${room === 1 ? 'bed is' : 'beds are'} free. Call a pod, and someone will come down to you.${why}`, action: { label: 'Call a pod', run: () => controller.callPod() } });
   }
-  if (tier < 3 && state.tierProgress === null) {
-    const next = TIERS[(tier + 1) as 2 | 3];
+  const after = nextTier(tier);
+  if (after !== null && state.tierProgress === null && ageRefusal(state, after) === null) {
+    const next = TIERS[after];
     const core = findCore(state);
     if (!missingFor(stock, next.cost).length && core) found.push({ id: 'age', icon: 'upgrade', text: `You have what the ${next.name} takes: a hotter Core, better roads and more to build.`, action: { label: 'See what it brings', run: () => controller.visit(core.id) } });
   }
@@ -70,7 +72,7 @@ function hints({ state, controller, supplies }: HudContext): Hint[] {
   }
   const tower = [...state.sites.values()].filter((site) => site.kind === 'tower' && site.found && site.progress < 1 && site.needsHearth <= state.hearth.stage).sort((a, b) => distance(a, HEARTH) - distance(b, HEARTH))[0];
   if (tower && population >= 8 && !state.weather.isNight) found.push({ id: 'tower', icon: 'tower', text: 'One of the old heat towers can be relit. Spring would come back to the land around it.', action: { label: 'Show me', run: () => controller.visit(tower.id) } });
-  if (tier === 3 && state.hearth.stage === 0 && !controller.goalsOpen && !people.some(({ activity }) => activity === 'downed')) {
+  if (tier >= BUILDINGS.hearth.tier && state.hearth.stage === 0 && !controller.goalsOpen && !people.some(({ activity }) => activity === 'downed')) {
     if (!missingFor(stock, BUILDINGS.hearth.cost).length && ![...state.buildings.values()].some(({ kind }) => kind === 'hearth')) found.push({ id: 'hearth', icon: 'hearth', text: 'There is enough in store to lay the foundations of a Great Hearth, a fire that needs no coal.', action: { label: 'Tell me more', run: () => { controller.goalsOpen = true; } } });
   }
   return found;

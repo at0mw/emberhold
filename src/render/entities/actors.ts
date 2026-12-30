@@ -108,6 +108,9 @@ export class Actors {
       v.pose.carrying = u.carrying && u.carrying.amount > 0 && u.activity !== 'farming' ? u.carrying.kind : null;
       v.pose.bright = knows(state, 'steelPicks');
       v.pose.sledge = knows(state, 'sledges');
+      v.pose.fur = knows(state, 'furCoats');
+      v.pose.satchel = knows(state, 'dressings');
+      v.pose.plate = knows(state, u.kind === 'walker' ? 'heavyWalkers' : 'breastplates');
       this.settle(u, v, state);
       v.frost = damp(v.frost, Math.min(1, Math.max(0, 1 - u.warmth / 60)), 3, frame.dt);
       this.breathe(v, frame.dt);
@@ -152,7 +155,7 @@ export class Actors {
       v = {
         id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, aloft: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
         person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null) * RANKS[e.rank ?? 0].hp, top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
-        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
+        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, fur: false, satchel: false, plate: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
         looks: '',
       };
       this.views.set(e.id, v);

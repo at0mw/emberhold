@@ -34,7 +34,7 @@ function party(kinds: UnitKind[], seed = 1, skill?: number) {
   return { h, b, crew };
 }
 const guns = (n: number): UnitKind[] => Array<UnitKind>(n).fill('rifleman');
-const ready = (h: Harness) => { h.state.tier = 3; h.state.deep.collapsed = DEEP.needs; };
+const ready = (h: Harness) => { h.state.tier = 4; h.state.deep.collapsed = DEEP.needs; };
 
 describe('collapsing a burrow', () => {
   it('takes a party, coal and steel, brings up what lives there, and shuts it for some nights', () => {
@@ -96,7 +96,7 @@ describe('the Hollow King', () => {
   it('is only called up by those who know how', () => {
     const { h, b, crew } = party(guns(3));
     expect(call(h, crew, b.id)).toContain('Fusion');
-    h.state.tier = 3;
+    h.state.tier = 4;
     expect(call(h, crew, b.id)).toContain('Collapse 3 more');
     expect(reason(h, { type: 'sealBurrows', sealed: true })).toContain('lives');
   });

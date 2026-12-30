@@ -1,3 +1,4 @@
+import { streetGrade } from '../../shared/config';
 import type { Camera, Scene, Vector2 } from 'three';
 import type { Session } from '../../shared/session';
 import type { GameEvent, GamePort } from '../../shared/types';
@@ -54,12 +55,12 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const effects = new Effects(fx, debris);
   const labels = new Labels(scene);
   const view = new View();
-  const upgrade = new Upgrade();
-  const buildings = new Buildings(pen, fx, effects, upgrade);
+  const upgrade = new Upgrade(), streets = new Upgrade(streetGrade);
+  const buildings = new Buildings(pen, fx, effects, upgrade, streets);
   const actors = new Actors(pen, fx, effects, buildings);
   const pod = new Pod(pen, fx, effects);
   const nodes = new Nodes(pen, fx);
-  const paving = new Paving(pen, fx, upgrade);
+  const paving = new Paving(pen, fx, streets);
   const sites = new Sites(pen, fx, labels, effects);
   const burrows = new Burrows(pen, fx, effects);
   const wildlife = new Wildlife(pen, fx);
@@ -96,6 +97,7 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
       camera.updateMatrixWorld();
       view.update(camera, session.paused ? 0 : realFrame.dt);
       upgrade.update(state, dt);
+      streets.update(state, dt);
 
       batch.begin();
       fx.begin();

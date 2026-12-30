@@ -1,7 +1,7 @@
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
-import { aged, wear } from './ages';
+import { aged, dress, wear } from './ages';
 import { chimneySmoke, foundation, lantern, part, snowdrift, window, type BuildingModel } from './model';
 
 /** The hall sits towards the back left, leaving a yard around the watchtower. */
@@ -107,7 +107,7 @@ export const armouryModel: BuildingModel = {
   draw(pen, { t, dt, on, open, fitting, fitProgress, tier }, fx) {
     const { look } = pen, { melt, warm } = look;
     look.warm = Math.max(warm, 0.22 * on * open);
-    wear(pen, 'armoury', tier).draw(`armoury.dress${tier}`);
+    dress(wear(pen, 'armoury', tier), 'armoury', tier);
     look.warm = warm;
     look.melt = Math.max(melt, open);
     wear(pen, 'armoury.roof', tier);

@@ -2,7 +2,7 @@ import {
   BackSide, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PMREMGenerator, PointLight, Scene,
   ShaderMaterial, SphereGeometry, Vector3, Vector4, type WebGLRenderer,
 } from 'three';
-import { BUILDINGS } from '../../shared/config';
+import { streetGrade, BUILDINGS } from '../../shared/config';
 import type { Building, BuildingKind, GameEvent, GameState, Vec2 } from '../../shared/types';
 import { isExplored } from '../entities/climate';
 import { fireIn, gutter } from '../embers';
@@ -142,7 +142,7 @@ export class Lighting {
       const { source, light } = glow;
       if (source) {
         const { spec, kind } = source, home = kind === 'habitat';
-        const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.3 : kind === 'park' ? 0.6 + state.tier * 0.4 : kind === 'burrow' ? 1 + 0.4 * Math.sin(elapsed * 2.6) : 1;
+        const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.17 : kind === 'park' ? 0.8 + streetGrade(state) * 0.22 : kind === 'burrow' ? 1 + 0.4 * Math.sin(elapsed * 2.6) : 1;
         light.position.set(source.x, home ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, source.z);
         light.color.copy(spec.colour);
         // Up close, lamplight rather than furnace light, so that faces and fabrics keep their own colours.

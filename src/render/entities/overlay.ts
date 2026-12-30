@@ -1,7 +1,7 @@
 import { linksOf, wallTiles } from './models/walls';
-import { BUILDINGS, COMFORT, DOWNED, FLARE, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS, isWall, buildingHp } from '../../shared/config';
+import { BUILDINGS, COMFORT, FLARE, lastsDowned, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS, isWall, buildingHp } from '../../shared/config';
 import type { Session } from '../../shared/session';
-import type { Building, BuildingKind, GamePort, GameState, Vec2 } from '../../shared/types';
+import type { NextTier, Building, BuildingKind, GamePort, GameState, Vec2 } from '../../shared/types';
 import { actorRadius, isEnemy, type Actors, type ActorView } from './actors';
 import { centreOf, type Buildings } from './buildings';
 import { LIGHT, Ring, Shape, type Fx, type RGB } from './core/fx';
@@ -25,7 +25,7 @@ const MAX_LINES = 8;
 const healthColour = (k: number): RGB => (k > 0.6 ? HP_GOOD : k > 0.3 ? HP_MID : HP_LOW);
 
 /** Radius of a building's heat zone as things stand. */
-const heatReach = (kind: BuildingKind, state: Readonly<GameState>): number => heatRadius(state, kind) + (kind === 'core' && state.tier > 1 ? TIERS[state.tier as 2 | 3].coreRadiusBonus : 0);
+const heatReach = (kind: BuildingKind, state: Readonly<GameState>): number => heatRadius(state, kind) + (kind === 'core' && state.tier > 1 ? TIERS[state.tier as NextTier].coreRadiusBonus : 0);
 
 /** In-world interface: rings, bars, ghosts, flags and the targeting reticle. */
 export class Overlay {
@@ -36,7 +36,7 @@ export class Overlay {
     /** People whose home is selected. */
     const family = new Set<number>();
     for (const id of session.selection) for (const resident of state.buildings.get(id)?.residentIds ?? []) family.add(resident);
-    for (const v of this.actors.views.values()) if (!v.hidden) this.actor(v, session, view, family.has(v.id), t);
+    for (const v of this.actors.views.values()) if (!v.hidden) this.actor(v, state, session, view, family.has(v.id), t);
     this.bonds(state, session, family, t, dt);
     for (const b of state.buildings.values()) this.building(b, state, session, t);
     this.node(state, session);
@@ -50,14 +50,14 @@ export class Overlay {
     }
   }
 
-  private actor(v: ActorView, session: Session, view: View, family: boolean, t: number): void {
+  private actor(v: ActorView, state: Readonly<GameState>, session: Session, view: View, family: boolean, t: number): void {
     const selected = session.selection.has(v.id), hover = session.hoverId === v.id || session.boxed.has(v.id), foe = isEnemy(v.kind);
     const r = (v.kind === 'child' ? 0.2 : actorRadius(v.kind)) + 0.16, ground = v.insideId === null ? v.lift + 0.04 : FLOOR + 0.03;
     const colour = foe ? FOE : v.kind === 'worker' || v.kind === 'child' ? OWN : SOLDIER;
     const lying = v.pose.action === 'sleep';
     if (selected && !lying) this.fx.decal(Ring.Solid, v.x, v.z, r + Math.sin(t * 4) * 0.015, colour, 1, 0.075, 0.9, ground);
     if ((hover || (family && !selected)) && !lying) this.fx.decal(Ring.Disc, v.x, v.z, r + 0.08, colour, selected ? 0.18 : 0.38, 0, 0.5, ground + 0.005);
-    if (v.downed !== null) return this.downed(v, v.downed, view, t);
+    if (v.downed !== null) return this.downed(v, v.downed, lastsDowned(state), view, t);
     let y = v.top + 0.16;
     const width = 0.62 + r * 0.45, health = v.hp / v.maxHp;
     if (selected || hover || (health < 0.999 && (v.sinceHit < RECENT || health < 0.5))) {
@@ -89,8 +89,8 @@ export class Overlay {
   }
 
   /** Somebody is dying in the snow: a ring running out, a cross that will not be ignored, a light to find them by. */
-  private downed(v: ActorView, seconds: number, view: View, t: number): void {
-    const left = Math.min(1, Math.max(0, seconds / DOWNED.seconds)), hurry = 1 - left;
+  private downed(v: ActorView, seconds: number, of: number, view: View, t: number): void {
+    const left = Math.min(1, Math.max(0, seconds / of)), hurry = 1 - left;
     const pulse = 0.5 + 0.5 * Math.sin(t * (4 + hurry * 8)), c: RGB = left > 0.45 ? [1.7, 0.42, 0.05] : [2.0, 0.1, 0.05];
     this.fx.decal(Ring.Arc, v.x, v.z, 0.95, c, 1, 0.13, 0.75, 0.05, left);
     this.fx.decal(Ring.Pool, v.x, v.z, 1.5, c, 0.12 + pulse * 0.22, 0, 0.3, 0.045);

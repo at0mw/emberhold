@@ -1,7 +1,8 @@
-import { ARBORETUM, BUILDINGS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, MINE, PAVING, POD, TIERS, toolFactor, UNITS, WOODS, buildingHp, isWall, wallGrade, WALL_MADE_OF } from '../shared/config';
-import type { BuildingKind, Cost, GameState, Outfit, ResourceKind, Tier } from '../shared/types';
+import { ageRefusal, nextTier, ROMAN, newStudies, hearthRefusal } from '../shared/ages';
+import { ARBORETUM, BUILDINGS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, PAVING, POD, TIERS, UNITS, WOODS, buildingHp, isWall, wallGrade, WALL_MADE_OF, knows, steelPerSecond, streetGrade } from '../shared/config';
+import type { NextTier, BuildingKind, Cost, GameState, Outfit, ResourceKind, Tier } from '../shared/types';
 import { playSfx } from '../audio';
-import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
+import { amenityFacts, isAmenity, roadSpeed } from './comfort';
 import type { Controller } from './controller';
 import { findHearth, hearthCost, raidWarning, stageWarmth } from './hearth';
 import { costEntries, missingFor } from './entities';
@@ -45,28 +46,28 @@ const ARMS = [['rifleman', 'T'], ['pyro', 'Y'], ['walker', 'U']] as const;
 const WORKERS = { food: 'farmer', wood: 'worker', steel: 'miner', knowledge: 'scholar' };
 const CHOOSE: Partial<Record<BuildingKind, string>> = { mine: 'Choose who digs here, strongest first.', study: 'Choose who sits down to study, best learners first.' };
 
-const tierLock = (required: Tier, current: Tier) => (required > current ? `Requires the ${TIERS[required as 2 | 3].name}` : null);
+const tierLock = (required: Tier, current: Tier) => (required > current ? `Requires the ${TIERS[required as NextTier].name}` : null);
 
 function buildingFacts(kind: BuildingKind, state: Readonly<GameState>): string[] {
-  const def = BUILDINGS[kind], { tier } = state, gun = gunOf(state, kind);
+  const def = BUILDINGS[kind], gun = gunOf(state, kind);
   const facts = [`${Math.round(buildingHp(state, kind))} hp`];
   if (kind === 'wall') facts.push(WALL_MADE_OF[wallGrade(state)], 'Leaves a gate wherever people would be shut in');
   if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${heatRadius(state, kind)}`, `${Math.round(coalPerSecond(state, kind) * 60)} coal/min`);
   if (gun) facts.push(`${Math.round(gun.damage / gun.cooldown)} dps`, `Range ${gun.range}`, ...(gun.splash ? ['Shots burst'] : gun.pierces ? ['Shots go through'] : []));
   if (def.farmSlots) facts.push(`Room for ${def.farmSlots} ${WORKERS[def.grows!]}s`);
-  if (kind === 'mine') facts.push(`About ${Math.round(MINE.steelPerSecond[tier] * toolFactor(state) * 60)} steel a minute each`, ...(tier < 3 ? [`${Math.round(MINE.steelPerSecond[3] * toolFactor(state) * 60)} in the Fusion Age`] : []), 'Goes on top of an iron vein, marked while you choose');
+  if (kind === 'mine') facts.push(`About ${Math.round(steelPerSecond(state) * 60)} steel a minute each`, 'Goes on top of an iron vein, marked while you choose');
   if (def.grows === 'wood') {
     const perMinute = (perSecond: number) => Math.round(perSecond * 60);
     facts.push(`About ${perMinute(ARBORETUM.woodPerSecond)} wood a minute each`,
-      `Fusion Age: up to ${perMinute(ARBORETUM.pressed)}, for ${costEntries(ARBORETUM.uses).map(([kind, amount]) => `${perMinute(amount)} ${kind}`).join(' and ')}, while there is plenty of both`,
-      `+${Math.round(COMFORT.arboretum.amount * COMFORT.byTier[tier])} comfort nearby`);
+      `${knows(state, 'synthesis') ? 'Pressed' : 'With Pressed wood'}: up to ${perMinute(ARBORETUM.pressed)}, for ${costEntries(ARBORETUM.uses).map(([kind, amount]) => `${perMinute(amount)} ${kind}`).join(' and ')}, while there is plenty of both`,
+      `+${Math.round(COMFORT.arboretum.amount * COMFORT.byTier[streetGrade(state)])} comfort nearby`);
   }
   if (def.needsHeat) facts.push('Needs heat');
   if (kind === 'hearth') facts.push(`Warms ${stageWarmth(1).radius} tiles around without coal`, `Can be raised ${HEARTH.stages - 1} times`);
   if (kind === 'barrier' || kind === 'wall') facts.push('Drag to draw a line');
   if (kind === 'tree') facts.push('Drag to plant a row');
-  if (isAmenity(kind)) facts.push(...amenityFacts(kind, tier), ...(tier < 3 ? ['Grows nicer by itself with each age'] : []));
+  if (isAmenity(kind)) facts.push(...amenityFacts(kind, streetGrade(state)), ...(streetGrade(state) < 5 ? ['Research makes every one of them nicer'] : []));
   return facts;
 }
 
@@ -95,7 +96,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
     BUILDABLE.forEach((kind) => {
       const def = BUILDINGS[kind];
       commands.push({
-        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state.tier), description: def.description,
+        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state), description: def.description,
         facts: buildingFacts(kind, state), cost: def.cost, missing: missingFor(state.stock, def.cost),
         locked: tierLock(def.tier, state.tier), active: session.placing?.kind === kind,
         run: () => controller.beginPlacing(kind),
@@ -173,22 +174,21 @@ export function commandsFor(controller: Controller): CommandSpec[] {
     commands.push({
       id: 'raiseHearth', slot: 0, hotkey: 'T', icon: 'upgrade', label: `Raise stage ${next}`,
       description: `Anyone with building work raises it.${raid ? ` ${raid}.` : ''}`, facts: [`Warmth reaches ${radius} tiles`, `+${heat}° beside it`, `${HEARTH.raiseTime}s of work for one builder`],
-      cost, missing: missingFor(state.stock, cost), locked: unfinished ?? (state.hearth.raising === null ? null : 'The next stage is already going up'),
+      cost, missing: missingFor(state.stock, cost), locked: unfinished ?? (state.hearth.raising === null ? hearthRefusal(state) : 'The next stage is already going up'),
       active: state.hearth.raising !== null, tone: 'tier', run: () => controller.raiseHearth(),
     });
   }
 
-  if (building.kind === 'core' && state.tier < 3) {
-    const next = (state.tier + 1) as 2 | 3;
+  const next = building.kind === 'core' ? nextTier(state.tier) : null;
+  if (next !== null) {
     const tier = TIERS[next];
-    const gains = nextAge(state.tier)!;
-    const unlocks = next === 2 ? 'Unlocks the Mech Workshop, Pyros and Orbital Flare.' : 'The Core burns hotter than it ever has.';
+    const before = state.tier === 1 ? { coreRadiusBonus: 0, coreHeatBonus: 0 } : TIERS[state.tier];
     commands.push({
       id: `tier:${next}`, slot: 3, hotkey: 'T', icon: 'upgrade', label: `Advance to the ${tier.name}`,
-      description: `${unlocks} Core heat reaches further.`,
-      facts: [`${tier.time}s`, `+${tier.coreRadiusBonus} heat radius`, `+${tier.coreHeatBonus}° heat`, `Every road becomes a ${gains.road.toLowerCase()}, ${gains.speed} faster on foot`, `Parks and trees give ${gains.comfort} more comfort`],
+      description: `${tier.brings} Core heat reaches further.`,
+      facts: [`${tier.time}s`, `+${tier.coreRadiusBonus - before.coreRadiusBonus} heat radius`, `+${tier.coreHeatBonus - before.coreHeatBonus}° heat`, `${newStudies(next).length} new things to study`],
       cost: tier.cost, missing: missingFor(state.stock, tier.cost),
-      locked: state.tierProgress === null ? null : 'Already advancing', active: state.tierProgress !== null, tone: 'tier',
+      locked: state.tierProgress === null ? ageRefusal(state, next) : 'Already advancing', active: state.tierProgress !== null, tone: 'tier',
       run: () => controller.upgradeTier(),
     });
   }
@@ -225,18 +225,18 @@ function hearthCommand(controller: Controller): CommandSpec {
   const raid = raidWarning(state);
   return {
     id: 'build:hearth', slot: slotOf('hearth'), hotkey: '⇧H', icon: 'hearth', label: name, description, cost, facts: [...buildingFacts('hearth', state), ...(raid ? [raid] : []), ...(later ? [`${later}, but can be outlined now`] : [])],
-    missing: session.planning ? [] : missingFor(state.stock, cost), locked: null, active: session.placing?.kind === 'hearth', tone: 'tier', badge: later ? 'Age III' : undefined, run: () => controller.beginPlacing('hearth'),
+    missing: session.planning ? [] : missingFor(state.stock, cost), locked: null, active: session.placing?.kind === 'hearth', tone: 'tier', badge: later ? `Age ${ROMAN[tier]}` : undefined, run: () => controller.beginPlacing('hearth'),
   };
 }
 
 function roadCommand({ session, game: { state }, pave }: Controller, slot: number): CommandSpec {
-  const next = nextAge(state.tier);
+  const grade = streetGrade(state), better = grade < 5 ? PAVING.names[(grade + 1) as Tier] : null;
   return {
-    id: 'pave', slot, hotkey: PAVING.hotkey, icon: 'road', label: PAVING.names[state.tier], cost: PAVING.cost,
+    id: 'pave', slot, hotkey: PAVING.hotkey, icon: 'road', label: PAVING.names[streetGrade(state)], cost: PAVING.cost,
     // What cannot be paid for yet simply waits.
     missing: [],
-    description: `Drag out a road, or hold Shift to fill a square. Your people walk ${roadSpeed(state.tier)} faster on it, the frozen no faster at all. Homes and workplaces are nicer for it.`,
-    facts: ['Price per tile', session.planning ? 'Only an outline until you say build' : 'Villagers lay it in moments', ...(next ? [`Next age: ${next.road.toLowerCase()}, ${next.speed} faster, by itself`] : [])],
+    description: `Drag out a road, or hold Shift to fill a square. Your people walk ${roadSpeed(streetGrade(state))} faster on it, the frozen no faster at all. Homes and workplaces are nicer for it.`,
+    facts: ['Price per tile', session.planning ? 'Only an outline until you say build' : 'Villagers lay it in moments', ...(better ? [`Research can turn every road into a ${better.toLowerCase()}`] : [])],
     locked: null, active: session.paving?.lift === false, run: () => pave(false),
   };
 }
@@ -294,7 +294,7 @@ function planningCommands(controller: Controller): CommandSpec[] {
       const later = tierLock(tier, state.tier);
       return {
         id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(hotkey), icon: kind, label: name, description, cost, missing: [], locked: null, active: session.placing?.kind === kind,
-        facts: [...buildingFacts(kind, state), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: later ? `Age ${'I'.repeat(tier)}` : undefined,
+        facts: [...buildingFacts(kind, state), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: later ? `Age ${ROMAN[tier]}` : undefined,
         run: () => controller.beginPlacing(kind),
       };
     }),

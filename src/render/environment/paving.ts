@@ -1,5 +1,5 @@
 import { DataTexture, NearestFilter, RGBAFormat, UnsignedByteType, Vector2, Vector3 } from 'three';
-import { BUILDINGS, MAP_SIZE } from '../../shared/config';
+import { BUILDINGS, MAP_SIZE, streetGrade } from '../../shared/config';
 import type { GameState } from '../../shared/types';
 import { Upgrade } from '../upgrade';
 
@@ -18,7 +18,7 @@ export class Paving {
   readonly uniforms;
   private readonly texels = new Uint8Array(MAP_SIZE * MAP_SIZE * 4);
   private readonly texture = new DataTexture(this.texels, MAP_SIZE, MAP_SIZE, RGBAFormat, UnsignedByteType);
-  private readonly upgrade = new Upgrade();
+  private readonly upgrade = new Upgrade(streetGrade);
   private readonly laid = new Uint8Array(MAP_SIZE * MAP_SIZE);
   private readonly built = new Uint8Array(MAP_SIZE * MAP_SIZE);
   /** How far each fresh tile has settled, 0..1. */
@@ -231,6 +231,26 @@ export const PAVING_GLSL = /* glsl */ `
     s.roughness = 0.66 + seed * 0.2;
   }
 
+  /** Pale flags swept clean, with a small lamp let into one here and there. */
+  void street(inout Paved s, vec2 p, bool square, vec3 edge, float px, float grain) {
+    cobbles(s, p, square, edge, px, grain);
+    s.colour = mix(s.colour, vec3(dot(s.colour, vec3(0.34))) * vec3(1.42, 1.2, 0.94), 0.72) * 1.12;
+    vec2 cell = floor(p), lamp = fract(p) - 0.5;
+    float lit = step(0.8, seeded(cell + 57.0)) * step(0.35, edge.x + 0.1);
+    float r = length(lamp);
+    s.colour = mix(s.colour, vec3(0.16, 0.12, 0.07), lit * smoothstep(0.1 + px, 0.085, r));
+    s.glow = vec3(1.0, 0.55, 0.2) * lit * (smoothstep(0.07 + px, 0.05, r) * 1.5 + exp(-r * 9.0) * 0.16) * mix(0.5, 1.0, uNight);
+  }
+
+  /** The causeway in pearl, with northern lights drifting along its seams. */
+  void shining(inout Paved s, float from) {
+    float warm = dot(s.glow, vec3(0.6));
+    s.colour = s.colour * vec3(2.6, 2.45, 2.75) + vec3(0.12, 0.11, 0.13);
+    s.roughness = 0.24;
+    vec3 sky = mix(vec3(0.2, 1.0, 0.62), vec3(0.55, 0.4, 1.0), 0.5 + 0.5 * sin(from * 0.35 - uTime * 0.5));
+    s.glow = mix(s.glow, sky * warm, 0.62) * 0.85;
+  }
+
   void causeway(inout Paved s, vec2 p, bool square, bool turned, vec3 edge, float px, float grain) {
     // Slabs a tile wide, halved along roads; squares are laid in pairs.
     vec2 at = square ? p / 2.0 : p * (turned ? vec2(1.0, 2.0) : vec2(2.0, 1.0));
@@ -276,12 +296,16 @@ export const PAVING_GLSL = /* glsl */ `
     bool square = texel.a > 0.5, turned = texel.b > 0.5;
     if (age < 1.5) boardwalk(s, p, turned, edge.x, px, rough);
     else if (age < 2.5) cobbles(s, p, square, edge, px, rough);
-    else causeway(s, p, square, turned, edge, px, rough);
+    else if (age < 3.5) street(s, p, square, edge, px, rough);
+    else {
+      causeway(s, p, square, turned, edge, px, rough);
+      if (age > 4.5) shining(s, from);
+    }
     // Raised a hand's breadth: the outer lip rolls over.
     s.lean += edge.yz * (1.0 - smoothstep(0.0, 0.05 + px, edge.x)) * 0.9;
 
     // Snow drifts in from the sides and lies in patches where it is cold; the causeway keeps itself clear.
-    float heated = step(2.5, age);
+    float heated = step(3.5, age);
     float creep = (broad - 0.36) * 0.62 + (rough - 0.5) * 0.12;
     float drift = smoothstep(0.03, -0.05, edge.x - creep * mix(0.15, 1.0, cold) * (1.0 - heated * 0.75));
     float patches = smoothstep(0.52, 0.72, broad * 0.75 + rough * 0.35 + (cold - 1.0) * 0.6 + uStorm * 0.12) * cold * (1.0 - heated) * (1.0 - pressed * 0.6);

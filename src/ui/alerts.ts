@@ -1,12 +1,12 @@
 import { toScreen, cameraAxes } from '../input/projection';
-import { nextAge } from '../input/comfort';
+import { ageName, newStudies } from '../shared/ages';
 import { costEntries } from '../input/entities';
 import { canAct, isSoldier, listWords, nameList } from '../input/people';
 import { preferences } from '../input/preferences';
 import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
 import { BUILDINGS, BURROWS, CLIMATE, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH, isWall } from '../shared/config';
-import type { GameEvent, SeasonKind, Site, SkillKind, Tier, Unit, Vec2 } from '../shared/types';
+import type { NextTier, GameEvent, ResearchKind, SeasonKind, Site, SkillKind, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
 import { fuelLeft, knownSeams } from '../input/fuel';
@@ -276,6 +276,11 @@ export function createAlerts(context: HudContext): Component {
     const loot = costEntries(site.loot ?? {}).filter(([, amount]) => amount > 0).map(([kind, amount]) => `+${Math.round(amount)} ${kind}`).join(', ');
     const text = site.kind === 'shelter' ? 'The old stove is lit. A warm stop, for good' : site.kind === 'tower' ? 'The tower burns again. Spring is coming to the land around it' : site.kind === 'mast' ? 'From the mast the land lies open for miles' : `${name} emptied`;
     toasts.show({ icon: site.kind, text: loot ? `${text}: ${loot}` : text, tone: 'warm', key: `done-${site.id}`, point: site, seconds: 9 });
+    const isFirst = [...state.sites.values()].filter(({ kind, progress }) => kind === site.kind && progress >= 1).length === 1;
+    for (const kind of isFirst ? (Object.keys(RESEARCH) as ResearchKind[]).filter((k) => RESEARCH[k].plans === site.kind) : []) {
+      const age = RESEARCH[kind].tier > state.tier ? ageName(RESEARCH[kind].tier) : null;
+      toasts.show({ icon: 'study', text: `Old plans, brought home: ${RESEARCH[kind].name} can be studied${age ? ` once the hold reaches the ${age}` : ' now'}`, tone: 'warm', key: `plans-${kind}`, seconds: 14 });
+    }
   }
 
   /** Fever goes round, so all who fell ill together are one line, and what helps with it. */
@@ -433,9 +438,9 @@ export function createAlerts(context: HudContext): Component {
         return banners.show({ key: 'research', title: RESEARCH[event.kind].name, subtitle: RESEARCH[event.kind].description, tone: 'warm', seconds: 5 });
       case 'tierUp':
         if (event.tier > 1) {
-          const gains = nextAge((event.tier - 1) as Tier)!;
-          banners.show({ key: 'tier', title: TIERS[event.tier as 2 | 3].name, subtitle: 'The Core burns hotter', tone: 'warm' });
-          toasts.show({ icon: 'road', text: `Every road is now a ${gains.road.toLowerCase()}, ${gains.speed} faster on foot. Parks and trees give ${gains.comfort} more comfort`, tone: 'warm', key: 'tier', seconds: 14 });
+          const { name, brings } = TIERS[event.tier as NextTier];
+          banners.show({ key: 'tier', title: name, subtitle: brings, tone: 'warm' });
+          toasts.show({ icon: 'study', text: `New to study: ${newStudies(event.tier).map((kind) => RESEARCH[kind].name).join(', ')}`, tone: 'warm', key: 'tier', seconds: 14 });
         }
         return;
       default:

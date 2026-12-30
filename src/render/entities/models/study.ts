@@ -1,7 +1,7 @@
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
-import { aged, wear } from './ages';
+import { aged, dress, shapeOf, wear } from './ages';
 import { DOME_FLOOR } from './greenhouse';
 import { chimneySmoke, foundation, lantern, melted, part, slight, snowdrift, window, type BuildingModel } from './model';
 
@@ -120,7 +120,7 @@ export const studyModel: BuildingModel = {
   },
   draw(pen, { t, dt, on, open, walls, tier, digging, seed }, fx) {
     const { look } = pen, { warm } = look;
-    wear(pen, 'study.base', tier).draw(`study.dress${tier}`);
+    dress(wear(pen, 'study.base', tier), 'study', tier);
     if (!pen.ghost) {
       look.warm = Math.max(warm, 0.18 * on);
       pen.draw('study.room');
@@ -129,7 +129,7 @@ export const studyModel: BuildingModel = {
     WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => wear(pen.save().rotY(angle), i ? 'study.wall' : 'study.front', tier).restore()));
     melted(pen, open, () => {
       wear(pen, 'study.roof', tier);
-      if (tier > 2) pen.draw('study.halo');
+      if (shapeOf(tier) > 2) pen.draw('study.halo');
       // Swings slowly from star to star while there is somebody to look through it.
       pen.save().move(0, 2.26, 0).rotY(seed * 6 + (digging ? Math.sin(t * 0.11 + seed * 9) * 2.2 : 0)).draw('study.telescope').restore();
     });

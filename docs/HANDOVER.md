@@ -17,9 +17,9 @@ Then open http://localhost:5181. If the folder is there already: `git fetch`, `g
 Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 8).
 
 ## Where it stopped
-On 30 December 2026: stage three, the Mine, the first part of research and the first part of walls are finished, with no work half done.
+On 30 December 2026: stage three, the Mine, research with the five ages, and the first part of walls are finished, with no work half done.
 
-- **Next:** let the owner try the walls and the Study, then the rest of round nine: more lines of research and the five ages.
+- **Next:** let the owner try the walls, the Study and the five ages (`feat/five-ages`), then stage eight, saves to go back to, together with stage five, hard nights.
 - **Last checks**, on a Mac: all 258 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. Five husks were watched attacking a manned wall; no whole raid has been.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
@@ -38,7 +38,8 @@ On 30 December 2026: stage three, the Mine, the first part of research and the f
 | `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. |
 | `feat/steel-mine` | Iron veins and the Mine, on top of `feat/what-lies-below`: built and tested, not yet played by the owner. Its Mine shortcut, Shift M, hides the big map; fixed on `feat/research` (now Shift I). |
 | `feat/research` | The Study and four lines of research, on top of `feat/steel-mine`: built and tested, not yet played by the owner. |
-| `feat/walls` | Solid walls, gates and the Walls line of research, on top of `feat/research`: built and tested, not yet played by the owner. Current work. |
+| `feat/walls` | Solid walls, gates and the Walls line of research, on top of `feat/research`: built and tested, not yet played by the owner. |
+| `feat/five-ages` | "Stage seven" below, on top of `feat/walls`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -51,7 +52,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 4. **Stage four: walls** (PLAN round seven). First part done; left are braces and heated faces. Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
-7. **Stage seven: research and five ages** (PLAN round nine). First part done: the Study, learning and four lines. The rest is to do. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
+7. **Stage seven: research and five ages** (PLAN round nine). Done: five ages, 25 studies in ten lines, plans found in the wilds; numbers and what was left out are in PLAN. Saves from before are converted (`fromThreeAges` in `src/sim/save.ts`). Played by bots and in staged situations only. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
 8. **Stage eight: saves to go back to** (PLAN round ten). Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode, One Fire, with a single save that is deleted when the hold falls. Suggested before or with stage five.
 9. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 

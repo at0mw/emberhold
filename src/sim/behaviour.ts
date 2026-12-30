@@ -1,4 +1,4 @@
-import { DAY_LENGTH, FOOD_PER_PERSON_PER_DAY, NIGHT_START } from '../shared/config';
+import { DAY_LENGTH, mealSize, NIGHT_START } from '../shared/config';
 import { delve } from './below';
 import { sendHelp, tend, updateDowned } from './casualties';
 import { answerAlarm, updateTroop } from './combat';
@@ -49,7 +49,7 @@ function eat(w: World) {
   const { state } = w;
   let mouths = 0;
   for (const u of state.units.values()) mouths += isAdult(u) ? 1 : 0.5;
-  state.stock.food = Math.max(0, state.stock.food - (mouths * FOOD_PER_PERSON_PER_DAY * (1 + WINTER.appetite * w.winter) * DT) / DAY_LENGTH);
+  state.stock.food = Math.max(0, state.stock.food - (mouths * mealSize(state) * (1 + WINTER.appetite * w.winter) * DT) / DAY_LENGTH);
   w.hungry = state.stock.food <= 0;
 }
 

@@ -1,4 +1,4 @@
-import { CLIMATE, DAY_LENGTH, NIGHT_START } from '../shared/config';
+import { CLIMATE, DAY_LENGTH, NIGHT_START, stormShare } from '../shared/config';
 import { smoothstep } from './geometry';
 import { seasonAt, seasonalChill, stormsAround, winterDepth } from './seasons';
 import { STORM_RAMP } from './tuning';
@@ -37,7 +37,7 @@ export function updateClimate(w: World) {
   weather.storm = storm;
   weather.timeUntilStorm = untilStorm;
   weather.ambient = CLIMATE.day + (CLIMATE.night - CLIMATE.day) * nightness
-    + seasonalChill(days) - storm * CLIMATE.stormDrop;
+    + seasonalChill(days) - storm * CLIMATE.stormDrop * stormShare(state);
 }
 
 function turnSeason(w: World, days: number) {

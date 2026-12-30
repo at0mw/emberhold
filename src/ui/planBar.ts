@@ -44,7 +44,7 @@ export function createPlanBar({ state, session, controller, tooltips }: HudConte
 
   const tally = () => {
     const counts = new Map<string, number>();
-    for (const { kind } of plans()) { const name = planName(kind, state.tier); counts.set(name, (counts.get(name) ?? 0) + 1); }
+    for (const { kind } of plans()) { const name = planName(kind, state); counts.set(name, (counts.get(name) ?? 0) + 1); }
     return [...counts].map(([name, number]) => `${number} × ${name}`).join(', ') || 'nothing yet';
   };
 

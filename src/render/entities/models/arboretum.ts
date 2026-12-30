@@ -2,7 +2,7 @@ import { FARM_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape, type RGB } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
-import { wear } from './ages';
+import { dress, wear } from './ages';
 import { DOME_FLOOR, domeShell } from './greenhouse';
 import { lantern, melted, part, tremble, type BuildingModel } from './model';
 
@@ -48,7 +48,7 @@ function interior(s: Sculpt): void {
   for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.22; for (let j = 0; j < 4; j++) s.group({ x: Math.cos(a) * 1.45, y, z: Math.sin(a) * 1.45, ry: j * 1.6 + i }, () => s.block(0.05, 0.24, 0.012, j % 2 ? C.leaf : C.leafLight, { y: 0.1, z: 0.06, rx: 0.6, taper: 0.3, glow: G }, 0.004)); }
 }
 
-/** At the front until the Fusion Age: next year's trees in pots, and what has been cut. */
+/** At the front until wood is pressed: next year's trees in pots, and what has been cut. */
 function nursery(s: Sculpt): void {
   const y = DOME_FLOOR;
   s.block(0.62, 0.05, 0.4, C.timberLight, { x: -1.0, y: y + 0.3, z: 0.95 }, 0.015).mirror((side) => s.box(0.05, 0.28, 0.34, C.timberDark, { x: -1.0 + side * 0.25, y: y + 0.14, z: 0.95 }));
@@ -59,7 +59,7 @@ function nursery(s: Sculpt): void {
   for (let i = 0; i < 6; i++) { const row = i < 3 ? 0 : i < 5 ? 1 : 2; s.cyl(0.075, 0.075, 0.6, 8, i % 2 ? 0x8a6a4a : 0x75573c, { x: 0.86 + (i - [0, 3, 5][row]) * 0.155 + row * 0.077, y: y + 0.075 + row * 0.13, z: 0.95, rx: Math.PI / 2 }); }
 }
 
-/** In the Fusion Age: fibre goes in green at one side, and comes out as planks at the other. */
+/** Once wood is pressed: fibre goes in green at one side, and comes out as planks at the other. */
 function press(s: Sculpt): void {
   const y = DOME_FLOOR;
   s.block(0.66, 0.1, 0.66, C.steelDark, { x: 1.0, y: y + 0.05, z: 0.92 }, 0.02);
@@ -92,9 +92,9 @@ export const arboretumModel: BuildingModel = {
     'arboretum.lamps': part((s) => { for (const { x, z } of SPOTS) lantern(s, { x: x * 0.42, y: 1.98, z: z * 1.1 }, 1.3); }),
     ...Object.fromEntries(TREES.map((tree, i) => [`arboretum.tree${i}`, part(tree)])),
   },
-  draw(pen, { t, dt, on, open, seed, tier, pressing }, fx) {
+  draw(pen, { t, dt, on, open, seed, tier, pressing, known }, fx) {
     const { look } = pen, { warm } = look;
-    wear(pen, 'arboretum.base', tier).draw(`greenhouse.dress${tier}`);
+    dress(wear(pen, 'arboretum.base', tier), 'greenhouse', tier);
     if (pen.ghost) { wear(pen, 'arboretum.frame', tier).draw('arboretum.glass'); return; }
     look.warm = Math.max(warm, 0.13 * on + 0.05 * open * on);
     pen.draw('arboretum.inside');
@@ -102,7 +102,7 @@ export const arboretumModel: BuildingModel = {
       const grown = 0.88 + hash(seed * 31 + i) * 0.16, sway = Math.sin(t * 0.8 + i * 1.9 + seed * 6) * 0.012 * on;
       pen.save().move(x, DOME_FLOOR + 0.1, z).rotZ(sway + (1 - on) * 0.05 * Math.sign(x)).rotY(seed * 20 + i).scale(grown, grown * (0.8 + 0.2 * on), grown).draw(`arboretum.tree${(i + Math.floor(seed * 4)) % TREES.length}`).restore();
     });
-    if (tier < 3) pen.draw('arboretum.nursery');
+    if (!(known.synthesis! >= 1)) pen.draw('arboretum.nursery');
     else {
       const stroke = (Math.sin(t * 2.2) * 0.5 + 0.5) * pressing;
       pen.draw('arboretum.press');
@@ -116,7 +116,7 @@ export const arboretumModel: BuildingModel = {
     look.warm = warm;
     melted(pen, open * 0.82, () => pen.draw('arboretum.lamps'));
     pen.draw('arboretum.kerb');
-    melted(pen, open, () => wear(pen, 'arboretum.frame', tier).draw('arboretum.glass'));
+    melted(pen, open, () => { wear(pen, 'arboretum.frame', tier).draw('arboretum.glass'); if (known.doubleGlass! >= 1) pen.save().scale(1, TALL, 1).draw('dome.ribs').restore(); });
     if (!fx || on < 0.05) return;
     const shut = 1 - open, p = { ...pen.at(0, 1.2, 0) };
     fx.glow(p.x, p.y, p.z, 2.8, LIGHT.amber, (0.1 + Math.sin(t * 1.3) * 0.012) * on * shut);

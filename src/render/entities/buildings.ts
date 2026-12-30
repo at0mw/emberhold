@@ -60,7 +60,7 @@ const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'd
 const HOVER_DELAY = 0.22;
 const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum', 'study']);
 /** What shows on them once it has been worked out. */
-const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation'], pylon: ['tallPylons', 'bankedFires'], turret: ['longBarrels', 'blastShells', 'piercingBolts'], wall: ['stoneWalls', 'platedWalls'], gate: ['stoneWalls', 'platedWalls'] };
+const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation', 'kitchens'], pylon: ['tallPylons', 'bankedFires', 'stormglass'], greenhouse: ['growLamps', 'doubleGlass'], arboretum: ['doubleGlass', 'synthesis'], mine: ['winches', 'borers'], turret: ['longBarrels', 'blastShells', 'piercingBolts'], wall: ['stoneWalls', 'platedWalls'], gate: ['stoneWalls', 'platedWalls'] };
 
 /** Someone of the hold about to go through a gate, or on their way through. */
 function isAnyoneAt(state: Readonly<GameState>, { x, z }: Vec2): boolean {
@@ -83,7 +83,12 @@ export class Buildings {
   /** Walls with somebody up on them. */
   private manned: ReadonlySet<number | null> = new Set();
 
-  constructor(private pen: Pen, private fx: Fx, private effects: Effects, private upgrade: Upgrade) {}
+  constructor(private pen: Pen, private fx: Fx, private effects: Effects, private upgrade: Upgrade, private streets: Upgrade) {}
+
+  /** Parks and trees grow with the streets, everything else with the age. */
+  private gradeOf(kind: BuildingKind, { tier }: Readonly<GameState>, { x, z }: Vec2): Tier {
+    return kind === 'core' ? tier : (kind === 'park' || kind === 'tree' ? this.streets : this.upgrade).tierAt(x, z);
+  }
 
   update(state: Readonly<GameState>, frame: Frame, session: Session, view: View): void {
     this.stamp++;
@@ -176,7 +181,7 @@ export class Buildings {
       const c = centreOf(b), on = b.operational ? 1 : 0;
       v = {
         id: b.id, kind: b.kind, ...c, hp: b.hp, sinceHit: 99, flash: 0, frost: built ? 1 - on : 0, warm: 0, low: false, built, seen: 0, opening: 0, wallsOpening: [0, 0, 0, 0], veil: 0, hovered: 0, finds: -1,
-        pose: { ...idlePose(b.kind === 'core' ? state.tier : this.upgrade.tierAt(c.x, c.z)), on, fire, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
+        pose: { ...idlePose(this.gradeOf(b.kind, state, c)), on, fire, heading: b.heading, walls: [0, 0, 0, 0], seed: hash(b.id) },
       };
       this.views.set(b.id, v);
     }
@@ -189,7 +194,7 @@ export class Buildings {
     v.low = fire < 0.7 || (v.low && fire < 1);
     p.fire = fire === 1 && p.fire > 0.995 ? 1 : damp(p.fire, fire, 3.5, dt);
     p.overdrive = damp(p.overdrive, BUILDINGS[b.kind].heat && b.operational ? overdrive : 0, 3, dt);
-    const tier = b.kind === 'core' ? state.tier : this.upgrade.tierAt(v.x, v.z);
+    const tier = this.gradeOf(b.kind, state, v);
     if (tier !== p.tier && built && RENEWS.has(b.kind)) this.effects.renewed(v, BUILDINGS[b.kind].size);
     p.tier = tier;
     const finds = SHOWS[b.kind]?.filter((kind) => knows(state, kind)).length ?? 0;

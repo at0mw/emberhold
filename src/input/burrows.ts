@@ -1,4 +1,5 @@
-import { answerOn, BURROWS, DAY_LENGTH, DEEP, TIERS } from '../shared/config';
+import { ageName } from '../shared/ages';
+import { answerOn, BURROWS, DAY_LENGTH, DEEP } from '../shared/config';
 import type { Burrow, GameState, Vec2 } from '../shared/types';
 import { isExplored } from './entities';
 import { distance } from './wilds';
@@ -23,7 +24,7 @@ export function answerTo({ weather: { day } }: State) {
 export function deepNeeds({ tier, deep }: State): string | null {
   const left = DEEP.needs - deep.collapsed;
   if (left > 0) return `Collapse ${count(left, 'more burrow')} to learn what is down there`;
-  return tier < DEEP.tier ? `It takes the craft of the ${TIERS[3].name} to go that deep` : null;
+  return tier < DEEP.tier ? `It takes the craft of the ${ageName(DEEP.tier)} to go that deep` : null;
 }
 export const canChallenge = (state: State) => state.mode !== 'peaceful' && !state.deep.beaten && state.deep.kingId === null && deepNeeds(state) === null;
 /** Whether a party could set to work on it. */

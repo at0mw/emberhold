@@ -10,7 +10,7 @@ import { icon } from './icons';
 type State = Readonly<GameState>;
 const LINES = Object.keys(RESEARCH_LINES) as ResearchLine[];
 const KINDS = Object.keys(RESEARCH) as ResearchKind[];
-const LINE_ICON: Record<ResearchLine, string> = { homes: 'habitat', heat: 'pylon', digging: 'labour', guns: 'turret', walls: 'wall' };
+const LINE_ICON: Record<ResearchLine, string> = { homes: 'habitat', heat: 'pylon', streets: 'road', domes: 'greenhouse', digging: 'labour', mines: 'mine', guns: 'turret', walls: 'wall', arms: 'rifleman', care: 'morale' };
 
 const doneWith = (state: State, kind: ResearchKind) => state.research.steps[kind] ?? 0;
 const studies = (state: State) => [...state.buildings.values()].filter(({ kind, progress }) => kind === 'study' && progress >= 1);

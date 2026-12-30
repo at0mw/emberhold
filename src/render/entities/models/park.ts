@@ -1,9 +1,9 @@
-import type { Tier } from '../../../shared/types';
 import { emitCount, LIGHT, Ring, Shape, type Fx, type RGB } from '../core/fx';
 import { C } from '../core/palette';
 import type { Pen } from '../core/parts';
 import { hash, type Put, type Sculpt } from '../core/sculpt';
-import { lantern, part, snowdrift, type BuildingModel } from './model';
+import { adorn, bracket, paper, ribbon, shapeOf } from './ages';
+import { lantern, part, slight, snowdrift, type BuildingModel } from './model';
 
 const LIGHTS = [C.amber, 0xff5a3a, C.gold, 0x6fd0ff, 0xff8ac0] as const;
 const BLOSSOM = [0xf7a8c4, 0xffc9d8, 0xf08fb2] as const;
@@ -134,6 +134,11 @@ const parkParts: BuildingModel['parts'] = {
     parkBench(s, { x: -0.98, y: 0.08, z: 0.34, ry: Math.PI / 2 }, C.brass, 0x7a4a30); parkBench(s, { x: 0.98, y: 0.08, z: -0.36, ry: -Math.PI / 2 }, C.brass, 0x7a4a30);
     s.ring(4, () => s.block(0.09, 0.42, 0.09, 0x323843, { x: 0.38, y: 0.26, z: 1.3 }, 0.02).block(0.095, 0.16, 0.095, C.gold, { x: 0.38, y: 0.38, z: 1.3, glow: 2.4 }, 0.02));
   }),
+  'park.lantern': slight((s) => {
+    blossomTree(s, 1.3, { x: 1.0, y: 0.08, z: 1.0, ry: 2 });
+    s.ring(4, (i) => { s.cyl(0.028, 0.04, 0.92, 6, C.timberDark, { y: 0.5, z: 0.98 }); bracket(s, { y: 0.94, z: 0.96 }, i % 2 ? C.lamp : 0xff9a5c); }, Math.PI / 4);
+  }),
+  'park.aurora': slight((s) => ribbon(s, 40, (k) => [Math.cos(k * Math.PI * 2) * 0.92, 1.55 + Math.sin(k * Math.PI * 6) * 0.09, Math.sin(k * Math.PI * 2) * 0.92], 0.026)),
   'park3.lights': part((s) => strings(s, 1.38, 1.8, 13, [C.amber, C.gold, C.lamp])),
   // Petals of blown glass around a captive ember.
   'park3.bloom': part((s) => {
@@ -148,13 +153,14 @@ export const parkModel: BuildingModel = {
   height: 1.7,
   parts: parkParts,
   draw(pen, { t, dt, tier, seed }, fx) {
-    pen.draw(`park${tier}`);
+    const shape = shapeOf(tier);
+    adorn(pen.draw(`park${shape}`), 'park', tier);
     const glow = pen.look.glow, twinkle = 0.88 + 0.12 * Math.sin(t * 2.3 + seed * 8);
-    if (tier > 1) {
+    if (shape > 1) {
       pen.look.glow = glow * twinkle;
-      pen.draw(`park${tier}.lights`);
+      pen.draw(`park${shape}.lights`);
     }
-    if (tier === 3) {
+    if (shape === 3) {
       const breath = 1 + Math.sin(t * 1.2) * 0.04;
       pen.save().move(0, 0.5, 0).rotY(t * 0.22).scale(breath).draw('park3.bloom').restore();
       pen.save().move(0, 0.86 + Math.sin(t * 1.5) * 0.05, 0).rotY(-t).draw('park3.ember').restore();
@@ -162,13 +168,13 @@ export const parkModel: BuildingModel = {
     pen.look.glow = glow;
     if (!fx) return;
     const p = { ...pen.at(0, 0, 0) };
-    fx.decal(Ring.Pool, p.x, p.z, 2.4 + tier * 0.7, LIGHT.amber, 0.07 + tier * 0.03);
-    if (tier === 1) {
+    fx.decal(Ring.Pool, p.x, p.z, 2.4 + shape * 0.7, LIGHT.amber, 0.07 + shape * 0.03);
+    if (shape === 1) {
       const f = { x: p.x + 0.1, z: p.z - 0.08 };
       fx.glow(f.x, 0.3, f.z, 0.8, LIGHT.ember, 0.4 + Math.sin(t * 9) * 0.04);
       for (let n = emitCount(9, dt); n > 0; n--) fx.spawn({ x: f.x + (Math.random() - 0.5) * 0.1, y: 0.22, z: f.z + (Math.random() - 0.5) * 0.1, vy: 0.6, life: 0.5, size: 0.11, grow: 0.3, color: LIGHT.gold, fade: LIGHT.ember, alpha: 0.7, shape: Shape.Flame });
       fx.glow(p.x + 1.21, 0.58, p.z + 0.98, 0.5, LIGHT.amber, 0.45); fx.glow(p.x - 0.17, 0.58, p.z + 1.2, 0.5, LIGHT.amber, 0.45);
-    } else if (tier === 2) {
+    } else if (shape === 2) {
       fx.glow(p.x, 0.7, p.z, 0.9, [0.4, 0.9, 1.3], 0.16);
       if (emitCount(1.5, dt)) fx.spawn({ x: p.x + (Math.random() - 0.5) * 0.7, y: 0.4 + Math.random() * 0.6, z: p.z + (Math.random() - 0.5) * 0.7, life: 0.7, size: 0.1, grow: 0.3, color: LIGHT.ice, alpha: 0.7, shape: Shape.Star });
     } else {
@@ -184,7 +190,7 @@ const STAR: readonly RGB[] = [LIGHT.gold, LIGHT.gold, LIGHT.white];
 /** Lights hung, by age. */
 const HUNG = [16, 34, 56] as const;
 
-function treeStar(pen: Pen, t: number, tier: Tier, seed: number, y: number, fx: Fx | null): void {
+function treeStar(pen: Pen, t: number, tier: 1 | 2 | 3, seed: number, y: number, fx: Fx | null): void {
   const pulse = 0.85 + 0.15 * Math.sin(t * 2 + seed * 7);
   pen.save().move(0, y, 0).rotY(t * 0.5).scale(0.7 + tier * 0.16).draw('tree.star').restore();
   if (!fx) return;
@@ -217,9 +223,12 @@ export const treeModel: BuildingModel = {
         s.ball(0.034, (i === 2 ? [C.amber, C.gold, C.lamp, 0xff8a5a] : LIGHTS)[k % (i === 2 ? 4 : 5)], { x: Math.cos(a) * w, y: y + h * (0.19 + f * 0.7), z: Math.sin(a) * w, glow: 2.7 }, 0);
       }
     })]))),
+    'tree.lantern': slight((s) => { for (let i = 0; i < 7; i++) { const f = i / 7, a = i * 2.4, w = 0.47 * (1 - f * 0.7); paper(s, { x: Math.cos(a) * w, y: 0.5 + f * 1.05, z: Math.sin(a) * w, sx: 0.62, sy: 0.62, sz: 0.62 }, i % 2 ? C.lamp : 0xff9a5c); } }),
+    'tree.aurora': slight((s) => ribbon(s, 44, (k) => { const a = k * Math.PI * 6, w = 0.56 * (1 - k * 0.84); return [Math.cos(a) * w, 0.45 + k * 1.3, Math.sin(a) * w]; }, 0.018)),
     'tree.star': part((s) => s.mirror((side) => { for (let i = 0; i < 5; i++) s.group({ rz: (i / 5) * Math.PI * 2 }, () => s.cone(0.032, 0.13, 4, C.gold, { y: 0.075, z: side * 0.004, glow: 2.8 })); })),
   },
-  draw(pen, { t, tier, seed }, fx) {
+  draw(pen, { t, tier: age, seed }, fx) {
+    const tier = shapeOf(age);
     pen.rotY(seed * 6.28).draw(`tree${tier}`);
     const { glow } = pen.look;
     for (const set of [0, 1]) {
@@ -227,6 +236,7 @@ export const treeModel: BuildingModel = {
       pen.draw(`tree${tier}.lights${set}`);
     }
     pen.look.glow = glow;
+    adorn(pen, 'tree', age);
     treeStar(pen, t, tier, seed, 1.42 + tier * 0.12 + (tier > 1 ? 0.14 : 0) + 0.1, fx);
   },
 };

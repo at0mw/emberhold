@@ -178,7 +178,7 @@ From the owner, playing with cannons and walls: raids are still a bit easy, and 
 - **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
 - **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
 
-## Round nine: research and five ages (first part built)
+## Round nine: research and five ages (built)
 From the owner: the ages run out far too soon for a game with no end, and the best thing about them, watching everything upgrade, might be better as something you research directly. Agreed: both. **Research improves one thing at a time; five ages are the rarer, bigger moments** when the whole hold changes.
 
 Measured before this round, 8 games played by the bot: 7 reached the last of today's three ages between day 9 and day 19, usually about day 14, or some 35 minutes at normal speed. The eighth had not by day 20.
@@ -206,30 +206,24 @@ The names are agreed with the owner; what each age opens is a first draft. Days 
 - **A few real choices.** Now and then two steps exclude each other for that hold, so the next hold can be different. Said clearly before choosing.
 - **No chore.** One thing is studied at a time, others can be lined up, and running out of ideas to study is announced once.
 
-**Built so far:** the Study, learning, the research panel (Shift R), and four short lines within today's three ages. Numbers in `RESEARCH`, rules in `src/sim/research.ts`.
+**Built:** the Study, learning, the research panel (Shift R) and 25 steps in ten lines. Numbers in `RESEARCH`, rules in `src/sim/research.ts`.
 
-| Line | First age | Furnace Age |
-|---|---|---|
-| Homes | Iron stoves | Thick walls |
-| Heat | Taller pylons | Banked fires |
-| Digging and hauling | Steel tools | Sledges |
-| Guns | Long barrels | *Either* Blast shells *or* Piercing bolts |
+| Line | Ember | Furnace | Lantern | Fusion | Aurora |
+|---|---|---|---|---|---|
+| Homes | Iron stoves | Thick walls | Proper kitchens | | |
+| Heat | Taller pylons | Banked fires | | | Storm rings (plans in a radio mast) |
+| Streets and parks | | Cobbled roads | Lamplit streets | Heated causeways | Shining ways |
+| Domes | | Grow lamps | Double glass | Pressed wood | |
+| Digging and hauling | Steel tools | Sledges | | | |
+| Mines | | Steam winches | | Deep borers | |
+| Care | Fur-lined coats | | Field dressings | | |
+| Armour | | Breastplates | | Heavy Walkers (plans in a frozen den) | |
+| Guns | Long barrels | *Either* Blast shells *or* Piercing bolts | | | |
+| Walls | | Stone walls | | Plated walls | |
 
-Still to come: the five ages, moving today's improvements out of the ages, the other lines below, and plans found by exploring.
+What an age asks for is in `TIERS`, and the words for it in `src/shared/ages.ts`: goods, so many things studied (5, 13, 21), and any one of its deeds. The Furnace Age asks for goods alone.
 
-First ideas, to be chosen from. Each line has a step or more in most ages:
-
-| Line | Steps, for example |
-|---|---|
-| Homes | Better stoves, thicker walls, glazed porches, homes that need no Core heat for a night |
-| Domes | Warmer glass, richer beds, double decks; later the Synthesiser |
-| Heat | Pylons that reach further, coal that lasts longer, pipes under the roads |
-| Digging and hauling | Better tools, sledges, deep seams, salvage from far wrecks |
-| Roads and parks | Cobbles, lamps, heated causeways, winter gardens |
-| Guns | Longer reach, faster fire, or *either* a wide blast *or* a piercing shot |
-| Walls | Palisade to stone to plate, braces, mending, heated faces |
-| Armour and Walkers | Warmer suits, better rifles, heavier Walkers |
-| Care | A proper sickbay, medicine, longer lives |
+Left out for now, to be added if they are missed: homes that need no Core heat for a night, pipes under the roads, a sickbay, wall braces and heated faces, lights that show raiders sooner.
 
 ### What moves
 - **Improvements that come with the age today** move to research: roads, comfort, and buildings changing one by one. The Core's own reach and heat stay with the age.
@@ -247,6 +241,13 @@ No list of research lasts for ever, and endless small numbers would be dull. Wha
 - **Saves.** Games in progress will not carry over unless they are converted; decide which before building.
 
 **How to know it works.** Bots of every style in `docs/HANDOVER.md` reach each age near the days above, none reaches Aurora before day 50, a small hold can still advance, and as many holds survive as before. Then a long game played by hand.
+
+**Measured** with bots over some 60 games of 40 to 66 days, against the same games before this round:
+
+- Furnace from day 4, Lantern usually by day 15 to 35, Fusion day 25 to 45, Aurora from day 61. None got to Aurora sooner in the last setting. Most holds are a little quicker to Lantern and Fusion than the aims above.
+- Ordinary and exploring holds survive as before (22 of 24 against 23 to day 40, counted before the last small changes to costs; and 20 of 20 against 19 to day 45), and lose fewer people.
+- Holds of about ten people survive as before (20 of 30 against 21), but few of these bots ever save the steel to advance. The rules let them. Round eight should make their nights less final.
+- A hold that never builds a Study stays in the Furnace Age.
 
 **To settle with the owner:** the looks of the ages, and which further lines of research to keep.
 

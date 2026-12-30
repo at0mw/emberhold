@@ -1,4 +1,4 @@
-import { ENEMIES, gunOf, UNITS, WALL_TOP, type Weapon } from '../shared/config';
+import { ENEMIES, gunOf, UNITS, WALL_TOP, type Weapon, strikeOf } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
 import { wallAhead, wallBetween, wallToMan } from './barriers';
 import { delve } from './below';
@@ -25,7 +25,7 @@ const DEFEND_SECONDS = 6;
 
 export function updateTroop(w: World, u: SimUnit, tick: number) {
   const { order } = u;
-  const weapon = weaponOf(u);
+  const weapon = weaponOf(w, u);
   if (order.type === 'attack') {
     const enemy = w.state.enemies.get(order.enemyId);
     if (enemy) engage(w, u, enemy, weapon);
@@ -76,14 +76,14 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
 export function answerAlarm(w: World, u: SimUnit, alarm: Vec2) {
   leaveShelter(u);
   u.planted = false;
-  if (standGuard(w, u, weaponOf(u), alarm) === 'relocated') u.alarm = { x: u.x, z: u.z };
+  if (standGuard(w, u, weaponOf(w, u), alarm) === 'relocated') u.alarm = { x: u.x, z: u.z };
 }
 
-function weaponOf(u: SimUnit): Weapon {
+function weaponOf(w: World, u: SimUnit): Weapon {
   const { damage, cooldown, ...weapon } = UNITS[u.kind].weapon!;
   const aim = marksmanship(u);
   if (u.onWall !== null) weapon.range += WALL_TOP.reach;
-  return { ...weapon, damage: damage * aim.damage, cooldown: cooldown * aim.cooldown };
+  return { ...weapon, damage: damage * aim.damage * strikeOf(w.state, u.kind), cooldown: cooldown * aim.cooldown };
 }
 
 /** Fights whatever comes near a post and otherwise stays there. */

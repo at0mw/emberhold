@@ -1,6 +1,6 @@
 import { occupancyOf } from './walls';
 import { MAP_SIZE, NODES } from '../shared/config';
-import type { NodeKind, ResourceNode } from '../shared/types';
+import type { ResearchKind, NodeKind, ResourceNode } from '../shared/types';
 import { buildingRect, eachTile, planRect, siteRect } from './geometry';
 import { recomputeHeat } from './heat';
 import { spreadAll } from './spring';
@@ -9,7 +9,9 @@ import { createRng } from './rng';
 import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
+/** The oldest that can still be read. */
+const OLDEST = 8;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
@@ -34,16 +36,30 @@ export function writeWorld(w: World): string {
   return `${header(checksum(world))}${world}}`;
 }
 
-/** Never throws: anything but an intact save of this version gives null. */
+/** Never throws: anything but an intact save of a version it knows gives null. */
 export function readWorld(text: string): World | null {
   try {
     const found = /^\{"game":"emberhold","version":(\d+),"check":(\d+),"world":/.exec(text);
-    if (!found || Number(found[1]) !== SAVE_VERSION || !text.endsWith('}')) return null;
+    if (!found || Number(found[1]) > SAVE_VERSION || Number(found[1]) < OLDEST || !text.endsWith('}')) return null;
     const body = text.slice(found[0].length, -1);
-    return checksum(body) === Number(found[2]) ? rebuild(JSON.parse(body, revive) as Saved) : null;
+    if (checksum(body) !== Number(found[2])) return null;
+    const saved = JSON.parse(body, revive) as Saved;
+    if (Number(found[1]) < 9) fromThreeAges(saved);
+    return rebuild(saved);
   } catch {
     return null;
   }
+}
+
+/** Before version 9 Fusion was the third age, and there was no Lantern Age before it. What ages gave by themselves then is worked out now, so nothing is lost. */
+function fromThreeAges({ state }: Saved) {
+  const grant = (...kinds: ResearchKind[]) => { for (const kind of kinds) state.research.steps[kind] = 1; };
+  if (state.tier > 1) grant('cobbles', 'winches');
+  // One on its way to Fusion has paid for it already.
+  const isUnderWay = state.tier === 2 && state.tierProgress !== null;
+  if (state.tier < 3 && !isUnderWay) return;
+  grant('lamplight', 'causeways', 'borers', 'synthesis');
+  state.tier = isUnderWay ? 3 : 4;
 }
 
 type Scalars = Pick<World, 'tick' | 'waves' | 'lanes' | 'events' | 'hearth' | 'fuelled' | 'hungry' | 'short' | 'saga' | 'fate' | 'seed' | 'heatDirty' | 'nextId' | 'lastAttackAlert' | 'lastFreezeAlert'>;
@@ -129,7 +145,7 @@ function unpackFlags(runs: number[], flags: Uint8Array) {
 }
 
 /** FNV-1a over the UTF-16 units of a text. */
-function checksum(text: string): number {
+export function checksum(text: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
   return hash >>> 0;

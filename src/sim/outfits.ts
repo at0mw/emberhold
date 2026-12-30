@@ -1,5 +1,5 @@
 import { BUILDINGS, DEMOLISH_REFUND, TIERS, UNITS } from '../shared/config';
-import type { Outfit } from '../shared/types';
+import type { NextTier, Outfit } from '../shared/types';
 import { buildingCentre, buildingRect, rectDistance, tileAt } from './geometry';
 import { approach, faceToward } from './movement';
 import { finishJob, freeFarmSlots, goIdle, isWork, setOrder } from './workers';
@@ -8,7 +8,7 @@ import { changeKind, credit, DT, missingResource, type SimBuilding, type SimUnit
 /** Sends people to change. Returns null on success or a player-facing reason. */
 export function orderEquip(w: World, people: SimUnit[], outfit: Outfit, buildingId?: number): string | null {
   const def = UNITS[outfit];
-  if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as 2 | 3].name}`;
+  if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as NextTier].name}`;
   const changing = people.filter((u) => u.kind !== outfit);
   if (changing.length === 0) return people.length > 1 ? `They are already ${def.name}s` : `${people[0].person.first} is already a ${def.name}`;
 

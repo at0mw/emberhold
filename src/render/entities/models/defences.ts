@@ -2,8 +2,8 @@ import { PlaneGeometry } from 'three';
 import { dying, emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
-import { aged, wear } from './ages';
-import { part, snowdrift, type BuildingModel } from './model';
+import { aged, dress, wear, ribbon } from './ages';
+import { part, slight, snowdrift, type BuildingModel } from './model';
 
 /** Heat Pylon: a coil mast with a ring of heat sliding up it. */
 export const pylonModel: BuildingModel = {
@@ -29,6 +29,7 @@ export const pylonModel: BuildingModel = {
     'pylon.box': part((s) => {
       s.ring(3, () => s.block(0.3, 0.34, 0.2, C.brick, { y: 0.22, z: 0.36 }, 0.03).box(0.15, 0.13, 0.02, C.ember, { y: 0.2, z: 0.47, glow: 2.4 }).block(0.34, 0.06, 0.24, C.brass, { y: 0.41, z: 0.36 }, 0.015), Math.PI / 3);
     }),
+    'pylon.sky': slight((s) => ribbon(s, 34, (k) => [Math.cos(k * Math.PI * 2) * 0.62, Math.sin(k * Math.PI * 6) * 0.09, Math.sin(k * Math.PI * 2) * 0.62], 0.028)),
     'pylon.ring': part((s) => { s.torus(0.34, 0.032, C.gold, { rx: Math.PI / 2, glow: 2.6 }, 22); }),
   },
   draw(pen, { t, dt, on: lit, fire, overdrive, seed, known }, fx) {
@@ -36,6 +37,7 @@ export const pylonModel: BuildingModel = {
     if (known.tallPylons! >= 1) pen.draw('pylon.crown');
     if (known.bankedFires! >= 1) pen.draw('pylon.box');
     const on = lit * fire;
+    if (known.stormglass! >= 1 && on > 0.1) pen.save().move(0, 2.7, 0).rotX(Math.sin(t * 0.4 + seed * 6) * 0.14).rotY(-t * 0.5).draw('pylon.sky').restore();
     const speed = 0.45 + overdrive * 0.9;
     const glow = pen.look.glow;
     for (const k of on > 0.1 ? [0, 0.5] : [0]) {
@@ -88,7 +90,7 @@ export const turretModel: BuildingModel = {
   },
   draw(pen, { heading, recoil, barrel, tier, known }) {
     wear(pen, 'turret.base', tier);
-    wear(pen.save().rotY(heading), 'turret.head', tier).draw(`turret.dress${tier}`);
+    dress(wear(pen.save().rotY(heading), 'turret.head', tier), 'turret', tier);
     for (const i of [0, 1]) {
       const kick = barrel === i ? recoil * 0.24 : 0;
       pen.save().move((i ? 1 : -1) * MUZZLE.x, MUZZLE.y, 0.28 - kick).draw(`turret.barrel.${tier}`);
@@ -117,7 +119,7 @@ export const barrierModel: BuildingModel = {
     'barrier.field': { geometry: new PlaneGeometry(1, 1).translate(0, 0.5, 0), surface: 'field' },
   },
   draw(pen, { on, tier }, fx) {
-    wear(pen, 'barrier', tier).draw(`barrier.dress${tier}`);
+    dress(wear(pen, 'barrier', tier), 'barrier', tier);
     if (!fx) return;
     const p = pen.at(0, 0, 0);
     fx.decal(Ring.Pool, p.x, p.z, 1.3, LIGHT.amber, 0.12 * on);

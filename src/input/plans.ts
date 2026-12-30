@@ -1,5 +1,5 @@
-import { ARBORETUM, BUILDINGS, PAVING, TIERS, WOODS } from '../shared/config';
-import type { BuildingKind, Cost, GameState, Plan, Tier, Vec2 } from '../shared/types';
+import { ARBORETUM, BUILDINGS, PAVING, TIERS, WOODS, knows, streetGrade } from '../shared/config';
+import type { NextTier, BuildingKind, Cost, GameState, Plan, Tier, Vec2 } from '../shared/types';
 import type { Stage } from '../shared/view';
 import type { Rect } from './boxSelect';
 import { costEntries, missingFor } from './entities';
@@ -9,18 +9,19 @@ type State = Readonly<GameState>;
 type Kind = Plan['kind'];
 
 /** What a building is called at an age. */
-export const buildingName = (kind: BuildingKind, tier: Tier) => (kind === 'arboretum' ? ARBORETUM.names[tier] : BUILDINGS[kind].name);
+type Known = Pick<Readonly<GameState>, 'research'>;
+export const buildingName = (kind: BuildingKind, state: Known) => (kind === 'arboretum' && knows(state, 'synthesis') ? ARBORETUM.pressedName : BUILDINGS[kind].name);
 
 const isTile = (kind: Kind): kind is 'paving' | 'sapling' => kind === 'paving' || kind === 'sapling';
 export const planSize = (kind: Kind) => (isTile(kind) ? 1 : BUILDINGS[kind].size);
 export const planCost = (kind: Kind): Cost => (kind === 'paving' ? PAVING.cost : kind === 'sapling' ? WOODS.cost : BUILDINGS[kind].cost);
-export const planName = (kind: Kind, tier: Tier) => (kind === 'paving' ? PAVING.names[tier] : kind === 'sapling' ? 'Sapling' : BUILDINGS[kind].name);
+export const planName = (kind: Kind, state: Known) => (kind === 'paving' ? PAVING.names[streetGrade(state)] : kind === 'sapling' ? 'Sapling' : buildingName(kind, state));
 export const planIcon = (kind: Kind) => (kind === 'paving' ? 'road' : kind);
 
 /** The age an outline has to wait for, or null when it could be built today. */
 export function ageNeeded(kind: Kind, tier: Tier): string | null {
   const needed = isTile(kind) ? 1 : BUILDINGS[kind].tier;
-  return needed > tier ? TIERS[needed as 2 | 3].name : null;
+  return needed > tier ? TIERS[needed as NextTier].name : null;
 }
 
 export function planCentre({ kind, tx, ty }: Plan): Vec2 {

@@ -1,4 +1,5 @@
-import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, GameState, NodeKind, Outfit, PowerKind, JobKind, ResearchKind, ResearchLine, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind, Vec2 } from './types';
+import type { DeedKind } from './ages';
+import type { NextTier, GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, GameState, NodeKind, Outfit, PowerKind, JobKind, ResearchKind, ResearchLine, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind, Vec2 } from './types';
 
 export const MAP_SIZE = 192;
 /** Waves gather out of the dark this far from the Core, wherever the map ends. */
@@ -48,7 +49,7 @@ export const answerOn = (day: number) => ({
 export const DEEP = {
   name: 'Hollow King',
   /** The age, and burrows collapsed before anyone knows what to do. */
-  tier: 3 as Tier, needs: 3,
+  tier: 4 as Tier, needs: 3,
   cost: { coal: 200, steel: 200 } as Cost, time: 30,
   /** Seconds between those it calls up to its side, and how many of them there may be at once. */
   callEvery: 10, court: 8,
@@ -103,6 +104,8 @@ export const HEARTH = {
     { wood: 300, steel: 300, coal: 200 }, { wood: 400, steel: 450, coal: 350 }, { wood: 550, steel: 650, coal: 500 }, { food: 500, wood: 800, steel: 900, coal: 800 },
   ] as Cost[],
   raiseTime: 120,
+  /** The age the last stage waits for. */
+  lastTier: 5 as Tier,
   /** By stages finished. Its heat needs no coal and outlasts the Core's fire. */
   heat: [0, 30, 38, 46, 54, 64], radius: [0, 12, 17, 23, 30, 40],
 };
@@ -184,9 +187,9 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   workshop: { name: 'Mech Workshop', description: 'Fits a pilot into a Warden walker. Needs heat.', hotkey: '8', size: 4, hp: 1100, cost: { wood: 200, steel: 200 }, buildTime: 40, tier: 2, needsHeat: true, outfits: ['worker', 'walker'] },
   park: { name: 'Park', description: 'Benches, lanterns and living green. Lifts the spirits of everyone nearby.', hotkey: '9', size: 3, hp: 200, cost: { wood: 70, steel: 10 }, buildTime: 14, tier: 1, needsHeat: false },
   tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
-  hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 3, needsHeat: false },
-  arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. In the Fusion Age it becomes a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
-  mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Digs faster with each age. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧I', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
+  hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 4, needsHeat: false },
+  arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. Research can turn it into a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
+  mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Research makes it dig faster. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧I', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
   study: { name: 'Study', description: 'A quiet room with desks for 3. People here work out better ways of doing things, one at a time, for the whole hold. Needs heat.', hotkey: '⇧U', size: 4, hp: 400, cost: { wood: 130 }, buildTime: 24, tier: 1, needsHeat: true, farmSlots: 3, grows: 'knowledge' },
   wall: { name: 'Wall', description: 'Solid to everybody, and far tougher than a Thermal Barrier, but it neither burns nor mends itself. Build it within reach of your guns: raiders gather in safety before one that nobody shoots from.', hotkey: '⇧K', size: 1, hp: 1400, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
   gate: { name: 'Gate', description: 'Opens for your people and nobody else. Weaker than the wall beside it, and raiders know it.', hotkey: '', size: 1, hp: 850, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
@@ -205,15 +208,15 @@ export const COMFORT = {
   /** At most, when the ground within 4 tiles is well paved. */
   paving: 4,
   most: 18,
-  byTier: { 1: 1, 2: 1.35, 3: 1.75 } as Record<Tier, number>,
+  byTier: { 1: 1, 2: 1.35, 3: 1.55, 4: 1.75, 5: 1.95 } as Record<Tier, number>,
 };
 /** Per tile. `speed` multiplies the walking speed of people (never the frozen); `names` are shown to the player. */
 export const PAVING = {
   hotkey: 'R', cost: { wood: 2 } as Cost,
   /** Seconds for an average villager to lay one tile. */
   layTime: 0.4,
-  speed: { 1: 1.25, 2: 1.4, 3: 1.6 } as Record<Tier, number>,
-  names: { 1: 'Boardwalk', 2: 'Cobbled road', 3: 'Heated causeway' } as Record<Tier, string>,
+  speed: { 1: 1.25, 2: 1.4, 3: 1.5, 4: 1.6, 5: 1.7 } as Record<Tier, number>,
+  names: { 1: 'Boardwalk', 2: 'Cobbled road', 3: 'Lamplit street', 4: 'Heated causeway', 5: 'Shining way' } as Record<Tier, string>,
 };
 
 /**
@@ -241,7 +244,7 @@ export const WOODS = {
 };
 /** Wood a second from each worker in an Arboretum. A Synthesiser presses more, from food and coal, whenever both are plentiful. */
 export const ARBORETUM = {
-  names: { 1: 'Arboretum', 2: 'Arboretum', 3: 'Synthesiser' } as Record<Tier, string>,
+  pressedName: 'Synthesiser',
   woodPerSecond: 0.42, pressed: 0.95, uses: { food: 0.16, coal: 0.14 } as Cost,
 };
 
@@ -368,10 +371,11 @@ export const FOOD_PER_PERSON_PER_DAY = 8;
  * Seams run out, but from the second age on a Depot within `reach` of one goes down after the rest: it then never gives out.
  * Below `dregs` of what it held, such a seam is dug at `pace` for the age. Steel for good comes from a Mine instead.
  */
-export const DEEP_DIGGING = { reach: 6, dregs: 0.15, pace: { 1: 0, 2: 0.55, 3: 0.85 } as Record<Tier, number> };
+export const DEEP_DIGGING = { reach: 6, dregs: 0.15, pace: { 1: 0, 2: 0.55, 3: 0.7, 4: 0.85, 5: 1 } as Record<Tier, number> };
 
 /** Steel each miner brings up, by age. Slower than stripping a wreck close by, but there is no carrying and no end to it. */
-export const MINE = { steelPerSecond: { 1: 0.45, 2: 0.6, 3: 0.8 } as Record<Tier, number> };
+/** Before winches, with them, and with borers. */
+export const MINE = { steelPerSecond: [0.55, 0.73, 0.91] as const };
 
 /** The Mine on a vein, finished or not. */
 export const mineOn = ({ buildings }: Readonly<GameState>, vein: Vec2) =>
@@ -382,9 +386,12 @@ export const GATHER = { carry: 15, perSecond: 1.7, farmFoodPerSecond: 0.55, repa
 export const EXTRA_BUILDER = 0.6;
 export const DEMOLISH_REFUND = 0.5;
 
-export const TIERS: Record<2 | 3, { name: string; cost: Cost; time: number; coreRadiusBonus: number; coreHeatBonus: number }> = {
-  2: { name: 'Furnace Age', cost: { food: 200, wood: 200, steel: 120 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6 },
-  3: { name: 'Fusion Age', cost: { food: 300, coal: 200, steel: 260 }, time: 60, coreRadiusBonus: 6, coreHeatBonus: 14 },
+/** Heat bonuses count from the first age, not from the one before. `studies` are finished researches, and any one of the `deeds` will do. */
+export const TIERS: Record<NextTier, { name: string; brings: string; cost: Cost; time: number; coreRadiusBonus: number; coreHeatBonus: number; studies: number; deeds: Partial<Record<DeedKind, number>> }> = {
+  2: { name: 'Furnace Age', brings: 'A working town, with forges for machines and finer weapons.', cost: { food: 200, wood: 200, steel: 120 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6, studies: 0, deeds: {} },
+  3: { name: 'Lantern Age', brings: 'A place worth living in: lit streets, gardens and warm glass.', cost: { food: 350, wood: 400, steel: 120 }, time: 50, coreRadiusBonus: 4, coreHeatBonus: 10, studies: 5, deeds: { winters: 1, people: 18, searched: 4, burrows: 1 } },
+  4: { name: 'Fusion Age', brings: 'White plate and clean fire. The Great Hearth can be begun.', cost: { food: 500, coal: 400, steel: 700 }, time: 60, coreRadiusBonus: 6, coreHeatBonus: 14, studies: 13, deeds: { winters: 3, people: 45, towers: 2, burrows: 4 } },
+  5: { name: 'Aurora Age', brings: 'Light in the sky. The Great Hearth can be finished.', cost: { food: 1200, wood: 1200, coal: 1200, steel: 1800 }, time: 80, coreRadiusBonus: 7, coreHeatBonus: 17, studies: 21, deeds: { winters: 5, towers: 8, king: 1 } },
 };
 
 export const POWERS: Record<PowerKind, { name: string; description: string; hotkey: string; cooldown: number; duration: number; tier: Tier; targeted: boolean }> = {
@@ -409,24 +416,41 @@ export interface ResearchDef {
   needs?: ResearchKind;
   /** A hold has one or the other, for good. */
   instead?: ResearchKind;
+  /** Cannot be thought of at home: the plans lie in places like this. Always an extra, never needed for an age. */
+  plans?: 'mast' | 'den';
 }
-export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: { name: 'Homes' }, heat: { name: 'Heat' }, digging: { name: 'Digging and hauling' }, guns: { name: 'Guns' }, walls: { name: 'Walls' } };
+export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: { name: 'Homes' }, heat: { name: 'Heat' }, streets: { name: 'Streets and parks' }, domes: { name: 'Domes' }, digging: { name: 'Digging and hauling' }, mines: { name: 'Mines' }, care: { name: 'Care' }, arms: { name: 'Armour' }, guns: { name: 'Guns' }, walls: { name: 'Walls' } };
 /** Applies to the whole hold at once, with nothing to upgrade building by building. */
 export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   stoves: { line: 'homes', name: 'Iron stoves', description: 'Habitats stay liveable in 10° more cold.', look: 'A tall iron flue on every home', cost: { wood: 120 }, work: 150, tier: 1 },
-  insulation: { line: 'homes', name: 'Thick walls', description: 'Habitats stay liveable in another 12° of cold.', look: 'Banked turf and timber around every home', cost: { wood: 260, steel: 60 }, work: 330, tier: 2, needs: 'stoves' },
+  insulation: { line: 'homes', name: 'Thick walls', description: 'Habitats stay liveable in another 12° of cold.', look: 'Banked turf and timber around every home', cost: { wood: 260, steel: 60 }, work: 400, tier: 2, needs: 'stoves' },
   tallPylons: { line: 'heat', name: 'Taller pylons', description: 'Heat Pylons reach 2 tiles further, for the same coal.', look: 'A second crown of coils on every pylon', cost: { wood: 110, coal: 40 }, work: 170, tier: 1 },
-  bankedFires: { line: 'heat', name: 'Banked fires', description: 'Every fire burns a fifth less coal.', look: 'Brick fire-boxes around the foot of every pylon', cost: { wood: 80, steel: 140 }, work: 340, tier: 2, needs: 'tallPylons' },
+  bankedFires: { line: 'heat', name: 'Banked fires', description: 'Every fire burns a fifth less coal.', look: 'Brick fire-boxes around the foot of every pylon', cost: { wood: 80, steel: 140 }, work: 420, tier: 2, needs: 'tallPylons' },
   steelPicks: { line: 'digging', name: 'Steel tools', description: 'Everyone chops, digs, mines and salvages 20% faster.', look: 'Bright steel heads on every tool', cost: { wood: 70, steel: 25 }, work: 160, tier: 1 },
-  sledges: { line: 'digging', name: 'Sledges', description: 'Everyone brings home half as much again each trip.', look: 'Sledges behind people hauling a load', cost: { wood: 220, steel: 80 }, work: 320, tier: 2, needs: 'steelPicks' },
+  sledges: { line: 'digging', name: 'Sledges', description: 'Everyone brings home half as much again each trip.', look: 'Sledges behind people hauling a load', cost: { wood: 220, steel: 80 }, work: 400, tier: 2, needs: 'steelPicks' },
   longBarrels: { line: 'guns', name: 'Long barrels', description: 'Autocannons reach 1.5 tiles further.', look: 'Longer barrels on every Autocannon', cost: { wood: 60, steel: 45 }, work: 170, tier: 1 },
-  blastShells: { line: 'guns', name: 'Blast shells', description: 'Autocannon shots burst, and hurt everything within 1.2 tiles. Best against packs.', look: 'Wide black muzzles', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'piercingBolts' },
-  piercingBolts: { line: 'guns', name: 'Piercing bolts', description: 'Autocannon shots hit 25% harder and go on through everything in line. Best against big ones.', look: 'Slim barrels between glowing rails', cost: { steel: 200, coal: 120 }, work: 340, tier: 2, needs: 'longBarrels', instead: 'blastShells' },
-  stoneWalls: { line: 'walls', name: 'Stone walls', description: 'Walls and gates take over twice as much before they fall.', look: 'Every palisade rebuilt in stone and iron', cost: { wood: 200, steel: 120 }, work: 320, tier: 2 },
-  platedWalls: { line: 'walls', name: 'Plated walls', description: 'Walls and gates take twice as much again. Made for great raids.', look: 'Lit steel plate along every wall', cost: { steel: 420, coal: 200 }, work: 520, tier: 3, needs: 'stoneWalls' },
+  blastShells: { line: 'guns', name: 'Blast shells', description: 'Autocannon shots burst, and hurt everything within 1.2 tiles. Best against packs.', look: 'Wide black muzzles', cost: { steel: 200, coal: 120 }, work: 430, tier: 2, needs: 'longBarrels', instead: 'piercingBolts' },
+  piercingBolts: { line: 'guns', name: 'Piercing bolts', description: 'Autocannon shots hit 25% harder and go on through everything in line. Best against big ones.', look: 'Slim barrels between glowing rails', cost: { steel: 200, coal: 120 }, work: 430, tier: 2, needs: 'longBarrels', instead: 'blastShells' },
+  stoneWalls: { line: 'walls', name: 'Stone walls', description: 'Walls and gates take over twice as much before they fall.', look: 'Every palisade rebuilt in stone and iron', cost: { wood: 200, steel: 120 }, work: 400, tier: 2 },
+  platedWalls: { line: 'walls', name: 'Plated walls', description: 'Walls and gates take twice as much again. Made for great raids.', look: 'Lit steel plate along every wall', cost: { steel: 420, coal: 200 }, work: 1000, tier: 4, needs: 'stoneWalls' },
+  kitchens: { line: 'homes', name: 'Proper kitchens', description: 'Nothing is wasted: everyone eats a fifth less.', look: 'A baking oven by every home', cost: { wood: 300, steel: 180 }, work: 700, tier: 3, needs: 'insulation' },
+  stormglass: { line: 'heat', name: 'Storm rings', description: 'Blizzards bring half the cold, and do half the harm.', look: 'A ribbon of light around every pylon', cost: { steel: 700, coal: 500 }, work: 1700, tier: 5, needs: 'bankedFires', plans: 'mast' },
+  cobbles: { line: 'streets', name: 'Cobbled roads', description: 'People walk 40% faster on roads. Parks and trees give a third more comfort.', look: 'Stone roads, and a fountain in every park', cost: { wood: 160, steel: 60 }, work: 360, tier: 2 },
+  lamplight: { line: 'streets', name: 'Lamplit streets', description: '50% faster on roads. Half as much comfort again as at the start.', look: 'Pale flags with lamps let in, and paper lanterns', cost: { wood: 320, coal: 160 }, work: 650, tier: 3, needs: 'cobbles' },
+  causeways: { line: 'streets', name: 'Heated causeways', description: '60% faster on roads, which keep themselves clear of snow. Parks bloom.', look: 'Dark slabs with warmth in the seams', cost: { steel: 420, coal: 300 }, work: 1100, tier: 4, needs: 'lamplight' },
+  skyways: { line: 'streets', name: 'Shining ways', description: '70% faster on roads. Nearly twice the comfort of the first parks.', look: 'Pearl roads, and northern lights over the parks', cost: { steel: 700, coal: 400 }, work: 1600, tier: 5, needs: 'causeways' },
+  growLamps: { line: 'domes', name: 'Grow lamps', description: 'Every dome gives a fifth more food.', look: 'Rose-coloured lamps over the beds', cost: { wood: 120, steel: 120 }, work: 400, tier: 2 },
+  doubleGlass: { line: 'domes', name: 'Double glass', description: 'Deep Winter takes nothing from the harvest any more.', look: 'A second set of ribs around every dome', cost: { wood: 200, steel: 260 }, work: 700, tier: 3, needs: 'growLamps' },
+  synthesis: { line: 'domes', name: 'Pressed wood', description: 'Every Arboretum becomes a Synthesiser, and turns spare food and coal into wood.', look: 'A press and a glowing vat under the glass', cost: { steel: 450, coal: 200 }, work: 1050, tier: 4, needs: 'doubleGlass' },
+  winches: { line: 'mines', name: 'Steam winches', description: 'Mines bring up a third more steel.', look: 'A boiler beside every winch house', cost: { wood: 140, coal: 120 }, work: 340, tier: 2 },
+  borers: { line: 'mines', name: 'Deep borers', description: 'Mines bring up another quarter more steel.', look: 'A lit drill in the head of every mine', cost: { steel: 480, coal: 260 }, work: 1000, tier: 4, needs: 'winches' },
+  furCoats: { line: 'care', name: 'Fur-lined coats', description: 'Everyone loses warmth a third more slowly out in the cold.', look: 'Pale fur at every collar', cost: { wood: 60, food: 90 }, work: 160, tier: 1 },
+  dressings: { line: 'care', name: 'Field dressings', description: 'The badly hurt hold on half as long again, and are back on their feet in half the time.', look: 'A white satchel at everyone’s hip', cost: { food: 250, wood: 150 }, work: 650, tier: 3, needs: 'furCoats' },
+  breastplates: { line: 'arms', name: 'Breastplates', description: 'Riflemen and pyros take a fifth less harm.', look: 'Bright steel on every chest', cost: { steel: 190, coal: 60 }, work: 400, tier: 2 },
+  heavyWalkers: { line: 'arms', name: 'Heavy Walkers', description: 'Warden Walkers hit a quarter harder and take a third less harm.', look: 'Thick shoulder plates and a wider cannon', cost: { steel: 600, coal: 240 }, work: 1100, tier: 4, needs: 'breastplates', plans: 'den' },
 };
 /** By how much. */
-const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25 };
+const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25, thriftyMeals: 0.8, lamps: 1.2, fur: 0.67, holdOn: 1.5, quickCare: 0.5, plate: 0.8, heavyPlate: 0.67, heavyHand: 1.25, calm: 0.5 };
 
 type Learned = { readonly research: Pick<GameState['research'], 'steps'> };
 export const knows = ({ research }: Learned, kind: ResearchKind) => (research.steps[kind] ?? 0) >= 1;
@@ -446,6 +470,24 @@ export function gunOf(state: Learned, kind: BuildingKind): Weapon | undefined {
   return knows(state, 'piercingBolts') ? { ...weapon, range, damage: weapon.damage * GAINS.bolt, pierces: true } : { ...weapon, range };
 }
 
+/** How far streets, parks and trees have come: an index into PAVING and COMFORT. */
+export const streetGrade = (state: Learned): Tier => (knows(state, 'skyways') ? 5 : knows(state, 'causeways') ? 4 : knows(state, 'lamplight') ? 3 : knows(state, 'cobbles') ? 2 : 1);
+/** Per miner, before tools. */
+export const steelPerSecond = (state: Learned) => MINE.steelPerSecond[knows(state, 'borers') ? 2 : knows(state, 'winches') ? 1 : 0] * toolFactor(state);
+export const mealSize = (state: Learned) => FOOD_PER_PERSON_PER_DAY * (knows(state, 'kitchens') ? GAINS.thriftyMeals : 1);
+/** Share of the harvest left when `dark` of it is lost to the season. */
+export const harvest = (state: Learned, dark: number) => (knows(state, 'growLamps') ? GAINS.lamps : 1) * (knows(state, 'doubleGlass') ? 1 : 1 - dark);
+/** Share of the cold that gets through a coat. */
+export const coatChill = (state: Learned) => (knows(state, 'furCoats') ? GAINS.fur : 1);
+/** Seconds the badly hurt have, and how long it takes to get them up. */
+export const lastsDowned = (state: Learned) => DOWNED.seconds * (knows(state, 'dressings') ? GAINS.holdOn : 1);
+export const tendTime = (state: Learned) => DOWNED.tendTime * (knows(state, 'dressings') ? GAINS.quickCare : 1);
+/** Share of a blow that gets through what somebody wears. */
+export const armourOf = (state: Learned, kind: UnitKind) => (kind === 'walker' ? (knows(state, 'heavyWalkers') ? GAINS.heavyPlate : 1) : climbsWalls(kind) && knows(state, 'breastplates') ? GAINS.plate : 1);
+export const strikeOf = (state: Learned, kind: UnitKind) => (kind === 'walker' && knows(state, 'heavyWalkers') ? GAINS.heavyHand : 1);
+/** Share of a blizzard that is felt. */
+export const stormShare = (state: Learned) => (knows(state, 'stormglass') ? GAINS.calm : 1);
+
 /** What walls are made of: 0 timber, 1 stone, 2 plate. */
 export const wallGrade = (state: Learned) => (knows(state, 'platedWalls') ? 2 : knows(state, 'stoneWalls') ? 1 : 0);
 const WALL_STRENGTH = [1, 2.3, 4.6];
@@ -460,11 +502,12 @@ export const letsThrough = (kind: BuildingKind) => kind === 'barrier' || kind ==
 export const buildingHp = (state: Learned, kind: BuildingKind) => BUILDINGS[kind].hp * (isWall(kind) ? WALL_STRENGTH[wallGrade(state)] : 1);
 
 /** Why a step cannot be lined up now, or null. */
-export function researchRefusal({ research: { steps, queue }, tier }: Pick<Readonly<GameState>, 'research' | 'tier'>, kind: ResearchKind): string | null {
-  const { needs, instead, tier: age } = RESEARCH[kind];
+export function researchRefusal({ research: { steps, queue }, tier, sites }: Pick<Readonly<GameState>, 'research' | 'tier' | 'sites'>, kind: ResearchKind): string | null {
+  const { needs, instead, tier: age, plans } = RESEARCH[kind];
   if ((steps[kind] ?? 0) >= 1) return 'Already known';
   if (instead && ((steps[instead] ?? 0) >= 1 || queue.includes(instead))) return `This hold chose ${RESEARCH[instead].name}`;
-  if (age > tier) return `Requires the ${TIERS[age as 2 | 3].name}`;
+  if (age > tier) return `Requires the ${TIERS[age as NextTier].name}`;
+  if (plans && ![...sites.values()].some((site) => site.kind === plans && site.progress >= 1)) return `The plans lie in a ${SITES[plans].name.toLowerCase()}, out in the wilds`;
   if (needs && (steps[needs] ?? 0) < 1 && !queue.includes(needs)) return `Needs ${RESEARCH[needs].name}`;
   return null;
 }

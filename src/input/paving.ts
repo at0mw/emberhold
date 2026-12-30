@@ -1,5 +1,5 @@
 import { playSfx } from '../audio';
-import { MAP_SIZE, PAVING, WORK_RADIUS } from '../shared/config';
+import { MAP_SIZE, PAVING, WORK_RADIUS, streetGrade } from '../shared/config';
 import type { CommandResult, Vec2 } from '../shared/types';
 import { roadSpeed } from './comfort';
 import type { Controller } from './controller';
@@ -76,7 +76,7 @@ export function createPaving(controller: Controller) {
     hint(): { text: string; bad: boolean } | null {
       const { paving } = session;
       if (!paving) return null;
-      const name = PAVING.names[state.tier].toLowerCase();
+      const name = PAVING.names[streetGrade(state)].toLowerCase();
       if (!anchor) {
         if (!paving.tiles.length) return null;
         if (problem) return { text: problem, bad: true };
@@ -90,7 +90,7 @@ export function createPaving(controller: Controller) {
       // Marks already waiting have first call on the stock.
       const spare = Math.max(0, Math.floor(state.stock[resource]) - outlined.size * price);
       const cost = count * price;
-      return { text: `${tiles}, ${cost} ${resource}. ${cost > spare ? `You have ${spare}, so the rest waits for more` : `Villagers lay it in moments, and walk ${roadSpeed(state.tier)} faster on it`}`, bad: false };
+      return { text: `${tiles}, ${cost} ${resource}. ${cost > spare ? `You have ${spare}, so the rest waits for more` : `Villagers lay it in moments, and walk ${roadSpeed(streetGrade(state))} faster on it`}`, bad: false };
     },
 
     track(ground: Vec2 | null, held: { shift: boolean; alt: boolean }) {

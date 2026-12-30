@@ -1,4 +1,4 @@
-import { DAY_LENGTH, DEEP, FOOD_PER_PERSON_PER_DAY, HEARTH, SEASONS, SITES, THRIVING } from '../shared/config';
+import { DAY_LENGTH, DEEP, mealSize, HEARTH, SEASONS, SITES, THRIVING } from '../shared/config';
 import type { GoalKind } from '../shared/types';
 import { coalDemand } from './heat';
 import type { World } from './world';
@@ -62,7 +62,7 @@ function wellbeing(w: World) {
   const most = population * 0.92;
   const parts = [
     share(population, people), share(housed, most), share(warm, most), share(spirits / population, morale), w.hungry ? 0 : 1,
-    share(stock.food, population * FOOD_PER_PERSON_PER_DAY * reserveDays), share(stock.coal, coalDemand(w) * DAY_LENGTH * reserveDays),
+    share(stock.food, population * mealSize(w.state) * reserveDays), share(stock.coal, coalDemand(w) * DAY_LENGTH * reserveDays),
   ];
   return Math.min(...parts) >= 1 ? 1 : parts.reduce((a, b) => a + b, 0) / parts.length * 0.99;
 }

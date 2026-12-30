@@ -2,7 +2,7 @@ import type { BuildingKind, GameState } from '../../../shared/types';
 import { emitCount, LIGHT, Ring, Shape } from '../core/fx';
 import { C } from '../core/palette';
 import { hash } from '../core/sculpt';
-import { aged, wear } from './ages';
+import { aged, dress, wear } from './ages';
 import { armouryModel } from './armoury';
 import { coreModel } from './core';
 import { barrierModel, pylonModel, turretModel } from './defences';
@@ -49,7 +49,7 @@ const depot: BuildingModel = {
     }),
   },
   draw(pen, { on, tier }, fx) {
-    wear(pen, 'depot', tier).draw(`depot.dress${tier}`);
+    dress(wear(pen, 'depot', tier), 'depot', tier);
     if (!fx) return;
     const p = pen.at(-0.26, 0.9, 0.35);
     fx.glow(p.x, p.y, p.z, 1.1, LIGHT.amber, 0.154 * on);

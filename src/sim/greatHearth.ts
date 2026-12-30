@@ -1,3 +1,4 @@
+import { hearthRefusal as waitsForAge } from '../shared/ages';
 import { BUILDINGS, HEARTH } from '../shared/config';
 import { buildingCentre } from './geometry';
 import { reach } from './goals';
@@ -23,6 +24,8 @@ export function raiseHearth(w: World): string | null {
   if (b.progress < 1) return 'The foundations are not finished yet';
   if (hearth.raising !== null) return 'The next stage is already going up';
   if (hearth.stage >= HEARTH.stages) return 'The Great Hearth is finished';
+  const early = waitsForAge(w.state);
+  if (early) return early;
   const cost = HEARTH.costs[hearth.stage - 1];
   const missing = missingResource(w, cost);
   if (missing) return `Not enough ${missing}`;

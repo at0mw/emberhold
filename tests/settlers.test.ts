@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, DAY_LENGTH, DOWNED, FAMILY, HOME_SLOTS, MAP_SIZE, NIGHT_START, POD, START_STOCK, UNITS } from '../src/shared/config';
 import type { Building, Command, Outfit, Person, Unit } from '../src/shared/types';
-import type { SimUnit } from '../src/sim/world';
+import { updateStory } from '../src/sim/story';
+import { addPerson, createWorld, type SimUnit } from '../src/sim/world';
 import { CENTRE, findSpot, harness, ids, nearestNode, raiders, type Harness } from './helpers';
 
 const DUSK = NIGHT_START * DAY_LENGTH;
@@ -340,6 +341,16 @@ describe('families', () => {
     h.state.stock.food = 5000;
     return h;
   };
+
+  it('tells of a birth even when a parent dies in the same moment', () => {
+    const w = createWorld(1);
+    const [mother, father] = [w, w].map((o) => addPerson(o, structuredClone(harness(1, false).state.founding![0].person), 'worker', { x: CENTRE, z: CENTRE + 6 }));
+    const child = addPerson(w, { ...mother.person, parentIds: [mother.id, father.id] }, 'child', father);
+    w.state.units.delete(father.id);
+    w.state.fallen.push({ id: father.id, person: father.person, outfit: 'worker', day: 1, cause: 'killed' });
+    updateStory(w, [{ type: 'born', unitId: child.id, at: { x: CENTRE, z: CENTRE } }]);
+    expect(w.state.story.filter((e) => e.kind === 'birth')).toHaveLength(1);
+  });
 
   it('pairs a woman and a man who came from elsewhere, houses them together and brings children', () => {
     const h = settled();

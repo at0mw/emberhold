@@ -6,6 +6,7 @@ import { warmthAt } from './climate';
 import { emitCount, LIGHT, Ring, Shape, type Fx } from './core/fx';
 import { C } from './core/palette';
 import { defaultLook, type Part, type Pen } from './core/parts';
+import { adorn, bracket, ribbon, shapeOf } from './models/ages';
 import { part, slight } from './models/model';
 import type { View } from './view';
 
@@ -37,6 +38,8 @@ export const pavingParts: Record<string, Part> = {
   'lamp.post3': part((s) => {
     s.block(0.2, 0.06, 0.2, 0x323843, { y: 0.03 }, 0.02).block(0.12, 0.74, 0.12, 0x272d37, { y: 0.4 }, 0.025).block(0.17, 0.05, 0.17, C.brass, { y: 0.8 }, 0.015);
   }),
+  'lamp.lantern': slight((s) => { s.ring(2, (i) => bracket(s, { y: 0.84, sx: 0.85, sy: 0.85, sz: 0.85 }, i ? 0xff9a5c : C.lamp), Math.PI / 2); }),
+  'lamp.aurora': slight((s) => ribbon(s, 18, (k) => [Math.cos(k * Math.PI * 4) * 0.12, 0.12 + k * 0.72, Math.sin(k * Math.PI * 4) * 0.12], 0.012)),
   'lamp.light3': part((s) => { s.ring(4, () => s.box(0.03, 0.46, 0.012, C.gold, { y: 0.45, z: 0.062, glow: 2.6 })).block(0.1, 0.07, 0.1, C.gold, { y: 0.86, glow: 2.8 }, 0.03); }),
 };
 
@@ -65,9 +68,9 @@ export class Paving {
     }
     const { pen, fx } = this;
     for (const lamp of this.lamps) {
-      const { x, z } = lamp, tier = this.upgrade.tierAt(x, z);
-      if (tier !== lamp.tier) {
-        lamp.tier = tier;
+      const { x, z } = lamp, age = this.upgrade.tierAt(x, z), tier = shapeOf(age);
+      if (age !== lamp.tier) {
+        lamp.tier = age;
         fx.burst(5, 0.7, 2, { x, y: 0.4, z, life: 0.8, size: 0.05, color: LIGHT.gold, fade: LIGHT.ember });
       }
       lamp.up = Math.min(1, lamp.up + dt / RISE);
@@ -77,7 +80,7 @@ export class Paving {
       pen.start(x, z, lamp.heading).scale(1, 1 - (1 - lamp.up) ** 3, 1).draw(`lamp.post${tier}`);
       const flicker = lamp.up < 1 ? lamp.up * lamp.up : tier === 3 ? 1 : 0.92 + 0.08 * Math.sin(t * 6.3 + x * 5) * Math.sin(t * 2.1 + z);
       pen.look.glow = flicker;
-      pen.draw(`lamp.light${tier}`);
+      adorn(pen.draw(`lamp.light${tier}`), 'lamp', age);
       const p = pen.at(0, tier === 1 ? 0.44 : tier === 2 ? 0.86 : 0.6, tier === 1 ? 0.15 : 0);
       fx.glow(p.x, p.y, p.z, 0.5 + tier * 0.07, LIGHT.amber, 0.42 * flicker);
       fx.decal(Ring.Pool, p.x, p.z, 1.5 + tier * 0.28, LIGHT.amber, (0.15 + tier * 0.02) * flicker, 0, 0.45, 0.02);
@@ -88,10 +91,10 @@ export class Paving {
   /** The causeway is hot: snow that lands on it leaves again as steam. */
   private steam(state: Readonly<GameState>, dt: number, view: View): void {
     const { upgrade } = this;
-    if ((upgrade.to < 3 && !upgrade.spreading) || !this.tiles.length) return;
+    if ((upgrade.to < 4 && !upgrade.spreading) || !this.tiles.length) return;
     for (let n = emitCount(Math.min(70, this.tiles.length * 0.4), dt); n > 0; n--) {
       const tile = this.tiles[Math.floor(Math.random() * this.tiles.length)], x = (tile % N) + Math.random(), z = Math.floor(tile / N) + Math.random();
-      if (upgrade.tierAt(x, z) < 3 || !view.sees(x, z, 1) || Math.random() < warmthAt(state, x, z)) continue;
+      if (upgrade.tierAt(x, z) < 4 || !view.sees(x, z, 1) || Math.random() < warmthAt(state, x, z)) continue;
       this.fx.spawn({ x, y: 0.06, z, vy: 0.28, life: 1.8 + Math.random(), size: 0.16, grow: 3, color: [0.74, 0.76, 0.82], alpha: 0.13, matter: 0.9, shape: Shape.Smoke, wind: 0.5 });
     }
   }

@@ -81,9 +81,21 @@ function flamer(s: Sculpt): void {
   s.cyl(0.075, 0.075, 0.5, 8, C.iron, { z: 0.42, rx: Math.PI / 2 }).cyl(0.13, 0.07, 0.2, 8, C.brass, { z: 0.76, rx: Math.PI / 2 }).cyl(0.1, 0.1, 0.02, 8, C.ember, { z: 0.865, rx: Math.PI / 2, glow: 2.8 });
 }
 
+/** What a soldier wears over the armour, by what the hold has worked out. */
+function outfit(pen: Pen, { plate, fur, satchel }: UnitPose): Pen {
+  if (plate) pen.draw('soldier.plate');
+  if (fur) pen.save().move(0, 0.42, 0).draw('fur').restore();
+  if (satchel) pen.draw('satchel');
+  return pen;
+}
+
 export const rifleman: UnitModel = {
   height: 1.3, strideLength: 1.25,
   parts: {
+    'soldier.plate': part((s) => {
+      s.block(0.44, 0.3, 0.1, 0xcfd8e0, { y: 0.29, z: 0.2, taper: 1.1 }, 0.04).block(0.06, 0.26, 0.03, C.brass, { y: 0.29, z: 0.255 }, 0.01);
+      s.mirror((side) => s.block(0.25, 0.09, 0.3, 0xcfd8e0, { x: side * 0.32, y: 0.48, rz: side * -0.18 }, 0.035));
+    }),
     'rifleman.leg': part((s) => {
       s.block(0.18, 0.28, 0.2, C.armour, { y: -0.12 }, 0.05).block(0.19, 0.14, 0.09, C.armourLight, { y: -0.18, z: 0.08 }, 0.03).block(0.2, 0.15, 0.28, C.iron, { y: -0.32, z: 0.03 }, 0.05);
     }),
@@ -111,16 +123,16 @@ export const rifleman: UnitModel = {
   },
   draw(pen, pose, fx) {
     const { t, stride, pace, action, recoil, seed } = pose;
-    const free = stance(pen, pose, 'rifleman.leg', 0.12);
+    const free = stance(pen, pose, 'rifleman.leg', 0.12), body = () => outfit(pen.draw('rifleman.body'), pose);
     if (pose.slung && !free) {
       const work = duty(pose), { lean, sway = 0, nod = 0 } = work;
-      pen.rotX(lean).rotY(Math.sin(stride) * 0.1 * pace + sway).draw('rifleman.body');
+      pen.rotX(lean).rotY(Math.sin(stride) * 0.1 * pace + sway); body();
       pen.save().move(-0.3, -0.12, -0.46).rotZ(-0.62).rotX(-Math.PI / 2).draw('rifleman.slung').restore();
       soldierHead(pen, pose.who!, 'rifleman.helmet', pose, nod - lean * 0.5);
       return workingArms(pen, pose, work, 'rifleman.arm', 0.31, fx);
     }
     const aiming = action === 'attack';
-    pen.rotX(0.06 + 0.08 * pace - recoil * 0.12).rotY(aiming ? 0.12 : Math.sin(stride) * 0.1 * pace).draw('rifleman.body');
+    pen.rotX(0.06 + 0.08 * pace - recoil * 0.12).rotY(aiming ? 0.12 : Math.sin(stride) * 0.1 * pace); body();
     soldierHead(pen, pose.who!, 'rifleman.helmet', pose);
     if (free) return freeArms(pen, pose, 'rifleman.arm', 0.31);
     const sway = Math.sin(t * 1.6 + seed * 6) * 0.03;
@@ -163,7 +175,7 @@ export const pyro: UnitModel = {
     const free = stance(pen, pose, 'pyro.leg', 0.15, 0.65);
     if (pose.slung && !free) {
       const work = duty(pose), { lean, sway = 0, nod = 0 } = work;
-      pen.rotX(lean * 0.9).rotY(sway).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body');
+      pen.rotX(lean * 0.9).rotY(sway).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body'); outfit(pen, pose);
       // Its pilot light is out.
       pen.save().move(-0.42, 0.02, -0.53).rotZ(-1.05).rotX(-Math.PI / 2).draw('pyro.slung').restore();
       pen.save().move(0, 0.05, 0);
@@ -172,7 +184,7 @@ export const pyro: UnitModel = {
       return workingArms(pen, pose, work, 'pyro.arm', 0.38, fx);
     }
     const aiming = action === 'attack';
-    pen.rotX(0.05 + pace * 0.06).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body').move(0, 0.05, 0);
+    pen.rotX(0.05 + pace * 0.06).rotZ(Math.sin(stride) * 0.07 * pace).draw('pyro.body'); outfit(pen, pose).move(0, 0.05, 0);
     soldierHead(pen, pose.who!, 'pyro.helmet', pose);
     pen.move(0, -0.05, 0);
     if (free) return freeArms(pen, pose, 'pyro.arm', 0.38);
@@ -219,6 +231,11 @@ export const walker: UnitModel = {
       });
       s.block(0.6, 0.5, 0.24, C.steelDark, { y: 0.68, z: -0.48 }, 0.08).box(0.36, 0.05, 0.03, C.ember, { y: 0.8, z: -0.61, glow: 2.2 }).box(0.36, 0.05, 0.03, C.ember, { y: 0.66, z: -0.61, glow: 2.2 });
     }),
+    'walker.plate': part((s) => {
+      s.mirror((side) => s.block(0.46, 0.16, 0.74, 0xd9dfe6, { x: side * 0.76, y: 1.12, rz: side * -0.2 }, 0.05).block(0.09, 0.5, 0.72, 0xd9dfe6, { x: side * 0.97, y: 0.84, rz: side * -0.12 }, 0.03).box(0.02, 0.05, 0.6, C.gold, { x: side * 1.025, y: 0.92, rz: side * -0.12, glow: 1.8 }));
+      s.mirror((side) => s.block(0.3, 0.3, 0.1, 0xd9dfe6, { x: side * 0.36, y: 0.92, z: 0.46, rz: side * 0.12 }, 0.03));
+    }),
+    'walker.muzzle': part((s) => { s.cyl(0.24, 0.2, 0.3, 12, 0xd9dfe6, { y: -0.22, z: 1.1, rx: Math.PI / 2 }).torus(0.22, 0.03, C.gold, { y: -0.22, z: 1.25, glow: 1.6 }, 16); }),
     'walker.sash': part((s) => { s.mirror((side) => s.block(0.35, 0.07, 0.535, 0xffffff, { x: side * 0.695, y: 0.77, rz: side * -0.12, tinted: true }, 0.02)); }),
     // Siege cannon, origin at the shoulder, pointing forward.
     'walker.cannon': part((s) => {
@@ -242,10 +259,13 @@ export const walker: UnitModel = {
     }
     pen.rotZ(Math.sin(stride) * 0.05 * pace).rotX(0.03 - recoil * 0.13).rotY(Math.sin(stride) * 0.06 * pace).move(0, Math.sin(t * 1.5 + seed) * 0.012, 0).draw('walker.torso');
     pen.tint(pose.who!.coat).draw('walker.sash');
+    if (pose.plate) pen.draw('walker.plate');
     pen.save().move(0, 0.86, 0.0);
     soldierHead(pen, pose.who!, 'rifleman.helmet', pose);
     pen.restore();
-    pen.save().move(-0.78, 0.86, 0.05 - recoil * 0.26).rotX(-recoil * 0.1).draw('walker.cannon').restore();
+    pen.save().move(-0.78, 0.86, 0.05 - recoil * 0.26).rotX(-recoil * 0.1).draw('walker.cannon');
+    if (pose.plate) pen.draw('walker.muzzle');
+    pen.restore();
     pen.save().move(0.78, 0.8, 0).rotX(-0.25 + Math.sin(stride) * 0.35 * pace).draw('walker.fist').restore();
     if (!fx) return;
     let p = pen.at(0, 0.6, 0.6);

@@ -50,7 +50,7 @@ describe('raids', () => {
     expect(headcount(gather(w, 'raid', 3))).toBeLessThanOrEqual(12);
     const poor = strengthOf(w), few = headcount(gather(w, 'raid', 20));
     Object.assign(w.state.stock, { food: 3000, wood: 3000, coal: 3000, steel: 3000 });
-    w.state.tier = 3;
+    w.state.tier = 5;
     expect(strengthOf(w)).toBeGreaterThan(poor);
     expect(headcount(gather(w, 'raid', 20))).toBeGreaterThan(few);
     w.waves.pressure = 50;
@@ -219,7 +219,7 @@ describe('great works', () => {
   it('raises the Great Hearth stage by stage, one at a time, each paid for and answered by a great raid', () => {
     const h = harness(1, true, true);
     expect(h.sim.dispatch({ type: 'raiseHearth' }).ok).toBe(false);
-    h.state.tier = 3;
+    h.state.tier = 4;
     h.state.explored.fill(1);
     Object.assign(h.state.stock, { wood: 5000, steel: 5000 });
     expect(h.sim.dispatch({ type: 'build', kind: 'hearth', ...findSpot(h.sim, 'hearth', 8)!, workerIds: h.units('worker').map((u) => u.id) }).ok).toBe(true);
@@ -230,6 +230,10 @@ describe('great works', () => {
     expect(h.sim.dispatch({ type: 'demolish', buildingId: b.id }).ok).toBe(false);
     for (let stage = 2; stage <= HEARTH.stages; stage++) {
       Object.assign(h.state.stock, { food: 5000, wood: 5000, coal: 5000, steel: 5000 });
+      if (stage === HEARTH.stages) {
+        expect(h.sim.dispatch({ type: 'raiseHearth' })).toMatchObject({ ok: false, reason: 'The last stage waits for the Aurora Age' });
+        h.state.tier = 5;
+      }
       expect(h.sim.dispatch({ type: 'raiseHearth' }).ok).toBe(true);
       expect(h.sim.dispatch({ type: 'raiseHearth' }).ok).toBe(false);
       h.state.hearth.raising = 0.98;
@@ -274,9 +278,9 @@ describe('great works', () => {
 });
 
 describe('a long game', () => {
-  it.each([1, 2, 3])('stays sound for sixty days, saves at any moment and tells of all of it, seed %i', (seed) => {
+  it.each([1, 3, 4])('stays sound for sixty days, saves at any moment and tells of all of it, seed %i', (seed) => {
     const h = harness(seed, true, true);
-    const act = createBot(h, { settled: true, explore: seed === 2 ? 'carefully' : undefined });
+    const act = createBot(h, { settled: true, explore: seed === 4 ? 'carefully' : undefined, studies: seed === 3 ? 'piercingBolts' : 'blastShells' });
     const seen = new Set<HappeningKind>(), stood = new Map<number, { x: number; z: number; since: number }>();
     let biggest = 0, checked = 0;
     for (let t = 0; t < 60 * DAY_LENGTH && h.state.status === 'playing'; t++) {
@@ -326,6 +330,8 @@ describe('a long game', () => {
     expect(weather.day).toBeGreaterThan(55);
     expect(seen.size).toBeGreaterThanOrEqual(4);
     expect(checked).toBeGreaterThan(2);
+    // Through more than one age on the way.
+    expect(h.state.tier).toBeGreaterThanOrEqual(3);
     expect(biggest).toBeLessThan(700 * 1024);
     // Every death is told, however many there are in a day.
     for (let day = 15; day < weather.day; day++) { const page = story.filter((e) => e.day === day && e.kind !== 'death'); expect(page.length, `day ${day}: ${page.map((e) => `${e.kind}${e.major ? '!' : ''}`).join(' ')}`).toBeLessThanOrEqual(14); }

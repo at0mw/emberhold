@@ -2,8 +2,8 @@ import { HOME_SLOTS } from '../../../shared/config';
 import { emitCount, LIGHT, Ring, Shape, type RGB } from '../core/fx';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
-import { aged, wear } from './ages';
-import { chimneySmoke, foundation, lantern, melted, part, snowdrift, window, type BuildingModel } from './model';
+import { adorn, aged, bracket, ribbon, shapeOf, wear } from './ages';
+import { chimneySmoke, foundation, lantern, melted, part, slight, snowdrift, window, type BuildingModel } from './model';
 import { MATTRESS } from './pose';
 
 /** Height of the floorboards. */
@@ -238,11 +238,26 @@ export const habitatModel: BuildingModel = {
   height: 2.6,
   parts: {
     ...habitatParts,
+    'habitat.lantern': slight((s) => {
+      s.mirror((side) => bracket(s, { x: side * 1.18, y: EAVES + 0.02, z: HALF + 0.02 }, side > 0 ? C.lamp : 0xff9a5c));
+      // Green copper along the ridge.
+      s.block(0.2, 0.07, 2 * HALF + 0.36, 0x5fa08c, { y: RIDGE + 0.08 }, 0.02);
+      for (const z of [HALF + 0.12, -HALF - 0.12]) s.ball(0.075, 0xe8b04c, { y: RIDGE + 0.2, z }, 1).cone(0.03, 0.2, 5, 0xe8b04c, { y: RIDGE + 0.33, z });
+    }),
+    'habitat.aurora': slight((s) => ribbon(s, 18, (k) => [0, RIDGE + 0.17 + Math.sin(k * Math.PI * 4) * 0.045, (k - 0.5) * 2 * HALF], 0.03)),
     'habitat.flue': part((s) => {
       const x = STOVE.x - 0.12;
       s.cyl(0.12, 0.13, 1.2, 9, C.iron, { x, y: 2.4, z: STOVE.z });
       for (const y of [1.95, 2.45, 2.85]) s.torus(0.128, 0.025, C.brass, { x, y, z: STOVE.z, rx: Math.PI / 2 }, 12);
       s.cone(0.22, 0.14, 9, C.iron, { x, y: 3.1, z: STOVE.z }).cyl(0.13, 0.13, 0.06, 9, C.ember, { x, y: 3.0, z: STOVE.z, glow: 2 });
+    }),
+    // A clay oven on the right, with a loaf or two cooling on its shelf.
+    'habitat.oven': part((s) => {
+      s.group({ x: 1.62, z: -0.5, ry: Math.PI / 2 }, () => {
+        s.block(0.62, 0.3, 0.44, 0x8b9096, { y: 0.15 }, 0.04).ball(0.29, 0xb5623f, { y: 0.36, sz: 0.82 }, 2).cyl(0.06, 0.075, 0.42, 8, C.iron, { y: 0.74, z: -0.06 });
+        s.block(0.24, 0.17, 0.05, C.iron, { y: 0.36, z: 0.21 }, 0.02).box(0.17, 0.1, 0.03, C.ember, { y: 0.35, z: 0.235, glow: 1.9 });
+        for (const x of [-0.2, 0.2]) s.ball(0.06, 0xd9a05a, { x, y: 0.34, z: 0.19, sx: 1.4, sy: 0.8 }, 1);
+      });
     }),
     // Turf and boards against the walls, the doorway left clear.
     'habitat.banks': part((s) => {
@@ -256,10 +271,12 @@ export const habitatModel: BuildingModel = {
     const { look } = pen;
     wear(pen, 'habitat.base', tier);
     if (known.insulation! >= 1) pen.draw('habitat.banks');
+    if (known.kitchens! >= 1) pen.draw('habitat.oven');
     melted(pen, open, () => {
       wear(pen, 'habitat.roof', tier);
       if (tier > 1) pen.draw('habitat.age2');
-      if (tier > 2) pen.draw('habitat.age3');
+      if (shapeOf(tier) > 2) pen.draw('habitat.age3');
+      adorn(pen, 'habitat', tier);
       if (known.stoves! >= 1) pen.draw('habitat.flue');
     });
     WALL_ANGLES.forEach((angle, i) => melted(pen, walls[i], () => wear(pen.save().rotY(angle), WALL_PARTS[i], tier).restore()));

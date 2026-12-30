@@ -1,4 +1,4 @@
-import { BUILDINGS, isWall } from '../../shared/config';
+import { BUILDINGS, isWall, streetGrade } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { BuildingKind, GameState, Plan, Vec2 } from '../../shared/types';
 import { Ring, type Fx, type RGB } from './core/fx';
@@ -81,7 +81,7 @@ export class Plans {
     const { pen } = this;
     pen.ghost = true;
     pen.start(x, z);
-    buildingModels[kind].draw(pen, { ...idlePose(state.tier), known: isWall(kind) ? state.research.steps : {}, links, t }, null);
+    buildingModels[kind].draw(pen, { ...idlePose(kind === 'park' || kind === 'tree' ? streetGrade(state) : state.tier), known: isWall(kind) ? state.research.steps : {}, links, t }, null);
     pen.ghost = false;
   }
 }

@@ -24,6 +24,10 @@ export interface UnitPose {
   /** Steel-headed tools, and a sledge for the load. */
   bright: boolean;
   sledge: boolean;
+  /** Fur at the collar, a satchel of dressings, and better plate: whatever the hold has worked out. */
+  fur: boolean;
+  satchel: boolean;
+  plate: boolean;
   /** 0 frozen .. 1 toasty. */
   warmth: number;
   /** Null for raiders. */

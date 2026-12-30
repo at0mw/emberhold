@@ -1,5 +1,5 @@
 import { BUILDINGS, TIERS } from '../shared/config';
-import type { BuildingKind, ResourceNode } from '../shared/types';
+import type { NextTier, BuildingKind, ResourceNode } from '../shared/types';
 import { burrowRefusal } from './burrows';
 import { hearthRefusal } from './greatHearth';
 import { provoke } from './waves';
@@ -40,7 +40,7 @@ export function groundRefusal(w: World, rect: TileRect, under?: ResourceNode): s
 export function placeRefusal(w: World, kind: BuildingKind, tx: number, ty: number): string | null {
   const def = Object.hasOwn(BUILDINGS, kind) ? BUILDINGS[kind] : undefined;
   if (!def || kind === 'core') return 'Cannot build that';
-  if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as 2 | 3].name}`;
+  if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as NextTier].name}`;
   return (kind === 'hearth' ? hearthRefusal(w) : null) ?? siteRefusal(w, kind, tx, ty);
 }
 
