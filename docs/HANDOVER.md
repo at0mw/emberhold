@@ -3,7 +3,7 @@
 Where the work stands, for whoever (or whichever Claude session) picks it up next. Read `docs/PLAN.md` for the design; this is the state of play.
 
 ## Start here
-Everything planned is built. The owner has begun the long playtest, and what they found so far is answered on `feat/sleep-and-build-menu` (PLAN round twelve). **What comes next is more of that playtest.**
+Everything planned is built. The owner has begun the long playtest, and what they found so far is answered (PLAN round twelve). On 30 December 2026 the owner asked for all of it on `main`, for friends to test. **What comes next is their notes, and more of that playtest.**
 
 1. Set up as below, start the server and open the page.
 2. To carry on a game from another computer, export it there and import it here. It is not in Git.
@@ -22,21 +22,19 @@ Everything planned is built. The owner has begun the long playtest, and what the
 - Not tried: a long dark with a full raid on screen, and a browser whose storage is really full.
 
 **For the owner to decide**
-- When friends get this version. That means merging to `main`, which publishes at once.
-- Until then, whether to take only the fix for the crash at a birth to the friends' version.
 - Whether to add an easy mode. Not a priority; hard stays the default.
 
 ## Set up
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/sleep-and-build-menu https://github.com/at0mw/emberhold.git
+git clone https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/sleep-and-build-menu`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch main`, `git pull`, `npm ci`.
 
 Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 to 11 can be opened.
 
@@ -68,8 +66,8 @@ On 30 December 2026: stage three, the Mine, research with the five ages, walls, 
 | `feat/hard-nights` | "Stage five" below, on top of `feat/saves`: built and tested, not yet played by the owner. |
 | `feat/achievements` | "Stage six" below, on top of `feat/hard-nights`: built and tested, not yet played by the owner. |
 | `feat/balance` | The final balance pass, on top of `feat/achievements`: built and tested, not yet played by the owner. |
-| `feat/more-research` | Six more studies and the Sickbay, on top of `feat/balance`: built and tested, now being played by the owner. Merged into `main` locally, not pushed. |
-| `feat/sleep-and-build-menu` | What the first playtest asked for (PLAN round twelve), on top of `main`. Current work. |
+| `feat/more-research` | Six more studies and the Sickbay, on top of `feat/balance`: built and tested, played by the owner. Merged into `main`. |
+| `feat/sleep-and-build-menu` | What the first playtest asked for (PLAN round twelve), and a bar for how far research has come. Merged into `main`. |
 
 New branches are named `<type>/<short-slug>`.
 
