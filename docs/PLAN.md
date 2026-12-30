@@ -314,16 +314,32 @@ Bots on 40 fresh maps, 8 for each style, before and after:
 
 Eight games a style is few: only the total and the buildings say much. The buildings are for holds still standing. Still so: bots rarely have a night without any damage after day 10, small holds are the likeliest to fall, and no bot reached the Aurora Age by day 60, for which the King has to be beaten.
 
-## Round eleven: more to study (planned)
-Asked for by the owner. More steps for the lines there are, each one seen in the hold once it is known. The lists below are a first proposal.
+## Round eleven: more to study (done)
+Asked for by the owner. Six more studies, each one seen in the hold once it is known. Numbers are in `RESEARCH`, `NIGHT_STOVES`, `STEAM_MAINS`, `SICKBAY`, `SEARCHLIGHT`, `braceShare` and `HOT_WALLS` in `src/shared/config.ts`.
 
-- **Homes: banked stoves.** Homes stay warm for one night without the Core or a pylon.
-- **Streets: pipes under the roads.** Paving close to a source of heat carries some of it along.
-- **Care: a sickbay.** A place where the ill and the wounded mend faster, and keep a fever from their housemates.
-- **Walls: braces.** Timber struts behind a wall, which then stands more blows, breakers' most of all.
-- **Walls: heated faces.** The outside of a wall glows and burns whoever claws at it, for coal while it does. Never the whole answer: barriers must stay worth building.
-- **Guns or walls: watch lights.** Lamps that show raiders sooner, so that guns and guards begin earlier.
+| Study | Age | What it does | What you see |
+|---|---|---|---|
+| Night stoves | Furnace | A home that loses its heat stays warm for 75 seconds, one night, then needs 90 seconds of warmth to bank up again | A brick stove outside every home, red while they live on it |
+| Nursing | Furnace | Opens the Sickbay: four beds where the ill and badly hurt go by themselves, mend twice as fast and pass no fever on. Nobody has to work there | A white house with a lamp and a green eave |
+| Steam mains | Lantern | Roads that touch warm ground carry warmth up to 12 tiles on, less and less | Brass hatches in the road, breathing steam |
+| Searchlights | Lantern | Trees hide nobody within 14 tiles of an Autocannon, and it reaches 1 tile further | A lamp on every Autocannon |
+| Timber braces | Lantern | Walls and gates take half the harm from breakers and four fifths from the rest | Struts behind every wall |
+| Heated faces | Fusion | Each blow at a wall burns the raider for 4% of its health, down to half, for 0.3 coal. Guards on top stay warm. Goes cold at 80 coal | Glowing grilles along every wall |
 
-To settle while building: what each costs and which age it belongs to, whether the Aurora Age should then ask for more than 21 studies, and that none of them becomes a must.
+- **Aurora still asks for 21 studies.** There were 22 to be had before it, so hardly a choice; now there are 28.
+- **Barriers keep their place.** They burn deeper, cost no coal, mend themselves and let your people through.
+- **People told to stay in bed by day now do.** They were not lying down before, so fevers healed more slowly than the text promised.
+- **Saves** of version 8 to 10 still open; this is version 11.
+
+**Measured** with bots. 40 walled holds to day 35, on the same maps: 38 alive before, 38 after. Few of those reach Fusion, so walls were also tried on one great raid on day 38, 40 times each:
+
+| Known | Harm to walls and gates, half the cannons | One cannon in eight |
+|---|---|---|
+| Neither | 3930 | 4774 |
+| Heated faces | 3878 | 4542 |
+| Braces | 2600 | 3477 |
+| Both | 2560 | 3313 |
+
+Braces do a good deal, the burning little: few raiders last long enough at a wall. No hold was lost and no wall fell in any of these, so none of it decides a raid. The bot never builds a Sickbay, and warm guards were not measured.
 
 Beside this, small things for the hand: leafing through people one by one with [ and ] or the arrows on their card (done).

@@ -343,7 +343,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, at: Vec2, rank: Enemy['ran
 export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number, finished = false): SimBuilding {
   const building: SimBuilding = {
     id: w.nextId++, kind, tx, ty, hp: buildingHp(w.state, kind) * (finished ? 1 : 0.1), progress: finished ? 1 : 0,
-    operational: false, heading: 0, outfitting: [], residentIds: [], workerIds: [], pressing: false,
+    operational: false, heading: 0, outfitting: [], residentIds: [], workerIds: [], pressing: false, banked: 0, onStove: false,
     cooldown: 0, targetId: null, builders: 0, lastHurt: -Infinity,
   };
   w.state.buildings.set(building.id, building);

@@ -19,7 +19,7 @@ export function ageGifts(tier: Tier): Gift[] {
   const of = <T extends { tier: Tier }>(all: Record<string, T>) => (Object.entries(all)).filter(([, def]) => def.tier === next);
   return [
     { icon: 'heat', text: `Warmth +${TIERS[next].coreRadiusBonus - before.coreRadiusBonus} tiles` },
-    ...of(BUILDINGS).map(([kind, { name }]) => ({ icon: kind, text: name })),
+    ...of(BUILDINGS).filter(([, { study }]) => !study).map(([kind, { name }]) => ({ icon: kind, text: name })),
     ...of(UNITS).map(([kind]) => ({ icon: kind, text: capital(UNIT_PLURAL[kind as keyof typeof UNIT_PLURAL]) })),
     ...of(POWERS).map(([kind, { name }]) => ({ icon: kind, text: name })),
     { icon: 'study', text: `${newStudies(next).length} new studies` },

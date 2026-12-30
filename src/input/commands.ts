@@ -1,5 +1,5 @@
 import { ageRefusal, nextTier, ROMAN, newStudies, hearthRefusal } from '../shared/ages';
-import { ARBORETUM, BUILDINGS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, PAVING, POD, TIERS, UNITS, WOODS, buildingHp, isWall, wallGrade, WALL_MADE_OF, knows, steelPerSecond, streetGrade } from '../shared/config';
+import { ARBORETUM, buildLock, BUILDINGS, HOME_SLOTS, coalPerSecond, COMFORT, gunOf, HEARTH, heatRadius, PAVING, POD, TIERS, UNITS, WOODS, buildingHp, isWall, wallGrade, WALL_MADE_OF, knows, steelPerSecond, streetGrade } from '../shared/config';
 import type { NextTier, BuildingKind, Cost, GameState, Outfit, ResourceKind, Tier } from '../shared/types';
 import { playSfx } from '../audio';
 import { amenityFacts, isAmenity, roadSpeed } from './comfort';
@@ -33,10 +33,10 @@ export interface CommandSpec {
 export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop', 'park', 'tree'];
 const GRID = 7;
 /** Two rows of five, which follow the number keys. Beside them what stands apart, and below them everything else. */
-const SIDE_SLOTS: Partial<Record<BuildingKind, number>> = { wall: GRID - 2, arboretum: GRID - 1, study: GRID * 2 - 2, hearth: GRID * 2 - 1, mine: GRID * 3 - 1 };
+const SIDE_SLOTS: Partial<Record<BuildingKind, number>> = { wall: GRID - 2, arboretum: GRID - 1, study: GRID * 2 - 2, hearth: GRID * 2 - 1, mine: GRID * 3 - 1, sickbay: GRID * 3 - 2 };
 const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? SIDE_SLOTS[kind]! : Math.floor(i / 5) * GRID + (i % 5); };
 const ROAD_SLOT = GRID * 2, WOODS_SLOT = ROAD_SLOT + 1, ORDER_SLOT = ROAD_SLOT + 2;
-const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum', 'mine', 'study', 'wall'];
+const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum', 'mine', 'study', 'sickbay', 'wall'];
 
 export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
 /** 1 to 3 alone set the speed of time, so those build with Shift. The others do either way. */
@@ -53,6 +53,8 @@ function buildingFacts(kind: BuildingKind, state: Readonly<GameState>): string[]
   const facts = [`${Math.round(buildingHp(state, kind))} hp`];
   if (kind === 'wall') facts.push(WALL_MADE_OF[wallGrade(state)], 'Leaves a gate wherever people would be shut in');
   if (def.beds) facts.push(`${def.beds} beds`);
+  if (kind === 'sickbay') facts.push(`${HOME_SLOTS.beds.length} beds for the ill and hurt`);
+  if (kind === 'wall' && knows(state, 'hotWalls')) facts.push('Burns raiders for a little coal, and warms guards');
   if (def.heat) facts.push(`Heat radius ${heatRadius(state, kind)}`, `${Math.round(coalPerSecond(state, kind) * 60)} coal/min`);
   if (gun) facts.push(`${Math.round(gun.damage / gun.cooldown)} dps`, `Range ${gun.range}`, ...(gun.splash ? ['Shots burst'] : gun.pierces ? ['Shots go through'] : []));
   if (def.farmSlots) facts.push(`Room for ${def.farmSlots} ${WORKERS[def.grows!]}s`);
@@ -98,7 +100,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       commands.push({
         id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state), description: def.description,
         facts: buildingFacts(kind, state), cost: def.cost, missing: missingFor(state.stock, def.cost),
-        locked: tierLock(def.tier, state.tier), active: session.placing?.kind === kind,
+        locked: buildLock(state, kind), active: session.placing?.kind === kind,
         run: () => controller.beginPlacing(kind),
       });
     });
@@ -291,10 +293,10 @@ function planningCommands(controller: Controller): CommandSpec[] {
   return [
     ...BUILDABLE.map((kind): CommandSpec => {
       const { name, hotkey, description, cost, tier } = BUILDINGS[kind];
-      const later = tierLock(tier, state.tier);
+      const later = buildLock(state, kind);
       return {
         id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(hotkey), icon: kind, label: name, description, cost, missing: [], locked: null, active: session.placing?.kind === kind,
-        facts: [...buildingFacts(kind, state), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: later ? `Age ${ROMAN[tier]}` : undefined,
+        facts: [...buildingFacts(kind, state), later ? `${later}, but can be outlined now` : 'Outlines cost nothing'], badge: tier > state.tier ? `Age ${ROMAN[tier]}` : later ? 'Study' : undefined,
         run: () => controller.beginPlacing(kind),
       };
     }),

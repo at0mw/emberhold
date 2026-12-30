@@ -19,7 +19,8 @@ const SLOPE = Math.atan2(RIDGE - EAVES, HALF + 0.05);
 const STOVE = { x: 1.07, z: 0.32 };
 const TABLE = { x: (HOME_SLOTS.floor[0].x + HOME_SLOTS.floor[1].x) / 2, z: HOME_SLOTS.floor[0].z };
 /** Beds run from the back wall to here. */
-const BED_LENGTH = 1.06, BED_Z = -HALF + THICK + 0.02 + BED_LENGTH / 2;
+const BED_LENGTH = 1.06;
+export const BED_Z = -HALF + THICK + 0.02 + BED_LENGTH / 2;
 /** Where a sleeper's pillow is. */
 export const PILLOW_Z = BED_Z - BED_LENGTH / 2 + 0.2;
 const LINING = 0xc08a58, LINING_DARK = 0xa87446;
@@ -45,7 +46,7 @@ function innerWindow(s: Sculpt, w: number, h: number, x: number, y: number, curt
   });
 }
 
-function bed(s: Sculpt, x: number): void {
+export function bed(s: Sculpt, x: number): void {
   s.group({ x, y: FLOOR, z: BED_Z }, () => {
     const l = BED_LENGTH;
     s.block(0.5, 0.1, l, C.timber, { y: MATTRESS - 0.11 }, 0.025).block(0.45, 0.1, l - 0.06, C.cream, { y: MATTRESS - 0.05 }, 0.035);
@@ -259,6 +260,15 @@ export const habitatModel: BuildingModel = {
         for (const x of [-0.2, 0.2]) s.ball(0.06, 0xd9a05a, { x, y: 0.34, z: 0.19, sx: 1.4, sy: 0.8 }, 1);
       });
     }),
+    // A brick stove outside the right wall beside the oven, fed from the yard and warm on the room side till morning.
+    'habitat.bricks': part((s) => {
+      s.group({ x: 1.6, z: 0.74, ry: Math.PI / 2 }, () => {
+        for (let i = 0; i < 4; i++) s.block(0.74 - i * 0.05, 0.2, 0.42, i % 2 ? 0xa8573a : 0x96492f, { y: 0.12 + i * 0.2 }, 0.03);
+        s.block(0.7, 0.06, 0.46, C.iron, { y: 0.93 }, 0.02).cyl(0.075, 0.09, 1.3, 8, 0x96492f, { x: -0.18, y: 1.56, z: -0.08 }).cyl(0.11, 0.09, 0.08, 8, C.iron, { x: -0.18, y: 2.22, z: -0.08 });
+        s.block(0.4, 0.34, 0.04, C.iron, { y: 0.4, z: 0.215 }, 0.02);
+      });
+    }),
+    'habitat.coals': part((s) => { s.group({ x: 1.6, z: 0.74, ry: Math.PI / 2 }, () => { for (let i = 0; i < 4; i++) s.box(0.045, 0.24, 0.02, C.ember, { x: -0.12 + i * 0.08, y: 0.4, z: 0.238, glow: 2.6 }); }); }),
     // Turf and boards against the walls, the doorway left clear.
     'habitat.banks': part((s) => {
       s.ring(4, (side) => {
@@ -267,11 +277,23 @@ export const habitatModel: BuildingModel = {
       });
     }),
   },
-  draw(pen, { t, dt, on, open, walls, home, seed, tier, known }, fx) {
+  draw(pen, { t, dt, on, open, walls, home, seed, tier, known, banked, onStove }, fx) {
     const { look } = pen;
     wear(pen, 'habitat.base', tier);
     if (known.insulation! >= 1) pen.draw('habitat.banks');
     if (known.kitchens! >= 1) pen.draw('habitat.oven');
+    if (known.nightStoves! >= 1) {
+      const { glow } = look, coals = onStove ? 0.75 + 0.25 * Math.sin(t * 2.2 + seed * 9) : 0.22 * banked;
+      pen.draw('habitat.bricks');
+      look.glow = coals;
+      pen.draw('habitat.coals');
+      look.glow = glow;
+      if (fx && onStove) {
+        const p = pen.at(1.9, 0.42, 0.74);
+        fx.glow(p.x, p.y, p.z, 0.8, LIGHT.ember, 0.34 * coals);
+        chimneySmoke(fx, pen.at(1.52, 2.3, 0.92), emitCount(2.2, dt), 0.2, 0.3);
+      }
+    }
     melted(pen, open, () => {
       wear(pen, 'habitat.roof', tier);
       if (tier > 1) pen.draw('habitat.age2');

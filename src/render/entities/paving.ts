@@ -1,11 +1,12 @@
-import { BUILDINGS, MAP_SIZE } from '../../shared/config';
-import type { GameState, Tier } from '../../shared/types';
+import { BUILDINGS, knows, MAP_SIZE } from '../../shared/config';
+import type { GameState, Tier, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import type { Upgrade } from '../upgrade';
 import { warmthAt } from './climate';
 import { emitCount, LIGHT, Ring, Shape, type Fx } from './core/fx';
 import { C } from './core/palette';
 import { defaultLook, type Part, type Pen } from './core/parts';
+import { hash } from './core/sculpt';
 import { adorn, bracket, ribbon, shapeOf } from './models/ages';
 import { part, slight } from './models/model';
 import type { View } from './view';
@@ -14,6 +15,8 @@ import type { View } from './view';
 const SPACING = 6, APART = 3.6;
 /** Seconds between looks for new lamps while a road is being laid, and for one to rise. */
 const REVIEW = 0.3, RISE = 0.5;
+/** One tile of road in so many has a hatch to the steam mains, and each breathes so many times a second. */
+const HATCHES = 7, BREATH = 0.9;
 const N = MAP_SIZE;
 
 export const pavingParts: Record<string, Part> = {
@@ -25,6 +28,11 @@ export const pavingParts: Record<string, Part> = {
   'paving.peg': part((s) => {
     s.box(0.045, 0.42, 0.045, C.timberDark, { y: 0.19, rz: 0.06 }).box(0.17, 0.1, 0.014, C.orange, { x: 0.09, y: 0.33, rz: 0.06 });
   }),
+  'road.hatch': part((s) => {
+    s.cyl(0.25, 0.27, 0.05, 10, C.iron, { y: 0.045 }).torus(0.23, 0.028, C.brass, { y: 0.07, rx: Math.PI / 2 }, 16);
+    for (let i = 0; i < 3; i++) s.box(0.3 - Math.abs(i - 1) * 0.08, 0.02, 0.035, C.brass, { y: 0.075, z: (i - 1) * 0.1 });
+  }),
+  'road.embers': part((s) => { s.cyl(0.19, 0.19, 0.01, 10, C.ember, { y: 0.071, glow: 1.3 }); }),
   'lamp.post1': part((s) => {
     s.block(0.09, 0.56, 0.09, C.timberDark, { y: 0.28 }, 0.02).rod([0, 0.5, 0], [0, 0.56, 0.15], 0.02, C.timberDark).cone(0.08, 0.07, 4, C.snow, { y: 0.59, ry: Math.PI / 4 });
     s.cone(0.075, 0.055, 6, C.iron, { y: 0.51, z: 0.15 }).cyl(0.06, 0.06, 0.02, 6, C.iron, { y: 0.385, z: 0.15 });
@@ -50,6 +58,7 @@ export class Paving {
   private lamps: Lamp[] = [];
   /** Tile centres, for the occasional wisp of steam. */
   private tiles: number[] = [];
+  private hatches: Vec2[] = [];
   private version = -1;
   private buildings = -1;
   private nodes = -1;
@@ -86,6 +95,21 @@ export class Paving {
       fx.decal(Ring.Pool, p.x, p.z, 1.5 + tier * 0.28, LIGHT.amber, (0.15 + tier * 0.02) * flicker, 0, 0.45, 0.02);
     }
     this.steam(state, dt, view);
+    if (knows(state, 'steamMains')) this.mains(state, dt, view);
+  }
+
+  /** Hatches are lit and steaming as far as the warmth comes. */
+  private mains(state: Readonly<GameState>, dt: number, view: View): void {
+    const { pen, fx } = this;
+    for (const { x, z } of this.hatches) {
+      if (!view.sees(x, z, 1)) continue;
+      const warm = warmthAt(state, x, z);
+      pen.look = defaultLook();
+      pen.start(x, z).draw('road.hatch');
+      pen.look.glow = warm;
+      pen.draw('road.embers');
+      for (let n = emitCount(BREATH * warm, dt); n > 0; n--) fx.spawn({ x: x + (Math.random() - 0.5) * 0.2, y: 0.1, z: z + (Math.random() - 0.5) * 0.2, vy: 0.42, life: 1.9 + Math.random(), size: 0.13, grow: 3.4, color: [0.78, 0.79, 0.84], alpha: 0.2, matter: 0.9, shape: Shape.Smoke, wind: 0.5 });
+    }
   }
 
   /** The causeway is hot: snow that lands on it leaves again as steam. */
@@ -103,6 +127,7 @@ export class Paving {
     const { paved } = state, before = new Map(this.lamps.map((lamp) => [`${lamp.x},${lamp.z}`, lamp])), first = this.version < 0;
     this.lamps = [];
     this.tiles = [];
+    this.hatches = [];
     const taken = new Set<number>();
     for (const b of state.buildings.values()) {
       const { size } = BUILDINGS[b.kind];
@@ -122,6 +147,7 @@ export class Paving {
       if (!paved[i]) continue;
       this.tiles.push(i);
       const x = i % N, y = Math.floor(i / N);
+      if (hash(i) * HATCHES < 1 && !taken.has(i)) this.hatches.push({ x: x + 0.5, z: y + 0.5 });
       const sides = [laid(x - 1, y), laid(x + 1, y), laid(x, y - 1), laid(x, y + 1)].filter(Boolean).length;
       if (sides >= 3) junctions.push([x, y]);
       else if (sides > 0) stretches.push([x, y]);

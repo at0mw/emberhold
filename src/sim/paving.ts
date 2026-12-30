@@ -24,6 +24,8 @@ export function layTile(w: World, tile: number) {
   credit(w, PAVING.cost, -1);
   w.state.paved[tile] = 1;
   w.state.pavedVersion++;
+  // Roads may carry warmth.
+  w.heatDirty = true;
   dropPlansOn(w, rect);
   clearGrowth(w, rect);
   w.comfort.clear();
@@ -56,6 +58,7 @@ export function liftPaving(w: World, tiles: Tile[]): string | null {
 
 /** Call whenever paving is taken up or a better kind is worked out. */
 export function refreshPaving(w: World) {
+  w.heatDirty = true;
   w.state.pavedVersion++;
   w.comfort.clear();
   updatePavedRoutes(w);

@@ -1,4 +1,4 @@
-import { BUILDINGS, TIERS } from '../shared/config';
+import { BUILDINGS, knows, RESEARCH, TIERS } from '../shared/config';
 import type { NextTier, BuildingKind, ResourceNode } from '../shared/types';
 import { burrowRefusal } from './burrows';
 import { hearthRefusal } from './greatHearth';
@@ -41,6 +41,7 @@ export function placeRefusal(w: World, kind: BuildingKind, tx: number, ty: numbe
   const def = Object.hasOwn(BUILDINGS, kind) ? BUILDINGS[kind] : undefined;
   if (!def || kind === 'core') return 'Cannot build that';
   if (w.state.tier < def.tier) return `${def.name} needs the ${TIERS[def.tier as NextTier].name}`;
+  if (def.study && !knows(w.state, def.study)) return `${def.name} needs ${RESEARCH[def.study].name} to be studied first`;
   return (kind === 'hearth' ? hearthRefusal(w) : null) ?? siteRefusal(w, kind, tx, ty);
 }
 

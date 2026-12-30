@@ -3,7 +3,7 @@ import { BUILDINGS, DAY_LENGTH, NIGHT_START } from '../src/shared/config';
 import type { Command } from '../src/shared/types';
 import { createSimulation, restoreSimulation } from '../src/sim';
 import { waveTime } from '../src/sim/waves';
-import { checksum, SAVE_VERSION } from '../src/sim/save';
+import { checksum, OLDEST, SAVE_VERSION } from '../src/sim/save';
 import { createBot } from './bot';
 import { attach, CENTRE, findSpot, harness, ids, nearestNode, type Harness } from './helpers';
 
@@ -125,7 +125,7 @@ describe('the text itself', () => {
     const spoilt = [
       '', '{}', 'null', '[]', 'hello', '{"game":"emberhold"}', `{"game":"emberhold","version":${SAVE_VERSION},"check":0,"world":{}}`,
       text.slice(0, -1), text.slice(0, text.length / 2), text.slice(1), `${text} `, 
-      ...[SAVE_VERSION - 3, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
+      ...[OLDEST - 1, SAVE_VERSION + 1].map((other) => text.replace(`"version":${SAVE_VERSION}`, `"version":${other}`)),
       text.replace('"wood":300', '"wood":999'), text.replace('"worker"', '"warden"'), text.replace(/\d/g, '7'),
     ];
     expect(spoilt.every((bad) => bad !== text)).toBe(true);

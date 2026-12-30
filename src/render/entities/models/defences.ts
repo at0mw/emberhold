@@ -85,10 +85,14 @@ export const turretModel: BuildingModel = {
       s.cyl(0.075, 0.09, 0.4, 8, C.steelDark, { z: 0.15, rx: Math.PI / 2 }).cyl(0.05, 0.055, 0.7, 8, C.iron, { z: 0.5, rx: Math.PI / 2 }).cyl(0.085, 0.085, 0.16, 8, C.brass, { z: 0.8, rx: Math.PI / 2 });
     }),
     'turret.long': part((s) => { s.cyl(0.05, 0.055, 0.5, 8, C.iron, { z: 1.05, rx: Math.PI / 2 }).cyl(0.08, 0.08, 0.08, 8, C.brass, { z: 1.28, rx: Math.PI / 2 }).cyl(0.07, 0.07, 0.06, 8, C.brass, { z: 1.05, rx: Math.PI / 2 }); }),
+    'turret.lamp': part((s) => {
+      s.cyl(0.03, 0.04, 0.24, 6, C.iron, { y: 0.1 }).cyl(0.17, 0.12, 0.24, 10, C.iron, { y: 0.28, rx: Math.PI / 2 }).torus(0.165, 0.025, C.brass, { y: 0.28, z: 0.12 }, 14);
+      s.cyl(0.14, 0.14, 0.02, 10, 0xfff0c8, { y: 0.28, z: 0.13, rx: Math.PI / 2, glow: 3 });
+    }),
     'turret.blast': part((s) => { s.cyl(0.18, 0.09, 0.36, 10, C.iron, { z: 1.28, rx: Math.PI / 2 }).torus(0.165, 0.028, C.steelDark, { z: 1.46 }, 14).cyl(0.13, 0.13, 0.02, 10, C.ember, { z: 1.455, rx: Math.PI / 2, glow: 1.6 }); }),
     'turret.bolt': part((s) => { s.mirror((side) => s.block(0.028, 0.09, 1.0, C.steelLight, { x: side * 0.1, z: 0.95 }, 0.01).box(0.012, 0.03, 0.96, 0x8fe0ff, { x: side * 0.08, z: 0.95, glow: 2.6 })); }),
   },
-  draw(pen, { heading, recoil, barrel, tier, known }) {
+  draw(pen, { t, on, seed, heading, recoil, barrel, tier, known }, fx) {
     wear(pen, 'turret.base', tier);
     dress(wear(pen.save().rotY(heading), 'turret.head', tier), 'turret', tier);
     for (const i of [0, 1]) {
@@ -97,6 +101,16 @@ export const turretModel: BuildingModel = {
       if (known.longBarrels! >= 1) pen.draw('turret.long');
       if (known.blastShells! >= 1) pen.draw('turret.blast');
       if (known.piercingBolts! >= 1) pen.draw('turret.bolt');
+      pen.restore();
+    }
+    if (known.searchlights! >= 1) {
+      // Looks about a little on its own, and straight ahead as soon as there is something to shoot at.
+      pen.save().move(-0.24, 1.3, 0.05).rotY(Math.sin(t * 0.45 + seed * 20) * 0.45 * (1 - recoil)).draw('turret.lamp');
+      if (fx) {
+        for (const [reach, size, strength] of [[3.4, 1.7, 0.1], [6, 2.7, 0.085], [9.2, 3.8, 0.06]]) { const p = pen.at(0, 0, reach); fx.decal(Ring.Pool, p.x, p.z, size, LIGHT.gold, strength * on); }
+        const p = pen.at(0, 0.28, 0.2);
+        fx.glow(p.x, p.y, p.z, 0.45, LIGHT.gold, 0.3 * on);
+      }
       pen.restore();
     }
     pen.restore();

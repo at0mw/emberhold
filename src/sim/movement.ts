@@ -204,7 +204,7 @@ function walk(m: Mover, to: Vec2, length: number, free: (x: number, z: number) =
 /** Where someone on a blocked tile leaves it: homes and domes by the door, anything else by the shortest way, in a hurry. */
 function wayOut(w: World, m: Mover): { to: Vec2 | null; speed: number } {
   const building = w.state.buildings.get(w.nav.occupantAt(tileAt(m.x, m.z)));
-  if (m.side === 'unit' && building && (building.kind === 'habitat' || BUILDINGS[building.kind].farmSlots) && building.progress >= 1) {
+  if (m.side === 'unit' && building && (building.kind === 'habitat' || building.kind === 'sickbay' || BUILDINGS[building.kind].farmSlots) && building.progress >= 1) {
     const door = doorstep(building);
     if (w.nav.isFreeAt('unit', door.x, door.z)) return { to: door, speed: m.speed };
   }

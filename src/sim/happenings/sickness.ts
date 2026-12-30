@@ -1,8 +1,9 @@
-import { DAY_LENGTH } from '../../shared/config';
+import { DAY_LENGTH, SICKBAY } from '../../shared/config';
 import { hurtUnit } from '../casualties';
 import { buildingCentre } from '../geometry';
-import { homeOf, wake } from '../homes';
+import { careFor, homeOf, isInSickbay, sickbayFor, wake } from '../homes';
 import { remember } from '../morale';
+import { maxHp } from '../people/skills';
 import { tellSickness } from '../story';
 import { names } from '../story/words';
 import { goIdle } from '../workers';
@@ -85,12 +86,12 @@ function fallIll(w: World, u: SimUnit) {
 /** Runs once a second. */
 export function updateSickness(w: World) {
   const { fate, state } = w;
-  if (fate.care === null) return;
+  if (fate.care === null) { updateBeds(w); return; }
   const sick = sickOf(w);
   for (const u of sick) {
     if (u.downed !== null) { u.sick = Math.min(u.sick!, AFTER_COLLAPSE); continue; }
     const isResting = u.activity === 'resting' || u.resting, isWarm = u.insideId !== null || isWarmAt(w, u.x, u.z);
-    const change = isWarm ? -1 / ((isResting ? MEND[fate.care] : ON_FEET) * DAY_LENGTH) : 1 / (WORSEN * DAY_LENGTH);
+    const change = isWarm ? -careFor(w, u) / ((isResting ? MEND[fate.care] : ON_FEET) * DAY_LENGTH) : 1 / (WORSEN * DAY_LENGTH);
     u.sick = Math.min(1, u.sick! + change);
     if (u.sick <= 0) recover(w, u);
     else if (u.sick >= 1) hurtUnit(w, u, u.hp + 1, 'sickness');
@@ -104,7 +105,7 @@ export function updateSickness(w: World) {
 
 function pass(w: World, from: SimUnit, ill: number) {
   const roof = from.insideId ?? (from.sheltered && from.order.type === 'farm' ? from.order.buildingId : null);
-  if (roof === null || ill >= w.state.population * MOST_ILL) return;
+  if (roof === null || isInSickbay(w, from) || ill >= w.state.population * MOST_ILL) return;
   for (const u of w.state.units.values()) {
     const isNear = u.insideId === roof || (u.sheltered && u.order.type === 'farm' && u.order.buildingId === roof);
     if (isNear && canCatch(w, u) && w.rng.next() < SPREAD[w.fate.care!]) { fallIll(w, u); return; }
@@ -118,12 +119,26 @@ function recover(w: World, u: SimUnit) {
   w.events.push({ type: 'recovered', unitId: u.id, at: { x: u.x, z: u.z } });
 }
 
+/** The badly hurt take to bed only where there is a sickbay for it, and go there only in quiet times with the fires lit. */
+function needsNursing(w: World, u: SimUnit) {
+  if (!isAdult(u)) return false;
+  const health = u.hp / maxHp(u.person, u.kind);
+  if (!isInSickbay(w, u)) return health < (u.abed ? SICKBAY.until : SICKBAY.from) && !w.state.wave.active && w.fuelled && sickbayFor(w, u) !== null;
+  if (health < SICKBAY.until) return true;
+  if (u.weakUntil > w.state.time) {
+    u.weakUntil = w.state.time;
+    remember(w, u, 'Clean sheets, and somebody who knew what they were doing.', 6, 1);
+  }
+  return false;
+}
+
 /** Who is to stay in bed. An order from the player still gets them up, and so does a raid for those with a rifle. */
 function updateBeds(w: World) {
   const { units, wave } = w.state;
   const all = w.fate.care === 'quarantine' || w.fate.care === 'treat';
   for (const u of units.values()) {
-    const isDue = u.sick !== null && u.downed === null && !(isArmed(u) && wave.active) && (all || u.sick >= (u.abed ? GET_UP : TAKE_TO_BED));
+    const isIll = u.sick !== null && (all || u.sick >= (u.abed ? GET_UP : TAKE_TO_BED));
+    const isDue = u.downed === null && !(isArmed(u) && wave.active) && (isIll || needsNursing(w, u));
     if (isDue === u.abed) continue;
     u.abed = isDue;
     if (isDue && u.job !== null) goIdle(u);

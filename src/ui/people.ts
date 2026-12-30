@@ -32,6 +32,7 @@ export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
   if (node) return NODES[node.kind].yields;
   if (unit.activity === 'farming' && isMining(state, unit)) return 'steel';
   if (unit.activity === 'farming' && isStudying(state, unit)) return 'study';
+  if (isNursed(state, unit)) return 'sickbay';
   return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
 }
 
@@ -44,6 +45,7 @@ export function activityOf(unit: Unit, controller: Controller): string {
   if (unit.activity === 'farming' && isMining(state, unit)) return 'Mining steel';
   if (unit.activity === 'farming' && isStudying(state, unit)) return state.research.queue.length ? `Studying ${RESEARCH[state.research.queue[0]].name.toLowerCase()}` : 'Reading, for want of anything to study';
   if (unit.activity === 'farming' && isUnderTrees(state, unit)) return knows(state, 'synthesis') ? 'Working the Synthesiser' : 'Tending the Arboretum';
+  if (isNursed(state, unit)) return 'In bed in the sickbay';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
   return controller.headingOf(unit)?.text ?? (isSoldier(unit) && unit.job === null ? 'Heading to their post' : ACTIVITY.moving);
@@ -61,6 +63,7 @@ function isPlanting({ plans }: Readonly<GameState>, { x, z }: Unit): boolean {
 }
 
 const isMining = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'mine';
+const isNursed = ({ buildings }: Readonly<GameState>, unit: Unit) => unit.activity === 'resting' && buildings.get(unit.insideId ?? -1)?.kind === 'sickbay';
 const isStudying = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'study';
 const isUnderTrees = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'arboretum';
 

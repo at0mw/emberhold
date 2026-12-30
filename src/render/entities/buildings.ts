@@ -1,5 +1,5 @@
 import { sum, whereGoodsLie, type Lying } from '../../shared/stores';
-import { BUILDINGS, knows, isWall, buildingHp, wallGrade } from '../../shared/config';
+import { areWallsHot, BUILDINGS, HOME_SLOTS, knows, isWall, buildingHp, wallGrade } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
@@ -56,12 +56,12 @@ const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
 /** What visibly changes with the age, and so deserves a flourish. */
-const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret', 'mine', 'study']);
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret', 'mine', 'study', 'sickbay']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
-const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum', 'study']);
+const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum', 'study', 'sickbay']);
 /** What shows on them once it has been worked out. */
-const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation', 'kitchens'], pylon: ['tallPylons', 'bankedFires', 'stormglass'], greenhouse: ['growLamps', 'doubleGlass'], arboretum: ['doubleGlass', 'synthesis'], mine: ['winches', 'borers'], turret: ['longBarrels', 'blastShells', 'piercingBolts'], wall: ['stoneWalls', 'platedWalls'], gate: ['stoneWalls', 'platedWalls'] };
+const SHOWS: Partial<Record<BuildingKind, readonly ResearchKind[]>> = { habitat: ['stoves', 'insulation', 'kitchens', 'nightStoves'], pylon: ['tallPylons', 'bankedFires', 'stormglass'], greenhouse: ['growLamps', 'doubleGlass'], arboretum: ['doubleGlass', 'synthesis'], mine: ['winches', 'borers'], turret: ['longBarrels', 'blastShells', 'piercingBolts', 'searchlights'], wall: ['stoneWalls', 'platedWalls', 'braces', 'hotWalls'], gate: ['stoneWalls', 'platedWalls', 'braces'] };
 
 /** Someone of the hold about to go through a gate, or on their way through. */
 function isAnyoneAt(state: Readonly<GameState>, { x, z }: Vec2): boolean {
@@ -163,6 +163,7 @@ export class Buildings {
     }
     v.veil = approach(v.veil, blocking && !open, step);
     if (b.kind === 'habitat') p.home = this.home(b, v, state, guests ?? []);
+    if (b.kind === 'sickbay') p.home = this.ward(v, guests ?? []);
   }
 
   private home(b: Building, v: BuildingView, state: Readonly<GameState>, guests: Unit[]): HomePose {
@@ -173,6 +174,12 @@ export class Buildings {
       child: residents.some((u) => u.kind === 'child'),
       occupied: guests.length > 0,
     };
+  }
+
+  /** Beds here belong to nobody. */
+  private ward(v: BuildingView, guests: Unit[]): HomePose {
+    const taken = new Set(guests.map((u) => (u.activity === 'resting' ? slotOf(u, v)?.index : undefined)));
+    return { beds: HOME_SLOTS.beds.map((_, i) => ({ quilt: [1, 1, 1], asleep: taken.has(i) })), child: false, occupied: guests.length > 0 };
   }
 
   private track(b: Building, state: Readonly<GameState>, frame: Frame, overdrive: number): BuildingView {
@@ -204,6 +211,8 @@ export class Buildings {
     if (built && v.finds >= 0 && finds > v.finds) this.effects.renewed(v, BUILDINGS[b.kind].size);
     v.finds = finds;
     p.known = state.research.steps;
+    p.banked = b.banked;
+    p.onStove = b.onStove;
     if (isWall(b.kind)) {
       const health = b.hp / buildingHp(state, b.kind);
       if (built && v.built && woundOf(health) > woundOf(p.health)) this.effects.crumble(v, wallGrade(state));
@@ -211,6 +220,7 @@ export class Buildings {
       p.links = linksOf(this.joins, b.tx, b.ty);
       p.inwards = built && b.kind === 'wall' ? walkwaySide(b, p.links) : null;
       p.manned = this.manned.has(b.id);
+      p.hot = damp(p.hot, areWallsHot(state) ? 1 : 0.04, 1.2, dt);
       if (b.kind === 'gate') p.ajar = damp(p.ajar, isAnyoneAt(state, v) ? 1 : 0, 7, dt);
     }
     p.heading = dampAngle(p.heading, b.heading, 14, dt);

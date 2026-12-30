@@ -1,4 +1,4 @@
-import { BARRIER, DAY_LENGTH, ENEMIES, RANKS, WALL_TOP, isWall } from '../shared/config';
+import { areWallsHot, BARRIER, braceShare, DAY_LENGTH, ENEMIES, HOT_WALLS, RANKS, WALL_TOP, isWall } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { kingGone } from './below';
 import { burrowAt, climb } from './burrows';
@@ -14,7 +14,7 @@ import { DT, healthOf, hurtBuilding, isWarmAt, type SimBuilding, type SimEnemy, 
 /** How strongly each structure draws the frozen; a burning emitter counts triple. A hole in the ground is nothing new to them: Mines stand far out, and without steel nothing else is built again. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 0.3, study: 1.1, wall: 0, gate: 0,
+  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 0.3, study: 1.1, sickbay: 1.1, wall: 0, gate: 0,
 };
 const EMITTER_LURE = 3;
 /** They wreck what stands around the Core before they turn on it. */
@@ -226,9 +226,13 @@ function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
     at: { x: Math.max(rect.x0, Math.min(rect.x1 + 1, e.x)), z: Math.max(rect.y0, Math.min(rect.y1 + 1, e.z)) },
   });
   const above = isWall(b.kind) ? [...w.state.units.values()].filter((u) => u.onWall === b.id) : [];
-  hurtBuilding(w, b, weapon.damage * RANKS[e.rank].damage * siege);
+  hurtBuilding(w, b, weapon.damage * RANKS[e.rank].damage * siege * (isWall(b.kind) ? braceShare(w.state, e.kind) : 1));
   if (b.hp <= 0) for (const u of above) hurtUnit(w, u, WALL_TOP.fall);
   if (b.kind === 'barrier' && b.progress >= 1 && e.hp > healthOf(e) * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
+  if (isWall(b.kind) && b.progress >= 1 && areWallsHot(w.state) && e.hp > healthOf(e) * HOT_WALLS.burnFloor) {
+    w.state.stock.coal -= HOT_WALLS.coal;
+    hurtEnemy(w, e, healthOf(e) * HOT_WALLS.share);
+  }
   if (b.kind === 'core' && b.operational) hurtEnemy(w, e, CORE_BURN);
 }
 

@@ -1,5 +1,6 @@
-import { CLIMATE, WARMTH, coatChill } from '../shared/config';
+import { areWallsHot, CLIMATE, WARMTH, coatChill } from '../shared/config';
 import { hurtUnit } from './casualties';
+import { careFor } from './homes';
 import { chillFactor, maxHp } from './people/skills';
 import { tileAt, tileCentre } from './geometry';
 import { clearGoal, setGoal } from './movement';
@@ -7,14 +8,16 @@ import { FREEZING_THROTTLE, REGEN_DELAY, REGEN_PER_SECOND, RETREAT_RETRY_SECONDS
 import { DT, isAdult, temperatureAt, type SimUnit, type World } from './world';
 
 export function updateWarmth(w: World) {
+  const hotWalls = areWallsHot(w.state);
   for (const u of w.state.units.values()) {
     if (u.downed !== null) continue;
     // A home that is fit to live in is warm all through, whatever it is like on the step.
     const isIndoors = u.insideId !== null && w.state.buildings.get(u.insideId)?.operational;
-    const chill = isIndoors ? 0 : CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
+    // A heated wall warms whoever stands guard on it.
+    const chill = isIndoors || (hotWalls && u.onWall !== null) ? 0 : CLIMATE.comfort - temperatureAt(w, tileAt(u.x, u.z));
     if (chill <= 0) {
       u.warmth = Math.min(100, u.warmth + WARMTH.gainPerSecond * DT);
-      if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(maxHp(u.person, u.kind), u.hp + REGEN_PER_SECOND * DT);
+      if (w.state.time - u.lastHurt > REGEN_DELAY) u.hp = Math.min(maxHp(u.person, u.kind), u.hp + REGEN_PER_SECOND * careFor(w, u) * DT);
     } else {
       u.warmth = Math.max(0, u.warmth - WARMTH.lossPerDegree * chill * chillFactor(u.person, u.kind) * coatChill(w.state) * DT);
     }

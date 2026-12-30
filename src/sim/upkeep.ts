@@ -3,7 +3,7 @@ import type { BuildingKind } from '../shared/types';
 import type { SimBuilding, World } from './world';
 
 /** Blizzards tear at whatever stands outside, by so much of its health over a whole storm; they never bring anything down. */
-const EXPOSED: Partial<Record<BuildingKind, number>> = { turret: 0.3, pylon: 0.25, depot: 0.25, mine: 0.25, greenhouse: 0.2, arboretum: 0.2, barracks: 0.15, workshop: 0.15, habitat: 0.15, park: 0.3 };
+const EXPOSED: Partial<Record<BuildingKind, number>> = { turret: 0.3, pylon: 0.25, depot: 0.25, mine: 0.25, greenhouse: 0.2, arboretum: 0.2, barracks: 0.15, workshop: 0.15, habitat: 0.15, sickbay: 0.15, park: 0.3 };
 const STORM_SECONDS = 38, WORN = 0.4;
 /** Every shot shakes a gun a little looser, down to so much of its health. */
 const SHOT = 0.55, SHAKEN = 0.3;

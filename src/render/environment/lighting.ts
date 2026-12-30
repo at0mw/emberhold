@@ -24,6 +24,7 @@ const GLOWS: Partial<Record<BuildingKind, GlowSpec>> = {
   workshop: { colour: new Color(1, 0.48, 0.16), power: 9, height: 0.8, reach: 9, rank: 14 },
   barracks: { colour: new Color(1, 0.5, 0.18), power: 7, height: 0.8, reach: 8, rank: 12 },
   habitat: { colour: new Color(1, 0.55, 0.22), power: 5, height: 0.7, reach: 6.5, rank: 10 },
+  sickbay: { colour: new Color(1, 0.68, 0.4), power: 5.5, height: 1.4, reach: 7, rank: 10 },
   park: { colour: new Color(1, 0.62, 0.3), power: 5, height: 1.3, reach: 6.5, rank: 9 },
 };
 /** A relit shelter: the only warm light for miles. */
@@ -141,7 +142,7 @@ export class Lighting {
       glow.level = MathUtils.damp(glow.level, lit ? 1 : 0, lit ? 3 : 7, dt);
       const { source, light } = glow;
       if (source) {
-        const { spec, kind } = source, home = kind === 'habitat';
+        const { spec, kind } = source, home = kind === 'habitat' || kind === 'sickbay';
         const boost = kind === 'core' ? 1 + (state.tier - 1) * 0.17 : kind === 'park' ? 0.8 + streetGrade(state) * 0.22 : kind === 'burrow' ? 1 + 0.4 * Math.sin(elapsed * 2.6) : 1;
         light.position.set(source.x, home ? MathUtils.lerp(spec.height, 1.35, close) : spec.height, source.z);
         light.color.copy(spec.colour);

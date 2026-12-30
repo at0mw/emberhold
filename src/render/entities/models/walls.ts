@@ -97,6 +97,15 @@ const parts: Record<string, Part> = {
     s.box(0.2, 0.03, 0.05, C.ember, { x: 0.32, y: 0.52, glow: 1.4 });
   }),
   'wall.crack2': slight((s) => crack(s, 0.225, C.iron)),
+  // Set into both faces of an arm; on the one the walkway hides it warms the feet of whoever stands there.
+  'wall.grille': part((s) => {
+    s.mirror((side) => { s.block(0.36, 0.42, 0.05, C.iron, { x: 0.25, y: 0.6, z: side * 0.225 }, 0.015); });
+  }),
+  'wall.coals': part((s) => { s.mirror((side) => { for (let i = 0; i < 3; i++) s.box(0.3, 0.05, 0.02, C.ember, { x: 0.25, y: 0.47 + i * 0.13, z: side * 0.252, glow: 1.5 }); }); }),
+  // Towards +z like the walkway, clear of where people stand.
+  'wall.brace': part((s) => {
+    s.rod([0.44, 0.04, 1.02], [0.44, 1.12, 0.16], 0.062, C.timber, {}, 6).block(0.2, 0.1, 0.2, C.iron, { x: 0.44, y: 0.04, z: 1.0 }, 0.02).block(0.2, 0.16, 0.07, C.iron, { x: 0.44, y: 1.1, z: 0.22 }, 0.015);
+  }),
   // The walkway lies towards +z, its corner piece towards +x and +z.
   'wall.walk': part((s) => {
     for (let i = 0; i < 4; i++) s.block(0.99, 0.055, 0.135, LOG[(i * 3) % 4], { y: WALKWAY - 0.03, z: 0.25 + i * 0.145 }, 0.012);
@@ -119,6 +128,7 @@ const parts: Record<string, Part> = {
   'gate.posts0': part((s) => s.mirror((side) => { s.cyl(0.11, 0.13, 1.8, 8, C.timberDark, { x: side * 0.42, y: 0.9 }).cone(0.12, 0.2, 8, C.timberLight, { x: side * 0.42, y: 1.9 }); s.torus(0.12, 0.028, C.canvas, { x: side * 0.42, y: 1.35, rx: Math.PI / 2 }, 9); })),
   'gate.posts1': part((s) => s.mirror((side) => { s.block(0.24, 1.76, 0.46, STONE[0], { x: side * 0.41, y: 0.88 }, 0.045).block(0.28, 0.1, 0.52, C.iron, { x: side * 0.41, y: 1.8 }, 0.03); for (const y of [0.4, 1.2]) s.block(0.255, 0.07, 0.48, C.iron, { x: side * 0.41, y }, 0.015); })),
   'gate.posts2': part((s) => s.mirror((side) => { s.block(0.22, 1.86, 0.48, C.steelDark, { x: side * 0.41, y: 0.93 }, 0.04).block(0.24, 0.5, 0.5, C.cream, { x: side * 0.41, y: 1.42 }, 0.03).box(0.23, 0.04, 0.5, C.amber, { x: side * 0.41, y: 1.1, glow: 1.8 }); })),
+  'gate.brace': part((s) => { s.block(1.12, 0.17, 0.26, C.timber, { y: 1.95 }, 0.03); s.mirror((side) => s.block(0.1, 0.2, 0.3, C.iron, { x: side * 0.42, y: 1.95 }, 0.015).rod([side * 0.36, 1.45, 0], [side * 0.1, 1.88, 0], 0.045, C.timber, {}, 6)); }),
   'gate.lamp': slight((s) => s.mirror((side) => { s.block(0.13, 0.17, 0.13, C.lamp, { x: side * 0.42, y: 1.56, z: 0.27, glow: 2 }, 0.03).block(0.17, 0.04, 0.17, C.iron, { x: side * 0.42, y: 1.67, z: 0.27 }, 0.01); })),
   'gate.leaf0': part((s) => { for (let i = 0; i < 3; i++) s.block(0.108, 1.12 + (i % 2) * 0.07, 0.07, LOG[i], { x: 0.055 + i * 0.112, y: 0.62 }, 0.015); for (const y of [0.32, 0.95]) s.block(0.32, 0.08, 0.11, C.timberDark, { x: 0.17, y }, 0.015); }),
   'gate.leaf1': part((s) => { s.block(0.33, 1.2, 0.09, C.timberDark, { x: 0.165, y: 0.65 }, 0.02); for (const y of [0.25, 0.65, 1.05]) s.block(0.33, 0.08, 0.13, C.iron, { x: 0.165, y }, 0.015); s.ball(0.04, C.brass, { x: 0.28, y: 0.72, z: 0.07 }, 1).ball(0.04, C.brass, { x: 0.28, y: 0.72, z: -0.07 }, 1); }),
@@ -127,11 +137,18 @@ const parts: Record<string, Part> = {
 
 const QUARTER = Math.PI / 2;
 /** Half-tile arms from a post towards whatever a wall joins; one standing alone gets a pair. */
-function arms(pen: Pen, links: number, grade: number, wound: number): void {
+function arms(pen: Pen, links: number, grade: number, wound: number, hot: number | null): void {
   SIDES.forEach((_, i) => {
     if (!(links & (1 << i))) return;
     pen.save().rotY(-i * QUARTER).draw(wound === 2 ? `wall.broken${grade}` : `wall.arm${grade}`);
     if (wound === 1) pen.draw(`wall.crack${grade}`);
+    if (hot !== null && wound < 2) {
+      const { look } = pen, { glow } = look;
+      pen.draw('wall.grille');
+      look.glow = glow * hot;
+      pen.draw('wall.coals');
+      look.glow = glow;
+    }
     pen.restore();
   });
 }
@@ -139,17 +156,18 @@ function arms(pen: Pen, links: number, grade: number, wound: number): void {
 export const wallModel: BuildingModel = {
   height: 1.5,
   parts,
-  draw(pen, { links, known, health, seed, inwards, manned }) {
+  draw(pen, { links, known, health, seed, inwards, manned, hot }) {
     const grade = wallGrade({ research: { steps: known } }), wound = woundOf(health);
     pen.save();
     if (wound) pen.rotX((seed - 0.5) * 0.12 * wound);
     if (wound === 2) pen.scale(1, SUNK, 1);
     pen.draw(`wall.post${grade}`).restore();
-    arms(pen, links || EAST_WEST, grade, wound);
+    arms(pen, links || EAST_WEST, grade, wound, known.hotWalls! >= 1 ? hot : null);
     if (!inwards) return;
     const isCorner = inwards.x !== 0 && inwards.z !== 0;
     pen.save().rotY(Math.atan2(inwards.x, inwards.z) - (isCorner ? QUARTER / 2 : 0)).draw(isCorner ? 'wall.landing' : 'wall.walk');
     if (manned && !isCorner) pen.draw('wall.ladder');
+    if (known.braces! >= 1 && !isCorner && wound < 2) pen.draw('wall.brace');
     pen.restore();
   },
 };
@@ -163,6 +181,7 @@ export const gateModel: BuildingModel = {
     pen.save();
     if (count(NORTH_SOUTH) > count(EAST_WEST)) pen.rotY(QUARTER);
     pen.draw(`gate.posts${grade}`).draw('gate.lamp');
+    if (known.braces! >= 1) pen.draw('gate.brace');
     for (const side of [0, 1]) {
       pen.save().rotY(side * Math.PI).move(-0.34, 0, 0).rotY(ajar * 1.45 * (side ? -1 : 1));
       // A battered leaf hangs off its hinge.

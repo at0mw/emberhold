@@ -1,4 +1,4 @@
-import { BUILDINGS, CLIMATE, coalPerSecond, DAY_LENGTH, EMBERS, HEARTH, heatRadius, homeComfort, MAP_SIZE, OVERDRIVE, SPRING, TICK_RATE, TIERS, WILDS } from '../shared/config';
+import { BUILDINGS, CLIMATE, coalPerSecond, DAY_LENGTH, EMBERS, HEARTH, heatRadius, homeComfort, knows, MAP_SIZE, NIGHT_STOVES, OVERDRIVE, SPRING, STEAM_MAINS, TICK_RATE, TIERS, WILDS } from '../shared/config';
 import type { NextTier, Building, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, CENTRE, distance, eachTile, tileCentre, tileIndex } from './geometry';
 import { nextDeepWinter, winterDepth } from './seasons';
@@ -73,6 +73,7 @@ function coalLasts(w: World) {
 export function updateHeat(w: World) {
   if (w.heatDirty) rebuildHeatMap(w);
   for (const b of w.state.buildings.values()) b.operational = isOperational(w, b);
+  if (knows(w.state, 'nightStoves')) bankStoves(w);
 }
 
 /** Spring takes the bite of the wilds away and gives some warmth back. */
@@ -135,6 +136,42 @@ export function recomputeHeat(w: World) {
   }
   const { heat, radius } = WILDS.shelterHeat;
   for (const site of w.state.sites.values()) if (isRelit(site)) radiate(w, site, heat, radius);
+  if (knows(w.state, 'steamMains')) pipe(w);
+}
+
+/** Warmth runs out along the roads from wherever they touch ground that is warm already. It is never added to other warmth: the greater counts. */
+function pipe(w: World) {
+  const { heat, paved } = w.state, { from, most, reach, beside } = STEAM_MAINS;
+  const carried = new Map<number, number>();
+  let ends: number[] = [];
+  for (let t = paved.indexOf(1); t >= 0; t = paved.indexOf(1, t + 1)) {
+    if (heat[t] < from) continue;
+    carried.set(t, Math.min(most, heat[t]));
+    ends.push(t);
+  }
+  while (ends.length > 0) {
+    const next: number[] = [];
+    for (const t of ends) {
+      const left = carried.get(t)! - most / reach, x = t % MAP_SIZE;
+      if (left <= 0) continue;
+      for (const o of [x > 0 ? t - 1 : t, x < MAP_SIZE - 1 ? t + 1 : t, t - MAP_SIZE, t + MAP_SIZE]) {
+        if (paved[o] !== 1 || (carried.get(o) ?? 0) >= left) continue;
+        carried.set(o, left);
+        next.push(o);
+      }
+    }
+    ends = next;
+  }
+  const far = beside.length - 1;
+  for (const [t, warmth] of carried) {
+    const x = t % MAP_SIZE, y = Math.floor(t / MAP_SIZE);
+    for (let ty = Math.max(0, y - far); ty <= Math.min(MAP_SIZE - 1, y + far); ty++) {
+      for (let tx = Math.max(0, x - far); tx <= Math.min(MAP_SIZE - 1, x + far); tx++) {
+        const i = tileIndex(tx, ty);
+        heat[i] = Math.max(heat[i], warmth * beside[Math.max(Math.abs(tx - x), Math.abs(ty - y))]);
+      }
+    }
+  }
 }
 
 function radiate(w: World, { x, z }: Vec2, output: number, radius: number) {
@@ -157,6 +194,16 @@ function isOperational(w: World, b: Building) {
   const def = BUILDINGS[b.kind];
   if (def.heat) return w.fuelled || (b.kind === 'core' ? w.state.embers : w.hearth.pylon) > 0;
   return !def.needsHeat || footprintTemperature(w, b) >= (b.kind === 'habitat' ? homeComfort(w.state) : CLIMATE.comfort);
+}
+
+/** Stoves are banked up in homes that have heat, and burn down to keep those warm that have none. */
+function bankStoves(w: World) {
+  for (const b of w.state.buildings.values()) {
+    if (b.kind !== 'habitat' || b.progress < 1) continue;
+    b.onStove = !b.operational && b.banked > 0;
+    b.banked = b.operational ? Math.min(1, b.banked + DT / NIGHT_STOVES.refill) : Math.max(0, b.banked - DT / NIGHT_STOVES.lasts);
+    b.operational ||= b.onStove;
+  }
 }
 
 function footprintTemperature(w: World, b: Building) {

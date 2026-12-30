@@ -164,6 +164,8 @@ export interface BuildingDef {
   buildTime: number;
   tier: Tier;
   needsHeat: boolean;
+  /** Has to be worked out before it can be built. */
+  study?: ResearchKind;
   /** Heat emitted at the centre, fading smoothly to 0 at radius (tiles from centre). */
   heat?: { output: number; radius: number; coalPerSecond: number };
   beds?: number;
@@ -193,6 +195,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. Research can turn it into a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
   mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Research makes it dig faster. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧I', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
   study: { name: 'Study', description: 'A quiet room with desks for 3. People here work out better ways of doing things, one at a time, for the whole hold. Needs heat.', hotkey: '⇧U', size: 4, hp: 400, cost: { wood: 130 }, buildTime: 24, tier: 1, needsHeat: true, farmSlots: 3, grows: 'knowledge' },
+  sickbay: { name: 'Sickbay', description: 'Four clean beds. The ill and the badly hurt go there by themselves, mend twice as fast and pass no fever on, and whoever was brought round from a fall gets all their strength back. Needs heat.', hotkey: '⇧B', size: 3, hp: 380, cost: { wood: 140, steel: 40 }, buildTime: 22, tier: 2, needsHeat: true, study: 'nursing' },
   wall: { name: 'Wall', description: 'Solid to everybody, and far tougher than a Thermal Barrier, but it neither burns nor mends itself. Build it within reach of your guns: raiders gather in safety before one that nobody shoots from.', hotkey: '⇧K', size: 1, hp: 1400, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
   gate: { name: 'Gate', description: 'Opens for your people and nobody else. Weaker than the wall beside it, and raiders know it.', hotkey: '', size: 1, hp: 850, cost: { wood: 6 }, buildTime: 4, tier: 1, needsHeat: false },
 };
@@ -426,6 +429,7 @@ export const RESEARCH_LINES: Record<ResearchLine, { name: string }> = { homes: {
 export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   stoves: { line: 'homes', name: 'Iron stoves', description: 'Habitats stay liveable in 10° more cold.', look: 'A tall iron flue on every home', cost: { wood: 120 }, work: 150, tier: 1 },
   insulation: { line: 'homes', name: 'Thick walls', description: 'Habitats stay liveable in another 12° of cold.', look: 'Banked turf and timber around every home', cost: { wood: 260, steel: 60 }, work: 400, tier: 2, needs: 'stoves' },
+  nightStoves: { line: 'homes', name: 'Night stoves', description: 'A home that loses its heat stays warm for one night, and banks up again by day.', look: 'A brick stove against every home, red while they live on it', cost: { wood: 160, coal: 140 }, work: 420, tier: 2, needs: 'stoves' },
   tallPylons: { line: 'heat', name: 'Taller pylons', description: 'Heat Pylons reach 2 tiles further, for the same coal.', look: 'A second crown of coils on every pylon', cost: { wood: 110, coal: 40 }, work: 170, tier: 1 },
   bankedFires: { line: 'heat', name: 'Banked fires', description: 'Every fire burns a fifth less coal.', look: 'Brick fire-boxes around the foot of every pylon', cost: { wood: 80, steel: 140 }, work: 420, tier: 2, needs: 'tallPylons' },
   steelPicks: { line: 'digging', name: 'Steel tools', description: 'Everyone chops, digs, mines and salvages 20% faster.', look: 'Bright steel heads on every tool', cost: { wood: 70, steel: 25 }, work: 160, tier: 1 },
@@ -433,9 +437,13 @@ export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   longBarrels: { line: 'guns', name: 'Long barrels', description: 'Autocannons reach 1.5 tiles further.', look: 'Longer barrels on every Autocannon', cost: { wood: 60, steel: 45 }, work: 170, tier: 1 },
   blastShells: { line: 'guns', name: 'Blast shells', description: 'Autocannon shots burst, and hurt everything within 1.2 tiles. Best against packs.', look: 'Wide black muzzles', cost: { steel: 200, coal: 120 }, work: 430, tier: 2, needs: 'longBarrels', instead: 'piercingBolts' },
   piercingBolts: { line: 'guns', name: 'Piercing bolts', description: 'Autocannon shots hit 25% harder and go on through everything in line. Best against big ones.', look: 'Slim barrels between glowing rails', cost: { steel: 200, coal: 120 }, work: 430, tier: 2, needs: 'longBarrels', instead: 'blastShells' },
+  searchlights: { line: 'guns', name: 'Searchlights', description: 'Trees hide nobody within 14 tiles of an Autocannon, and it reaches 1 tile further.', look: 'A lamp on every Autocannon, sweeping the snow', cost: { wood: 80, steel: 160, coal: 120 }, work: 640, tier: 3, needs: 'longBarrels' },
   stoneWalls: { line: 'walls', name: 'Stone walls', description: 'Walls and gates take over twice as much before they fall.', look: 'Every palisade rebuilt in stone and iron', cost: { wood: 200, steel: 120 }, work: 400, tier: 2 },
   platedWalls: { line: 'walls', name: 'Plated walls', description: 'Walls and gates take twice as much again. Made for great raids.', look: 'Lit steel plate along every wall', cost: { steel: 420, coal: 200 }, work: 1000, tier: 4, needs: 'stoneWalls' },
+  braces: { line: 'walls', name: 'Timber braces', description: 'Breakers do half the harm to walls and gates, and everything else a fifth less.', look: 'Heavy struts behind every wall', cost: { wood: 380, steel: 80 }, work: 640, tier: 3, needs: 'stoneWalls' },
+  hotWalls: { line: 'walls', name: 'Heated faces', description: 'Walls and gates burn whoever claws at them, down to half their health, and keep guards on top warm. Each burn takes a little coal; they go cold before the fires would.', look: 'Glowing grilles along every wall', cost: { steel: 380, coal: 320 }, work: 1050, tier: 4, needs: 'stoneWalls' },
   kitchens: { line: 'homes', name: 'Proper kitchens', description: 'Nothing is wasted: everyone eats a fifth less.', look: 'A baking oven by every home', cost: { wood: 300, steel: 180 }, work: 700, tier: 3, needs: 'insulation' },
+  steamMains: { line: 'heat', name: 'Steam mains', description: 'Roads that touch warm ground carry warmth up to 12 tiles on, and a little to either side. No extra coal.', look: 'Brass hatches in the roads, breathing steam', cost: { steel: 220, coal: 180 }, work: 680, tier: 3, needs: 'cobbles' },
   stormglass: { line: 'heat', name: 'Storm rings', description: 'Blizzards bring half the cold, and do half the harm.', look: 'A ribbon of light around every pylon', cost: { steel: 700, coal: 500 }, work: 1700, tier: 5, needs: 'bankedFires', plans: 'mast' },
   cobbles: { line: 'streets', name: 'Cobbled roads', description: 'People walk 40% faster on roads. Parks and trees give a third more comfort.', look: 'Stone roads, and a fountain in every park', cost: { wood: 160, steel: 60 }, work: 360, tier: 2 },
   lamplight: { line: 'streets', name: 'Lamplit streets', description: '50% faster on roads. Half as much comfort again as at the start.', look: 'Pale flags with lamps let in, and paper lanterns', cost: { wood: 320, coal: 160 }, work: 650, tier: 3, needs: 'cobbles' },
@@ -448,11 +456,12 @@ export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   borers: { line: 'mines', name: 'Deep borers', description: 'Mines bring up another quarter more steel.', look: 'A lit drill in the head of every mine', cost: { steel: 480, coal: 260 }, work: 1000, tier: 4, needs: 'winches' },
   furCoats: { line: 'care', name: 'Fur-lined coats', description: 'Everyone loses warmth a third more slowly out in the cold.', look: 'Pale fur at every collar', cost: { wood: 60, food: 90 }, work: 160, tier: 1 },
   dressings: { line: 'care', name: 'Field dressings', description: 'The badly hurt hold on half as long again, and are back on their feet in half the time.', look: 'A white satchel at everyone’s hip', cost: { food: 250, wood: 150 }, work: 650, tier: 3, needs: 'furCoats' },
+  nursing: { line: 'care', name: 'Nursing', description: 'You can build a Sickbay: four beds where the ill and badly hurt mend twice as fast, away from everybody else.', look: 'A white house with a lamp over the door', cost: { wood: 100, food: 120 }, work: 380, tier: 2, needs: 'furCoats' },
   breastplates: { line: 'arms', name: 'Breastplates', description: 'Riflemen and pyros take a fifth less harm.', look: 'Bright steel on every chest', cost: { steel: 190, coal: 60 }, work: 400, tier: 2 },
   heavyWalkers: { line: 'arms', name: 'Heavy Walkers', description: 'Warden Walkers hit a quarter harder and take a third less harm.', look: 'Thick shoulder plates and a wider cannon', cost: { steel: 600, coal: 240 }, work: 1100, tier: 4, needs: 'breastplates', plans: 'den' },
 };
 /** By how much. */
-const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25, thriftyMeals: 0.8, lamps: 1.2, fur: 0.67, holdOn: 1.5, quickCare: 0.5, plate: 0.8, heavyPlate: 0.67, heavyHand: 1.25, calm: 0.5 };
+const GAINS = { stoves: 10, insulation: 12, pylonReach: 2, thrift: 0.8, tools: 1.2, sledge: 1.5, barrel: 1.5, blast: 1.2, bolt: 1.25, thriftyMeals: 0.8, lamps: 1.2, fur: 0.67, holdOn: 1.5, quickCare: 0.5, plate: 0.8, heavyPlate: 0.67, heavyHand: 1.25, calm: 0.5, lamp: 1, brace: 0.8, braceBreaker: 0.5 };
 
 type Learned = { readonly research: Pick<GameState['research'], 'steps'> };
 export const knows = ({ research }: Learned, kind: ResearchKind) => (research.steps[kind] ?? 0) >= 1;
@@ -467,7 +476,7 @@ export const carryLimit = (state: Learned) => GATHER.carry * (knows(state, 'sled
 export function gunOf(state: Learned, kind: BuildingKind): Weapon | undefined {
   const { weapon } = BUILDINGS[kind];
   if (!weapon) return undefined;
-  const range = weapon.range + (knows(state, 'longBarrels') ? GAINS.barrel : 0);
+  const range = weapon.range + (knows(state, 'longBarrels') ? GAINS.barrel : 0) + (knows(state, 'searchlights') ? GAINS.lamp : 0);
   if (knows(state, 'blastShells')) return { ...weapon, range, splash: GAINS.blast };
   return knows(state, 'piercingBolts') ? { ...weapon, range, damage: weapon.damage * GAINS.bolt, pierces: true } : { ...weapon, range };
 }
@@ -489,6 +498,22 @@ export const armourOf = (state: Learned, kind: UnitKind) => (kind === 'walker' ?
 export const strikeOf = (state: Learned, kind: UnitKind) => (kind === 'walker' && knows(state, 'heavyWalkers') ? GAINS.heavyHand : 1);
 /** Share of a blizzard that is felt. */
 export const stormShare = (state: Learned) => (knows(state, 'stormglass') ? GAINS.calm : 1);
+/** Share of a blow that a wall feels. */
+export const braceShare = (state: Learned, by: EnemyKind) => (!knows(state, 'braces') ? 1 : by === 'breaker' ? GAINS.braceBreaker : GAINS.brace);
+/** Seconds a home stays warm on a full stove, and how long it takes to bank it up again. */
+export const NIGHT_STOVES = { lasts: 75, refill: 90 };
+/**
+ * Roads take on warmth from ground that fires have made at least `from` degrees warmer, up to `most`, and lose it evenly over
+ * `reach` tiles. `beside` is the share of it on the road itself and 1 and 2 tiles off.
+ */
+export const STEAM_MAINS = { from: 14, most: 34, reach: 12, beside: [1, 0.75, 0.4] };
+/** In a Sickbay people mend so many times faster. The badly hurt go there below `from` of their health and leave at `until`. */
+export const SICKBAY = { mends: 2, from: 0.55, until: 0.95 };
+/** Every blow burns a `share` of the raider's own health, down to `burnFloor` of it, and takes `coal`, for as long as there is more than `reserve` in stock. */
+export const HOT_WALLS = { share: 0.04, burnFloor: 0.5, coal: 0.3, reserve: 80 };
+export const areWallsHot = (state: Learned & Pick<GameState, 'stock' | 'coalBurn'>) => knows(state, 'hotWalls') && state.coalBurn > 0 && state.stock.coal > HOT_WALLS.reserve;
+/** How far around each gun trees are no cover. */
+export const SEARCHLIGHT = 14;
 
 /** What walls are made of: 0 timber, 1 stone, 2 plate. */
 export const wallGrade = (state: Learned) => (knows(state, 'platedWalls') ? 2 : knows(state, 'stoneWalls') ? 1 : 0);
@@ -502,6 +527,13 @@ export const isWall = (kind: BuildingKind) => kind === 'wall' || kind === 'gate'
 /** Whether people can walk through it while raiders cannot. */
 export const letsThrough = (kind: BuildingKind) => kind === 'barrier' || kind === 'gate';
 export const buildingHp = (state: Learned, kind: BuildingKind) => BUILDINGS[kind].hp * (isWall(kind) ? WALL_STRENGTH[wallGrade(state)] : 1);
+
+/** What has to come first before anything of a kind can be built, or null. */
+export function buildLock(state: Learned & Pick<GameState, 'tier'>, kind: BuildingKind): string | null {
+  const { tier, study } = BUILDINGS[kind];
+  if (tier > state.tier) return `Requires the ${TIERS[tier as NextTier].name}`;
+  return study && !knows(state, study) ? `Study ${RESEARCH[study].name} first` : null;
+}
 
 /** Why a step cannot be lined up now, or null. */
 export function researchRefusal({ research: { steps, queue }, tier, sites }: Pick<Readonly<GameState>, 'research' | 'tier' | 'sites'>, kind: ResearchKind): string | null {

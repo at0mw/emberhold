@@ -6,21 +6,21 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/balance https://github.com/at0mw/emberhold.git
+git clone -b feat/more-research https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/balance`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/more-research`, `git pull`, `npm ci`.
 
-Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 and 9 can be opened.
+Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 to 10 can be opened.
 
 ## Where it stopped
-On 30 December 2026: stage three, the Mine, research with the five ages, the first part of walls, saves to go back to, hard nights and achievements are finished, with no work half done.
+On 30 December 2026: stage three, the Mine, research with the five ages, the first part of walls, saves to go back to, hard nights, achievements, the final balance and the six extra studies are finished, with no work half done.
 
-- **Next:** let the owner try the walls, the Study, the five ages, the saves, the hard nights, the achievements and the final balance (`feat/balance`), then a long playtest.
-- **Last checks**, on a Mac: all 305 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. Five husks were watched attacking a manned wall; no whole raid has been.
+- **Next:** let the owner try the walls, the Study, the five ages, the saves, the hard nights, the achievements, the final balance and the extra studies (`feat/more-research`), then a long playtest.
+- **Last checks**, on a Mac: all 322 tests and the production build. On a busy computer a few slow tests can pass their 5 seconds; they passed when run again. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. The six extra studies were looked at in a staged hold on day 38, with part of a great raid at the walls.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -43,7 +43,8 @@ On 30 December 2026: stage three, the Mine, research with the five ages, the fir
 | `feat/saves` | "Stage eight" below, on top of `feat/five-ages`: built and tested, not yet played by the owner. |
 | `feat/hard-nights` | "Stage five" below, on top of `feat/saves`: built and tested, not yet played by the owner. |
 | `feat/achievements` | "Stage six" below, on top of `feat/hard-nights`: built and tested, not yet played by the owner. |
-| `feat/balance` | The final balance pass, on top of `feat/achievements`: built and tested, not yet played by the owner. Current work. |
+| `feat/balance` | The final balance pass, on top of `feat/achievements`: built and tested, not yet played by the owner. |
+| `feat/more-research` | Six more studies and the Sickbay, on top of `feat/balance`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -58,7 +59,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 6. **Stage six: achievements** (PLAN round six). Done; how they work and what was left out is in PLAN. Asked for by the owner, who left the choice of them open. Going back to a save does not rule them out, and One Fire has three of its own.
 7. **Stage seven: research and five ages** (PLAN round nine). Done: five ages, 25 studies in ten lines, plans found in the wilds; numbers and what was left out are in PLAN. Saves from before are converted (`fromThreeAges` in `src/sim/save.ts`). Played by bots and in staged situations only. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
 8. **Stage eight: saves to go back to** (PLAN round ten). Done; how it works is in PLAN. Not tried with a browser that is really full, nor with a long game's many saves. Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode, One Fire, with a single save that is deleted when the hold falls.
-9. **The final balance pass** (end of PLAN). Done. **Next** is the owner's long playtest. Next to build is round eleven in PLAN, more to study, asked for by the owner. An easy mode may follow.
+9. **The final balance pass** (end of PLAN). Done. **Next** is the owner's long playtest. An easy mode may follow.
+10. **More to study** (PLAN round eleven). Done: six studies, one of which opens the Sickbay; what they do and what was measured is in PLAN.
 
 ## Decisions already made
 - Half the point is a beautiful hold that looks after itself in a harsh world, like RimWorld. There is no ten-night mode, and only losing the hold ends a game.
@@ -150,6 +152,7 @@ Fewer buildings lost, and fewer deaths behind the nearer wall, but no holds save
 
 ## Not tuned or not checked
 - **Walls:** stone and plate have hardly been measured, only timber. More people died with a wall than without, mostly those the bot itself sends out while raiders stand at the gate.
+- **The Sickbay and warm guards** were only tried in tests and staged situations. Steam mains also slow raiders a little on warm roads.
 - **Research is new.** It did no harm by day 25, but a gain was not shown either, nor one kind of shot being better than the other. All eight steps are known by about day 25 with one or two scholars; more lines will fill the days after.
 - The bot takes on quests but never goes out for them, never collapses a burrow and never calls up the King. How those feel over a long game, and whether their rewards are worth it, only play will tell.
 - **Mines are new.** The bot uses up wrecks close by before it digs. Turning to the Mine at once, with wrecks still near, cost holds their first guns: 4 of 32 lost by day 16 instead of 1 or 2. Villagers choosing for themselves simply go to the nearer of the two, so watch the first ten days in real play.

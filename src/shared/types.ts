@@ -9,7 +9,7 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine' | 'study' | 'wall' | 'gate';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine' | 'study' | 'wall' | 'gate' | 'sickbay';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
@@ -52,7 +52,8 @@ export interface Deeds {
 /** Steps of research, see RESEARCH. */
 export type ResearchKind =
   | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts' | 'stoneWalls' | 'platedWalls'
-  | 'kitchens' | 'stormglass' | 'winches' | 'borers' | 'growLamps' | 'doubleGlass' | 'synthesis' | 'cobbles' | 'lamplight' | 'causeways' | 'skyways' | 'breastplates' | 'heavyWalkers' | 'furCoats' | 'dressings';
+  | 'kitchens' | 'stormglass' | 'winches' | 'borers' | 'growLamps' | 'doubleGlass' | 'synthesis' | 'cobbles' | 'lamplight' | 'causeways' | 'skyways' | 'breastplates' | 'heavyWalkers' | 'furCoats' | 'dressings'
+  | 'nightStoves' | 'steamMains' | 'nursing' | 'braces' | 'hotWalls' | 'searchlights';
 export type ResearchLine = 'homes' | 'heat' | 'streets' | 'domes' | 'digging' | 'mines' | 'guns' | 'walls' | 'arms' | 'care';
 export interface ResearchState {
   /** 0..1 for every step begun, which is to say paid for; at 1 it is known for good. */
@@ -198,6 +199,10 @@ export interface Building {
   workerIds: number[];
   /** Synthesisers: turning food and coal into wood, for as long as there is plenty of both. */
   pressing: boolean;
+  /** Habitats with night stoves: 0..1 of a night's warmth put by, see NIGHT_STOVES. */
+  banked: number;
+  /** Nothing else keeps that home warm just now. */
+  onStove: boolean;
   /** Walls whose walkway the player moved to the other side: bits SWAPPED_X and SWAPPED_Z in walls.ts. */
   swapped?: number;
 }

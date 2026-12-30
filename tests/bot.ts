@@ -273,7 +273,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     if (!b) return h.buildings('habitat').length > 2 && place('study', { x: CENTRE, z: CENTRE }, 4);
     if (b.progress < 1) return false;
     const order: ResearchKind[] = ['steelPicks', 'longBarrels', ...(walled ? ['stoneWalls'] as const : []), 'tallPylons', 'winches', 'stoves', studies, 'furCoats', 'breastplates', ...(walled ? ['platedWalls'] as const : []), 'growLamps', 'bankedFires', 'cobbles', 'sledges', 'insulation',
-      'dressings', 'doubleGlass', 'borers', 'lamplight', 'kitchens', 'heavyWalkers', 'causeways', 'synthesis', ...(walled ? [] : ['stoneWalls', 'platedWalls'] as const), 'stormglass', 'skyways'];
+      'dressings', 'nightStoves', 'nursing', 'searchlights', ...(walled ? ['braces', 'hotWalls'] as const : []), 'steamMains', 'doubleGlass', 'borers', 'lamplight', 'kitchens', 'heavyWalkers', 'causeways', 'synthesis', ...(walled ? [] : ['stoneWalls', 'platedWalls'] as const), 'stormglass', 'skyways'];
     for (const kind of order) if (!state.research.queue.includes(kind)) sim.dispatch({ type: 'research', kind, on: true });
     const [now] = state.research.queue;
     if (!now || !b.operational || state.wave.active || b.workerIds.length >= (state.population > 32 ? 3 : state.population > 18 ? 2 : 1)) return false;

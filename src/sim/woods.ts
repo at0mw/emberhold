@@ -1,7 +1,7 @@
-import { DAY_LENGTH, MAP_SIZE, WOODS } from '../shared/config';
+import { DAY_LENGTH, knows, MAP_SIZE, SEARCHLIGHT, WOODS } from '../shared/config';
 import type { ResourceNode, Vec2 } from '../shared/types';
 import { groundRefusal } from './construction';
-import { buildingRect, inBounds, rectDistance, tileAt, tileCentre, tileIndex } from './geometry';
+import { buildingCentre, buildingRect, distance, inBounds, rectDistance, tileAt, tileCentre, tileIndex } from './geometry';
 import { questPlanted } from './quests';
 import { isGreen } from './spring';
 import { addNode, clearGrowth, credit, dropPlansOn, removeNode, type World } from './world';
@@ -91,9 +91,16 @@ export function markTrees(w: World, ids: number[], marked: boolean): ResourceNod
 }
 
 const isInWoods = (w: World, { x, z }: Vec2) => w.nav.isWooded(tileAt(x, z));
+/** Under the lamps of the guns there is nowhere to hide among the trees, for anyone. */
+function isLit(w: World, at: Vec2) {
+  if (!knows(w.state, 'searchlights')) return false;
+  for (const b of w.state.buildings.values()) if (b.kind === 'turret' && b.operational && distance(buildingCentre(b), at) < SEARCHLIGHT) return true;
+  return false;
+}
+const isHidden = (w: World, at: Vec2) => isInWoods(w, at) && !isLit(w, at);
 /** Slow going between the trees. */
 export const woodsPace = (w: World, { x, z }: Vec2) => 1 / w.nav.paceAt(tileAt(x, z));
 /** From how far off somebody shows, and how much of a blow lands on them. */
-export const sightOf = (w: World, target: Vec2, sight: number) => (isInWoods(w, target) ? sight * WOODS.seen : sight);
-export const blowTo = (w: World, target: Vec2) => (isInWoods(w, target) ? WOODS.hurt : 1);
-export const rangeTo = (w: World, from: Vec2, target: Vec2, range: number) => (isInWoods(w, from) || isInWoods(w, target) ? range * WOODS.range : range);
+export const sightOf = (w: World, target: Vec2, sight: number) => (isHidden(w, target) ? sight * WOODS.seen : sight);
+export const blowTo = (w: World, target: Vec2) => (isHidden(w, target) ? WOODS.hurt : 1);
+export const rangeTo = (w: World, from: Vec2, target: Vec2, range: number) => (isHidden(w, from) || isHidden(w, target) ? range * WOODS.range : range);

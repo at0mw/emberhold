@@ -1,4 +1,4 @@
-import { BUILDINGS, HOME_SLOTS } from '../shared/config';
+import { BUILDINGS, HOME_SLOTS, SICKBAY } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, CENTRE, distance, doorstep, tileAt, tileCentre, turnToward } from './geometry';
 import { approach, clearGoal, setGoal } from './movement';
@@ -200,14 +200,39 @@ export function wake(u: SimUnit) {
   u.activity = 'idle';
 }
 
+/** Where guests lie or sit: on the floor of a home, in the beds of a sickbay. */
+const guestSlots = (b: SimBuilding) => (b.kind === 'sickbay' ? SICKBEDS : HOME_SLOTS.floor);
+const SICKBEDS = HOME_SLOTS.beds.map((slot) => ({ ...slot, heading: 0 }));
+
+/** The nearest warm sickbay with a bed for them, or the one they have a bed in. */
+export function sickbayFor(w: World, u: SimUnit): SimBuilding | null {
+  if (!fitsIndoors(u)) return null;
+  const from = tileAt(u.x, u.z);
+  let best: SimBuilding | null = null, nearest = Infinity;
+  for (const b of w.state.buildings.values()) {
+    if (b.kind !== 'sickbay' || !b.operational) continue;
+    if (u.shelterId === b.id && u.floorSlot !== null) return b;
+    const d = distance(u, buildingCentre(b));
+    if (d >= nearest || freeFloorSlot(w, u, b) === null || !w.nav.canReachRect(from, buildingRect(b))) continue;
+    best = b;
+    nearest = d;
+  }
+  return best;
+}
+export const isInSickbay = (w: World, u: SimUnit) => u.insideId !== null && w.state.buildings.get(u.insideId)?.kind === 'sickbay';
+/** How much faster somebody mends where they are. */
+export const careFor = (w: World, u: SimUnit) => (isInSickbay(w, u) ? SICKBAY.mends : 1);
+
 function findShelter(w: World, u: SimUnit, tick: number): SimBuilding | null {
   const { buildings } = w.state;
   const from = tileAt(u.x, u.z);
   const usable = (b: SimBuilding) => b.operational && (u.insideId === b.id || w.nav.canReachRect(from, buildingRect(b)));
+  const sickbay = u.abed && (u.shelterId !== null || (tick + u.id) % SEEK_TICKS === 0) ? sickbayFor(w, u) : null;
+  if (sickbay) return claim(w, u, sickbay);
   const home = homeOf(w, u);
   if (home && usable(home)) return claim(w, u, home);
   const current = u.shelterId === null ? undefined : buildings.get(u.shelterId);
-  if (current?.operational && u.floorSlot !== null) return current;
+  if (current?.operational && current.kind === 'habitat' && u.floorSlot !== null) return current;
   if (u.shelterId !== null) leaveShelter(u);
   if ((tick + u.id) % SEEK_TICKS !== 0) return null;
   let best: SimBuilding | null = null, bestDistance = Infinity;
@@ -220,11 +245,11 @@ function findShelter(w: World, u: SimUnit, tick: number): SimBuilding | null {
   return best && claim(w, u, best);
 }
 
-/** Beds at night for those who live there; the floor for guests and anyone awake. */
+/** Beds at night, or in illness, for those who live there; the floor for guests and anyone awake. */
 function claim(w: World, u: SimUnit, b: SimBuilding) {
   const livesHere = u.person.homeId === b.id;
   if (u.shelterId !== b.id) { u.shelterId = b.id; u.floorSlot = null; }
-  if (livesHere && w.state.weather.isNight) u.floorSlot = null;
+  if (livesHere && (w.state.weather.isNight || u.abed)) u.floorSlot = null;
   else u.floorSlot ??= freeFloorSlot(w, u, b);
   return b;
 }
@@ -232,7 +257,7 @@ function claim(w: World, u: SimUnit, b: SimBuilding) {
 function freeFloorSlot(w: World, u: SimUnit, b: SimBuilding): number | null {
   const taken = new Set<number | null>();
   for (const o of w.state.units.values()) if (o !== u && o.shelterId === b.id) taken.add(o.floorSlot);
-  const slot = HOME_SLOTS.floor.findIndex((_, i) => !taken.has(i));
+  const slot = guestSlots(b).findIndex((_, i) => !taken.has(i));
   return slot < 0 ? null : slot;
 }
 
@@ -250,7 +275,7 @@ function settle(w: World, u: SimUnit, b: SimBuilding) {
   u.activity = 'resting';
   const centre = buildingCentre(b);
   const slot = u.floorSlot === null
-    ? { ...HOME_SLOTS.beds[Math.max(0, b.residentIds.indexOf(u.id))], heading: 0 } : HOME_SLOTS.floor[u.floorSlot];
+    ? { ...HOME_SLOTS.beds[Math.max(0, b.residentIds.indexOf(u.id))], heading: 0 } : guestSlots(b)[u.floorSlot];
   const spot = { x: centre.x + slot.x, z: centre.z + slot.z };
   if (distance(u, spot) > 0.03) {
     setGoal(w, u, { point: spot });

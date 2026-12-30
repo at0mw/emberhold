@@ -1,5 +1,5 @@
 import { playSfx } from '../audio';
-import { BUILDINGS, POWERS, TIERS } from '../shared/config';
+import { buildLock, BUILDINGS, POWERS, TIERS } from '../shared/config';
 import type { Session } from '../shared/session';
 import type { SavedView } from '../storage';
 import type { NextTier, Building, BuildingKind, Command, GamePort, JobKind, Outfit, PowerKind, Priority, ResourceKind, Unit, Vec2 } from '../shared/types';
@@ -291,7 +291,8 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
         return;
       }
       if (!controller.selectedUnits('worker').length) return fail('Select a worker to build');
-      if (def.tier > state.tier) return fail(`Requires the ${TIERS[def.tier as NextTier].name}`);
+      const lock = buildLock(state, kind);
+      if (lock) return fail(lock);
       const missing = missingFor(state.stock, def.cost);
       if (missing.length) return fail(notEnough(missing));
       controller.cancelMode();

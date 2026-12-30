@@ -1,6 +1,6 @@
 import { KINDS, sum, whereGoodsLie } from '../shared/stores';
 import { ageNeeds, ageRefusal, hearthRefusal } from '../shared/ages';
-import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF, knows } from '../shared/config';
+import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS, isWall, buildingHp, wallGrade, WALL_MADE_OF, knows, NIGHT_STOVES } from '../shared/config';
 import type { NextTier, Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { studyStatus } from './research';
@@ -453,6 +453,11 @@ export function createSelection(context: HudContext): Component {
       if (building.kind === 'study') return studyStatus(state, building);
       return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers ${def.grows === 'wood' ? 'bring in more wood' : 'feed more people'}` : 'Every place is taken';
     }
+    if (building.kind === 'sickbay') {
+      const patients = [...state.units.values()].filter(({ insideId }) => insideId === building.id).map(({ person }) => person.first);
+      return patients.length ? `Looking after ${patients.join(', ')}` : 'Clean beds, and nobody in them';
+    }
+    if (building.onStove) return `Living on its night stove. About ${Math.ceil(building.banked * NIGHT_STOVES.lasts)}s of warmth left`;
     if (def.beds) {
       const residents = building.residentIds.map((id) => state.units.get(id)).filter((unit) => unit !== undefined);
       return householdStory(residents, state, freeBeds(building));

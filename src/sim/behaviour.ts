@@ -73,6 +73,11 @@ function updateAdult(w: World, u: SimUnit, tick: number) {
     answerAlarm(w, u, u.alarm);
     return;
   }
+  // In bed by day too, unless the player has other plans for them.
+  if (u.abed && u.order.type === 'idle' && !u.waiting) {
+    rest(w, u, tick);
+    return;
+  }
   if (isOwnMaster(u) && !isCurfewed(w, u)) seekWork(w, u);
   if (isArmed(u) && !isWork(u.order)) updateTroop(w, u, tick);
   else if (isArmed(u)) updateWorker(w, u);
