@@ -164,3 +164,32 @@ describe('a hold that falls more than once', () => {
     expect(page.readBooks().map(({ endedAt }) => endedAt)).toEqual([5, 4, 3, 2]);
   });
 });
+
+describe('achievements in the browser', () => {
+  const honour = (at: number) => ({ at, day: 3, names: ['Mara'] });
+
+  it('are kept once, the first time they are earned', async () => {
+    const { page, load } = await browser();
+    expect(page.keepHonours({ park: honour(10), forty: honour(10) })).toEqual(['park', 'forty']);
+    expect(page.keepHonours({ park: honour(20), winter: honour(20) })).toEqual(['winter']);
+    const next = await load();
+    expect(next.readHonours()).toEqual({ park: honour(10), forty: honour(10), winter: honour(20) });
+  });
+
+  it('travel with an export, and join those already there, the earliest counting', async () => {
+    const from = await browser();
+    from.page.keepHonours({ park: honour(10), winter: honour(50) });
+    const text = from.page.packUp(60).text;
+    const to = await browser();
+    to.page.keepHonours({ park: honour(30), winter: honour(20), king: honour(5) });
+    expect(to.page.unpack(opened(to.page, text))).toBe(true);
+    expect(to.page.readHonours()).toEqual({ park: honour(10), winter: honour(20), king: honour(5) });
+  });
+
+  it('are left out where they make no sense, and may be missing from older files', async () => {
+    const { page } = await browser({ 'emberhold.achievements': JSON.stringify({ park: honour(1), nonsense: honour(1), winter: null, king: { at: 'x', day: 1 }, hearth: { at: 1, day: 2, names: [3, 'Jon'] } }) });
+    expect(page.readHonours()).toEqual({ park: honour(1), hearth: { at: 1, day: 2, names: ['Jon'] } });
+    expect(opened(page, altered((raw) => { delete raw.achievements; })).honours).toEqual({});
+    expect((await browser({ 'emberhold.achievements': '{{' })).page.readHonours()).toEqual({});
+  });
+});

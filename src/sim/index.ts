@@ -1,3 +1,4 @@
+import { updateAchievements } from './achievements';
 import { gatesAmong } from './walls';
 import { TICK_RATE } from '../shared/config';
 import type { Vec2 } from '../shared/types';
@@ -75,7 +76,9 @@ function tick(w: World) {
   if (state.status !== 'playing' || state.founding) return;
   const already = w.events.length;
   live(w);
-  updateStory(w, w.events.slice(already));
+  const events = w.events.slice(already);
+  updateStory(w, events);
+  if (state.status === 'playing') updateAchievements(w, events);
 }
 
 function live(w: World) {

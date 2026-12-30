@@ -6,21 +6,21 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/hard-nights https://github.com/at0mw/emberhold.git
+git clone -b feat/achievements https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/hard-nights`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/achievements`, `git pull`, `npm ci`.
 
 Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 and 9 can be opened.
 
 ## Where it stopped
-On 30 December 2026: stage three, the Mine, research with the five ages, the first part of walls, saves to go back to, and hard nights are finished, with no work half done.
+On 30 December 2026: stage three, the Mine, research with the five ages, the first part of walls, saves to go back to, hard nights and achievements are finished, with no work half done.
 
-- **Next:** let the owner try the walls, the Study, the five ages, the saves and the hard nights (`feat/hard-nights`), then achievements and a last look at the balance.
-- **Last checks**, on a Mac: all 285 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. Five husks were watched attacking a manned wall; no whole raid has been.
+- **Next:** let the owner try the walls, the Study, the five ages, the saves, the hard nights and the achievements (`feat/achievements`), then a last look at the balance and a long playtest.
+- **Last checks**, on a Mac: all 303 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. Five husks were watched attacking a manned wall; no whole raid has been.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -41,7 +41,8 @@ On 30 December 2026: stage three, the Mine, research with the five ages, the fir
 | `feat/walls` | Solid walls, gates and the Walls line of research, on top of `feat/research`: built and tested, not yet played by the owner. |
 | `feat/five-ages` | "Stage seven" below, on top of `feat/walls`: built and tested, not yet played by the owner. |
 | `feat/saves` | "Stage eight" below, on top of `feat/five-ages`: built and tested, not yet played by the owner. |
-| `feat/hard-nights` | "Stage five" below, on top of `feat/saves`: built and tested, not yet played by the owner. Current work. |
+| `feat/hard-nights` | "Stage five" below, on top of `feat/saves`: built and tested, not yet played by the owner. |
+| `feat/achievements` | "Stage six" below, on top of `feat/hard-nights`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -53,7 +54,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 3. **Stage three: what lies below** (PLAN round five). Done: quests, collapsing burrows, the Hollow King, and the choice to seal the burrows or leave them open. Rules in `src/sim/below.ts` and `src/sim/quests.ts`, numbers in `BURROWS.collapse`, `answerOn`, `DEEP` and `QUEST`.
 4. **Stage four: walls** (PLAN round seven). First part done; left are braces and heated faces. Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). Done; how it works and what was measured is in PLAN. Hard by default; an easy mode may come later. From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback.
-6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
+6. **Stage six: achievements** (PLAN round six). Done; how they work and what was left out is in PLAN. Asked for by the owner, who left the choice of them open. Going back to a save does not rule them out, and One Fire has three of its own.
 7. **Stage seven: research and five ages** (PLAN round nine). Done: five ages, 25 studies in ten lines, plans found in the wilds; numbers and what was left out are in PLAN. Saves from before are converted (`fromThreeAges` in `src/sim/save.ts`). Played by bots and in staged situations only. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
 8. **Stage eight: saves to go back to** (PLAN round ten). Done; how it works is in PLAN. Not tried with a browser that is really full, nor with a long game's many saves. Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode, One Fire, with a single save that is deleted when the hold falls.
 9. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.

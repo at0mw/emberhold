@@ -11,10 +11,11 @@ import type { Book } from './book';
 import { composeVolume } from './book/volume';
 import { saveBook } from './book/file';
 import { createShelf } from './shelf';
-import { lastSave, readBooks, readSave, turnedAway } from '../storage';
+import { lastSave, readBooks, readHonours, readSave, turnedAway } from '../storage';
 import { since } from './saved';
 import { createExport, createImport } from './transfer';
 import type { Saves } from './saves';
+import type { Achievements } from './achievements';
 import { load, save, STRAIGHT_IN } from './storage';
 import { count, nightsHeld } from './times';
 import { GOALS } from './goals';
@@ -108,7 +109,7 @@ function wordmark() {
 }
 
 /** The first thing anyone sees: the live blizzard, a name, and one button. */
-export function createTitle({ state, session, stage, actions }: HudContext, book: Book, saves: Saves): Component {
+export function createTitle({ state, session, stage, actions }: HudContext, book: Book, saves: Saves, achievements: Achievements): Component {
   const { resumed } = actions;
   let turned = 0;
   let leaving = false;
@@ -145,6 +146,7 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
   const opener = (label: string, panel: HTMLElement) => button({ class: 'ghost', onclick: () => { unfold(panel.hidden ? panel : null); playSfx('open'); } }, label);
   const howButton = opener('Controls', how);
   const past = shelf.any() && opener('Past stories', shelf.element);
+  const feats = Object.keys(readHonours()).length > 0 && button({ class: 'ghost', onclick: () => { unfold(null); achievements.open(); } }, 'Achievements');
   const lost = turnedAway();
   const turnedNote = lost && h('div', { class: 'title-turned', role: 'status' }, h('p', {}, `Your hold of ${lost.population} on day ${lost.day} ${lost.why === 'version'
     ? 'was saved by an earlier version of the game. The world works differently now, with woods that grow back and can be walked in, so it cannot be carried on. Thank you for looking after them. This is a fresh start.'
@@ -159,7 +161,7 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
     here: readSave, leave: () => true, setAside: actions.saves.setAside,
     onAsk(asking) { unfold(null); choices.hidden = asking; },
   });
-  const choices = h('div', { class: 'title-actions' }, start, fresh, loadGame, past, bring.opener, howButton);
+  const choices = h('div', { class: 'title-actions' }, start, fresh, loadGame, past, feats, bring.opener, howButton);
   const element = h('section', { class: 'title', label: 'Emberhold' }, sparks,
     h('div', { class: 'title-block' },
       wordmark(),
@@ -207,8 +209,9 @@ export function createTitle({ state, session, stage, actions }: HudContext, book
 
 export interface GuideSwitch { readonly enabled: boolean; setEnabled(on: boolean): void }
 
-export function createPauseMenu({ session, state, actions, controller }: HudContext, guide: GuideSwitch, saves: Saves): Component {
+export function createPauseMenu({ session, state, actions, controller }: HudContext, guide: GuideSwitch, saves: Saves, achievements: Achievements): Component {
   const resume = button({ class: 'cta', onclick: () => { playSfx('click'); session.paused = false; } }, 'Return to the fire');
+  const feats = button({ class: 'ghost', onclick: achievements.open }, icon('medal'), 'Achievements');
   let confirming: false | 'kept' | 'lost' = false;
   const restart = button({ class: 'ghost', onclick: () => {
     if (confirming === 'lost') return actions.restart();
@@ -266,7 +269,7 @@ export function createPauseMenu({ session, state, actions, controller }: HudCont
         slider('Music', getVolume('music'), (value) => setVolume('music', value)),
         slider('Wind and fire', getVolume('ambience'), (value) => setVolume('ambience', value)),
         mute.node, edge.node, hints.node, freeze.node, ask.node, ages.node, full.node,
-        h('div', { class: 'setting' }, h('span', {}, 'Speed'), h('div', { class: 'speeds' }, ...speeds.map(({ node }) => node))), restart),
+        h('div', { class: 'setting' }, h('span', {}, 'Speed'), h('div', { class: 'speeds' }, ...speeds.map(({ node }) => node))), feats, restart),
       h('div', { class: 'sheet-main' }, h('h3', {}, 'Controls'), controlsList())));
   element.setAttribute('aria-modal', 'true');
   let open = false;
@@ -316,10 +319,10 @@ export function createEndScreen({ state, controller, actions }: HudContext, book
     const everyone = [...[...state.units.values()].map(({ person }) => person), ...state.fallen.map(({ person }) => person)];
     const born = everyone.filter(({ parentIds }) => parentIds.length).length;
     const built = [...state.buildings.values()].filter(({ kind, progress }) => kind !== 'core' && progress >= 1 && BUILDINGS[kind].size > 1).length;
-    const nights = nightsHeld(state);
+    const nights = nightsHeld(state), feats = Object.keys(state.achieved).length;
     const stats: [string, string][] = [
       ['Nights the fire burned', String(nights)], ['Lived here', String(everyone.length)], ...(born ? [['Born here', String(born)] as [string, string]] : []), ['Most at once', String(controller.peak)],
-      ...(built ? [['Left standing', count(built, 'building')] as [string, string]] : []), ['Frozen destroyed', String(state.kills)], ['Age reached', state.tier === 1 ? 'Ember Age' : TIERS[state.tier].name],
+      ...(built ? [['Left standing', count(built, 'building')] as [string, string]] : []), ['Frozen destroyed', String(state.kills)], ...(feats ? [['Achievements', String(feats)] as [string, string]] : []), ['Age reached', state.tier === 1 ? 'Ember Age' : TIERS[state.tier].name],
     ];
     const honours = reached.length > 0 && h('ul', { class: 'ending-goals', label: 'Great goals reached' }, ...reached.map((kind) => h('li', {}, icon(GOALS[kind].icon), h('span', {}, GOALS[kind].name), h('small', {}, `Day ${state.goals[kind].reached}`))));
     const lines = remembered(state.story);

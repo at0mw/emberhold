@@ -81,7 +81,7 @@ function playEvent(event: GameEvent, { happening }: Readonly<GameState>): void {
     case 'gameOver': playSfx('lost'); break;
     // Nightfall shares its moment with waveIncoming's horn; storm start and end are carried by the wind itself.
     // The book fills in silence; its news has already been heard.
-    case 'aftermath': case 'fellSick': case 'storyWritten': case 'nightfall': case 'stormStart': case 'stormEnd': break;
+    case 'achieved': case 'fetched': case 'aftermath': case 'fellSick': case 'storyWritten': case 'nightfall': case 'stormStart': case 'stormEnd': break;
   }
 }
 

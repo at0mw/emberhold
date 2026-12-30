@@ -100,6 +100,7 @@ export function fetch(w: World, u: SimUnit, order: Extract<Order, { type: 'fetch
   w.state.loads.delete(load.id);
   u.carrying = { kind: load.kind, amount: load.amount };
   deliver(u);
+  w.events.push({ type: 'fetched', unitId: u.id, at: { x: u.x, z: u.z } });
 }
 
 /** A new night, and everything there is to lose in it. */

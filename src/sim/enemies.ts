@@ -211,7 +211,7 @@ export function hurtEnemy(w: World, e: SimEnemy, damage: number, by: SimUnit | n
   dropLoot(w, e);
   w.state.enemies.delete(e.id);
   w.state.kills++;
-  w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z } });
+  w.events.push({ type: 'death', entity: e.kind, at: { x: e.x, z: e.z }, rank: e.rank, ...(by && { by: by.id }) });
   return true;
 }
 

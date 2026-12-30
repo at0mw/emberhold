@@ -50,10 +50,11 @@ const hold = ({ day, population }: { day: number; population: number }) => `hold
 const stories = (many: number) => `${many} past ${many === 1 ? 'story' : 'stories'}`;
 const list = (parts: string[]) => parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 
-function describe({ save, stories: told, settings }: Parcel, here: ReturnType<ImportOptions['here']>, isKept: boolean): string[] {
+function describe({ save, stories: told, honours, settings }: Parcel, here: ReturnType<ImportOptions['here']>, isKept: boolean): string[] {
   const shelf = readBooks().length;
+  const earned = Object.keys(honours).length;
   const playable = save && !save.outdated;
-  const parts = [playable && `a ${hold(save)}`, told.length > 0 && stories(told.length), settings.length > 0 && 'settings'].filter((part) => part !== false && part !== null);
+  const parts = [playable && `a ${hold(save)}`, told.length > 0 && stories(told.length), earned > 0 && `${earned} achievement${earned === 1 ? '' : 's'}`, settings.length > 0 && 'settings'].filter((part) => part !== false && part !== null);
   return [
     save?.outdated ? `The ${hold(save)} in this file was saved by an earlier version of the game and cannot be carried on here. It can still be played where it came from.` : '',
     parts.length ? `${save?.outdated ? 'What can come across' : 'In this save'}: ${list(parts)}.` : '',
@@ -106,7 +107,7 @@ export function createImport({ here, leave, setAside, onAsk }: ImportOptions) {
   function ask(parcel: Parcel, isKept = true) {
     const keep = button({ class: 'ghost', onclick: () => { reset(); playSfx('click'); } }, 'Leave it');
     const replaces = !isKept && here() !== null && parcel.save?.outdated === false;
-    const some = parcel.save?.outdated !== true || parcel.stories.length + parcel.settings.length > 0;
+    const some = parcel.save?.outdated !== true || parcel.stories.length + Object.keys(parcel.honours).length + parcel.settings.length > 0;
     question.replaceChildren(h('p', {}, h('b', {}, `Exported ${since(parcel.at)}. `), describe(parcel, here(), isKept).join(' ')),
       h('div', { class: 'title-actions' }, keep, some && button({ class: replaces ? 'ghost is-danger' : 'ghost', onclick: () => void (isKept ? setAsideAndBring(parcel) : bring(parcel)) }, replaces ? 'Replace it' : 'Bring it in')));
     asking(true);

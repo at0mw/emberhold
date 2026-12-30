@@ -24,7 +24,7 @@ export interface Book extends Component {
 interface Page { node: HTMLElement; day: number }
 
 /** The story of the hold as a real book: a chapter a season, a page or more a day, faces beside the words, and time standing still while it is read. */
-export function createBook(context: HudContext): Book {
+export function createBook(context: HudContext, showAchievements: () => void): Book {
   const { state, stage, controller, chronicle } = context;
   let volume: Volume | null = null;
   let live = false;
@@ -54,10 +54,11 @@ export function createBook(context: HudContext): Book {
   const setWhere = setText(where);
   const kept = h('span', { class: 'book-note', role: 'status' });
   const save = button({ class: 'link', onclick: () => { if (volume) kept.textContent = saveBook(volume) ? 'Handed to your browser to save' : 'This browser would not save it'; } }, icon('save'), 'Save as a file');
+  const feats = button({ class: 'link', onclick: showAchievements }, icon('medal'), 'Achievements');
   const shut = button({ class: 'link book-shut', onclick: close }, icon('close'), 'Close', h('kbd', {}, 'Esc'));
   const covers = h('div', { class: 'book' }, h('div', { class: 'book-cover' }), left, right, leaf, days, measure);
   const element = h('section', { class: 'modal book-room', role: 'dialog', label: 'The story of the hold', hidden: true },
-    h('div', { class: 'book-glow' }), back, covers, on, h('footer', { class: 'book-foot' }, save, kept, where, shut));
+    h('div', { class: 'book-glow' }), back, covers, on, h('footer', { class: 'book-foot' }, h('div', {}, save, feats), kept, where, shut));
   element.setAttribute('aria-modal', 'true');
   element.addEventListener('pointerdown', (event) => { if (event.target === element) close(); });
 

@@ -3,6 +3,8 @@ import { DAY_LENGTH } from '../src/shared/config';
 import type { Entry, Person } from '../src/shared/types';
 import { restoreSimulation } from '../src/sim';
 import { MOST_ENTRIES } from '../src/sim/story';
+import { ACHIEVEMENT_KINDS } from '../src/shared/achievements';
+import { feat } from '../src/sim/story/feats';
 import * as lines from '../src/sim/story/lines';
 import { count, list, number, ordinal } from '../src/sim/story/words';
 import { createBot, type BotStyle } from './bot';
@@ -41,6 +43,7 @@ describe('the words', () => {
     let told = 0;
     const read = (options: string[]) => { for (const text of options) { expectWellWritten(text); told++; } };
     const either = [false, true], some = (n: number) => all.slice(0, n);
+    for (const kind of ACHIEVEMENT_KINDS) for (const n of [0, 1, 4]) read(feat(kind, some(n)) ?? []);
     const pairs: [Person, Person][] = [[woman, man], [man, woman]];
     for (const [a, b] of pairs) {
       const skilled = (skill: string) => ({ ...a, skills: { labour: 1, building: 1, farming: 1, shooting: 1, learning: 1, [skill]: 9 } });

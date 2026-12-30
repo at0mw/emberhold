@@ -1,10 +1,11 @@
 import { sum } from '../../shared/stores';
 import { BURROWS, HEARTH } from '../../shared/config';
-import type { BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResearchKind, ResourceNode, Vec2 } from '../../shared/types';
+import type { AchievementKind, BuildingKind, ChapterKind, Entry, Fallen, GameEvent, ResearchKind, ResourceNode, Vec2 } from '../../shared/types';
 import { buildingCentre, CENTRE, distance } from '../geometry';
 import { homeOf } from '../homes';
 import { isWork } from '../workers';
 import { isAdult, isArmed, type SimQuest, type SimSite, type SimUnit, type World } from '../world';
+import { feat } from './feats';
 import * as later from './later';
 import * as lines from './lines';
 import { hash, horde, sides } from './words';
@@ -163,6 +164,11 @@ export const tellWedding = (w: World, isFeast: boolean, couple: SimUnit[]) =>
   write(w, 'wedding', isFeast ? 'feast' : 'wedding', later.wedding(couple[0].person, couple[1].person, isFeast), { people: couple, at: CENTRE, major: isFeast });
 
 const personsOf = (people: SimUnit[]) => people.map((u) => u.person);
+/** Most of what is achieved is told as it happens; the rest gets a line of its own. */
+export function tellAchievement(w: World, kind: AchievementKind, doers: SimUnit[]) {
+  const options = feat(kind, personsOf(doers));
+  if (options) write(w, 'achievement', `feat ${kind}`, options, { people: doers, at: doers[0] ?? CENTRE });
+}
 /** The first is a turning point; after that it is part of life. */
 export const tellCollapse = (w: World, at: Vec2, crew: SimUnit[]) =>
   write(w, 'discovery', 'collapse', later.collapse(at, personsOf(crew), BURROWS.collapse.nights), { people: crew, at, major: w.state.deep.collapsed === 1 });

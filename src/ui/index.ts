@@ -4,6 +4,7 @@ import type { Session } from '../shared/session';
 import type { GamePort } from '../shared/types';
 import type { Frame, Hud, HudActions, Stage } from '../shared/view';
 import { createSupplyMeter } from '../input/supplies';
+import { createAchievements } from './achievements';
 import { createAdvice } from './advice';
 import { createAlerts } from './alerts';
 import { createBook } from './book';
@@ -39,6 +40,7 @@ import './styles/book.css';
 import './styles/goals.css';
 import './styles/research.css';
 import './styles/saves.css';
+import './styles/achievements.css';
 import { createTooltips } from './tooltip';
 import { createResources, createStatus } from './topbar';
 
@@ -51,12 +53,14 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
     controller: getController(game, session, stage), tooltips: createTooltips(root),
   };
 
+  // First, so that its keys come before those of the screens it may lie over.
+  const achievements = createAchievements(context);
   const resources = createResources(context);
   const dial = createDial(context);
   const status = createStatus(context);
   const objectives = createObjectives(context);
   const advice = createAdvice(context, objectives);
-  const alerts = createAlerts(context);
+  const alerts = createAlerts(context, achievements.open);
   const commands = createCommandGrid(context);
   const groups = createGroups(context);
   const selection = createSelection(context);
@@ -67,7 +71,7 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
   const roster = createRoster(context);
   const priorities = createPriorities(context);
   const research = createResearch(context);
-  const book = createBook(context);
+  const book = createBook(context, achievements.open);
   const goals = createGoals(context);
   const happenings = createHappenings(context);
   const quest = createQuest(context);
@@ -80,8 +84,8 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
   const saved = createSavedNote();
   const saves = createSaves(context, saved.say);
   const founders = createFounders(context);
-  const title = createTitle(context, book, saves);
-  const pause = createPauseMenu(context, objectives, saves);
+  const title = createTitle(context, book, saves, achievements);
+  const pause = createPauseMenu(context, objectives, saves, achievements);
   const end = createEndScreen(context, book, saves);
 
   const dock = h('div', { class: 'dock' }, commands.element, h('div', { class: 'dock-main' }, picker.element, groups.element, selection.element));
@@ -90,7 +94,7 @@ export function createHud(root: HTMLElement, game: GamePort, session: Session, s
     h('div', { class: 'compass' }, powers.element, minimap.element), king.element, celebration.element);
   // What stands in the left-hand rail ends where the dock begins, however tall that is just now.
   new ResizeObserver(() => play.style.setProperty('--dock', `${dock.offsetHeight}px`)).observe(dock);
-  root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element, book.element, saves.element);
+  root.prepend(frost.element, play, founders.element, title.element, pause.element, end.element, book.element, saves.element, achievements.element);
 
   const inPlay: Component[] = [quest, king, resources, dial, status, objectives, advice, alerts, commands, picker, groups, selection, powers, minimap, roster, priorities, research, offer, memorial, planBar, stillness, saved, goals, happenings, celebration];
   const always: Component[] = [frost, founders, pause, end, book, saves];

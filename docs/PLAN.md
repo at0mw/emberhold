@@ -107,7 +107,7 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 - Quests can use burrows, forests and sites, and are told in the story book.
 - **Face what sends them.** A late expedition down a burrow to whatever drives the raiders. Winning is a great victory, never a forced end to raids: the player then chooses to seal the burrows for peace, or leave them open and keep fighting. The choice can be changed later.
 
-## Round six: achievements (later)
+## Round six: achievements (done)
 Small honours for playing in different ways. They celebrate what happened and never steer anyone away from the hold they want to build.
 
 - **Kept across holds.** Earned once and remembered in the browser beside past stories, and part of the same export and import. Losing a hold loses none.
@@ -116,17 +116,15 @@ Small honours for playing in different ways. They celebrate what happened and ne
 - **Every way to play.** Peaceful holds can earn most of them; those about raids say so. A few stay hidden until earned.
 - **Where to find them.** A shelf in the story book, with progress for those that count something.
 
-First ideas, to be chosen from:
+**As built.** 31 of them, listed with what each takes in `src/shared/achievements.ts` and noticed in `src/sim/achievements.ts`. Three hidden, three for One Fire.
 
-| Theme | For example |
-|---|---|
-| Holding on | The first night, the first Deep Winter, day 40, relighting a fire that had gone out |
-| People | A wedding, a child of the hold come of age, three generations under one roof, a year without a death |
-| Building | A first park, every home well kept, the whole Great Hearth |
-| The wilds | Every shelter relit, every mast climbed, a lost expedition brought home |
-| Woods | A felled forest grown back, a winter on Synthesiser wood alone |
-| Raids | A great raid without a loss, a champion brought down by hand |
-| Below | A burrow collapsed, what sends the raiders faced |
+- **In the hold and in the browser.** Each hold keeps what it did itself (`state.achieved`), so its story is whole. The browser keeps the first time across all holds (`readHonours` in `src/storage.ts`) and only then shows a note. Going back to a save loses none.
+- **Told once.** Those the book tells of anyway (goals, weddings, ages) get no second line; the rest do, in `src/sim/story/feats.ts`.
+- **The shelf** opens from the title, the menu, the story book and the note itself. Time stands still while it is open. Progress is that of the hold being played.
+- **Older saves** catch up at once with what can still be seen of the past, in one note and without new lines in the story. Trees planted before are not counted.
+- **Left out:** three generations under one roof, since people raised in the hold never pair up; and a felled forest grown back, which became forty trees planted.
+
+**Measured:** six bot games of 45 days, the same before and after, ended exactly alike, so nothing in the game has changed. Those holds earned 14 to 18 each. "Every window lit" came on the first cold morning in all of them at twenty people, and asks for forty since. Not earned by any bot, and seen only in tests or not at all: the great goals after thriving, the burrows, One Fire, the trees and the walls.
 
 ## Round seven: walls (first part built)
 Built: the wall in timber, stone and plate, the gate, the Walls line of research, visible damage, and guards who go to a wall under attack. Settled along the way:

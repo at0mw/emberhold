@@ -1,3 +1,5 @@
+import { ACHIEVEMENTS } from './shared/achievements';
+import type { AchievementKind } from './shared/types';
 import { restoreSimulation } from './sim';
 import { OLDEST, SAVE_VERSION } from './sim/save';
 import { abridged, readVolume, type Volume } from './ui/book/volume';
@@ -5,6 +7,7 @@ import { abridged, readVolume, type Volume } from './ui/book/volume';
 /** The one saved game and the shelf of finished stories, in localStorage. Nothing here throws: storage may be blocked, full or tampered with. */
 const KEY = 'emberhold.save';
 const SHELF = 'emberhold.stories';
+const HONOURS = 'emberhold.achievements';
 
 /** How the player had things arranged, which the simulation knows nothing about. */
 export interface SavedView { focus: { x: number; z: number }; groups: [index: number, ids: number[]][]; peak: number }
@@ -109,6 +112,36 @@ export function deleteBook(endedAt: number): boolean {
   return left.length ? write(SHELF, JSON.stringify(left)) : remove(SHELF);
 }
 
+/** Achieved once, in whichever hold it was, and never lost with it. */
+export interface Honour { at: number; day: number; names: string[] }
+export type Honours = Partial<Record<AchievementKind, Honour>>;
+
+export function readHonours(): Honours {
+  try { return honoursIn(JSON.parse(read(HONOURS) ?? '{}')); } catch { return {}; }
+}
+/** Whatever makes sense of what was kept. */
+function honoursIn(raw: unknown): Honours {
+  if (typeof raw !== 'object' || !raw) return {};
+  return Object.fromEntries(Object.entries(raw).flatMap(([kind, one]: [string, Partial<Honour> | null]) => {
+    if (!Object.hasOwn(ACHIEVEMENTS, kind) || !isNumber(one?.at) || !isNumber(one.day)) return [];
+    const names = Array.isArray(one.names) ? one.names.filter((name) => typeof name === 'string').slice(0, 4).map((name) => name.slice(0, 60)) : [];
+    return [[kind, { at: one.at, day: one.day, names }]];
+  }));
+}
+/** The first time counts. */
+function joinedHonours(here: Honours, more: Honours): Honours {
+  const all = { ...here };
+  for (const [kind, one] of Object.entries(more) as [AchievementKind, Honour][]) if (!(all[kind] && all[kind].at <= one.at)) all[kind] = one;
+  return all;
+}
+/** Returns those that nobody had done here before. */
+export function keepHonours(more: Honours): AchievementKind[] {
+  if (replaced) return [];
+  const here = readHonours(), fresh = (Object.keys(more) as AchievementKind[]).filter((kind) => !here[kind]);
+  if (fresh.length) write(HONOURS, JSON.stringify({ ...more, ...here }));
+  return fresh;
+}
+
 /* ---- Everything in one file, to carry to another browser. What comes back is trusted no more than any stranger's file. ---- */
 
 /** Raise only if the file itself changes shape; the game inside has its own version. */
@@ -128,6 +161,7 @@ export interface Parcel {
   /** As it is stored, and what its header says. Outdated games are named, but cannot be carried on. */
   save: { text: string; day: number; population: number; outdated: boolean } | null;
   stories: Volume[];
+  honours: Honours;
   settings: [key: string, value: string][];
 }
 export type Unusable = 'foreign' | 'damaged' | 'newer' | 'empty';
@@ -137,7 +171,7 @@ export function packUp(at: number, one?: string): { text: string; day: number | 
   const save = one ?? current ?? (refused?.why === 'damaged' ? null : read(KEY));
   const game = parseSave(save);
   const settings = readSettings((key) => read(`emberhold.${key}`));
-  return { day: game && game.day, text: JSON.stringify({ game: 'emberhold', format: FORMAT, at, save: game && save, stories: readBooks(), settings: Object.fromEntries(settings) }) };
+  return { day: game && game.day, text: JSON.stringify({ game: 'emberhold', format: FORMAT, at, save: game && save, stories: readBooks(), achievements: readHonours(), settings: Object.fromEntries(settings) }) };
 }
 
 const readSettings = (value: (key: string) => unknown) => Object.entries(SETTINGS).flatMap(([key, fits]): [string, string][] => {
@@ -150,7 +184,7 @@ export function openParcel(text: string): Parcel | Unusable {
   let raw: Record<string, unknown> | null;
   try { raw = JSON.parse(text); } catch { return text.startsWith('{"game":"emberhold"') ? 'damaged' : 'foreign'; }
   if (typeof raw !== 'object' || raw?.game !== 'emberhold') return 'foreign';
-  const { format, at, save, stories, settings } = raw;
+  const { format, at, save, stories, settings, achievements } = raw;
   if (!isNumber(format) || !isNumber(at)) return 'damaged';
   if (format > FORMAT) return 'newer';
   if (!(save === null || typeof save === 'string') || !Array.isArray(stories) || typeof settings !== 'object' || !settings) return 'damaged';
@@ -165,9 +199,9 @@ export function openParcel(text: string): Parcel | Unusable {
   if (books.includes(null)) return 'damaged';
   const parcel: Parcel = {
     at, save: game && save !== null ? { text: save, day: game.day, population: game.population, outdated } : null,
-    stories: books as Volume[], settings: readSettings((key) => (Object.hasOwn(settings, key) ? (settings as Record<string, unknown>)[key] : null)),
+    stories: books as Volume[], honours: honoursIn(achievements), settings: readSettings((key) => (Object.hasOwn(settings, key) ? (settings as Record<string, unknown>)[key] : null)),
   };
-  return parcel.save || parcel.stories.length || parcel.settings.length ? parcel : 'empty';
+  return parcel.save || parcel.stories.length || Object.keys(parcel.honours).length || parcel.settings.length ? parcel : 'empty';
 }
 
 /** Whether a game not only opens but lives: a checksum tells of accidents, not of a file put together by hand. */
@@ -188,9 +222,10 @@ function joined(here: Volume[], more: Volume[]): Volume[] {
 }
 
 /** All of it or nothing: if any part does not fit, everything is put back as it was. */
-export function unpack({ save, stories, settings }: Parcel): boolean {
+export function unpack({ save, stories, honours, settings }: Parcel): boolean {
   const next = settings.map(([key, value]): [string, string] => [`emberhold.${key}`, value]);
   if (stories.length) next.unshift([SHELF, JSON.stringify(joined(readBooks(), stories))]);
+  if (Object.keys(honours).length) next.unshift([HONOURS, JSON.stringify(joinedHonours(readHonours(), honours))]);
   if (save && !save.outdated) next.unshift([KEY, save.text]);
   const before = next.map(([key]) => [key, read(key)] as const);
   const failed = next.findIndex(([key, text]) => !write(key, text));

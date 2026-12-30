@@ -130,3 +130,4 @@
   .sheet-side, .sheet-main { width: 100%; overflow: visible; flex: none; mask-image: none; }
   .rolls { flex-direction: column; overflow-y: auto; }
 }
+.sheet-side > .ghost { display: flex; align-items: center; justify-content: center; gap: 0.5em; }

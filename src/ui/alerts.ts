@@ -1,3 +1,4 @@
+import { playSfx } from '../audio';
 import { KINDS } from '../shared/stores';
 import { toScreen, cameraAxes } from '../input/projection';
 import { ageName, newStudies } from '../shared/ages';
@@ -7,13 +8,15 @@ import { preferences } from '../input/preferences';
 import { burrowNear } from '../input/burrows';
 import { distance } from '../input/wilds';
 import { BUILDINGS, BURROWS, CLIMATE, DAY_LENGTH, DEEP, EMBERS, HEARTH, SEASONS, SITES, TIERS, RESEARCH, isWall } from '../shared/config';
-import type { NextTier, GameEvent, ResearchKind, SeasonKind, Site, SkillKind, Unit, Vec2 } from '../shared/types';
+import type { AchievementKind, NextTier, GameEvent, ResearchKind, SeasonKind, Site, SkillKind, Unit, Vec2 } from '../shared/types';
 import { createFireWarning } from './fire';
 import { hasPlayed, load, save } from './storage';
 import { fuelLeft, knownSeams } from '../input/fuel';
 import type { Beacon, Component, HudContext } from './context';
 import { button, clock, degrees, h, setText } from './dom';
 import { icon } from './icons';
+import { ACHIEVEMENTS } from '../shared/achievements';
+import { keepHonours } from '../storage';
 import { MILESTONES } from './milestones';
 import { describeEntries } from './minimap';
 import { bestShot } from './people';
@@ -21,8 +24,8 @@ import { count, isOmen } from './times';
 import { HAPPENING_ICON } from './happenings';
 import { face } from './portrait';
 
-type Tone = 'warm' | 'cold' | 'danger';
-interface ToastOptions { icon: string; text: string; tone: Tone; point?: Vec2; key: string; quietFor?: number; people?: Unit[]; onclick?: () => void; urgent?: boolean; seconds?: number; action?: string; /** Takes the place of earlier news with the same key. */ replaces?: boolean }
+type Tone = 'warm' | 'cold' | 'danger' | 'feat';
+interface ToastOptions { icon: string; text: string; /** Stands above the text, larger. */ title?: string; tone: Tone; point?: Vec2; key: string; quietFor?: number; people?: Unit[]; onclick?: () => void; urgent?: boolean; seconds?: number; action?: string; /** Takes the place of earlier news with the same key. */ replaces?: boolean }
 
 const TOAST_SECONDS = 6;
 const MAX_TOASTS = 4;
@@ -58,11 +61,11 @@ export function createToasts({ stage }: HudContext) {
 
   return {
     element,
-    show({ icon: glyph, text, tone, point, key, quietFor = 0, people = [], onclick, urgent, seconds = TOAST_SECONDS, action, replaces }: ToastOptions) {
+    show({ icon: glyph, text, title, tone, point, key, quietFor = 0, people = [], onclick, urgent, seconds = TOAST_SECONDS, action, replaces }: ToastOptions) {
       if (now - (lastShown.get(key) ?? -Infinity) < quietFor) return;
       lastShown.set(key, now);
       if (replaces) this.clear(key);
-      const content = [...(people.length ? people.map((unit) => face(unit.person, unit.kind)) : [icon(glyph)]), h('span', {}, text)];
+      const content = [...(people.length ? people.map((unit) => face(unit.person, unit.kind)) : [icon(glyph)]), h('span', {}, title && h('b', {}, title), text)];
       const look = onclick ?? (point && (() => stage.focus(point)));
       const style = `toast toast--${tone}${people.length ? ' toast--people' : ''}${urgent ? ' is-urgent' : ''}`;
       const node = look ? button({ class: style, onclick: look }, ...content, action ? h('b', { class: 'toast-do' }, action) : h('small', {}, 'View')) : h('div', { class: style }, ...content);
@@ -182,7 +185,7 @@ function createEdgeMarkers({ beacons, stage, state, controller }: HudContext) {
 }
 
 /** Turns simulation events into toasts, banners and beacons. */
-export function createAlerts(context: HudContext): Component {
+export function createAlerts(context: HudContext, showAchievements: () => void): Component {
   const { state, session, beacons, controller } = context;
   const toasts = createToasts(context);
   const banners = createBanners();
@@ -334,6 +337,18 @@ export function createAlerts(context: HudContext): Component {
     if (news.length) toasts.show({ icon: cost.length ? 'warn' : 'calm', text: news.join('. '), tone: cost.length ? 'danger' : 'warm', key: 'morning', seconds: 14 });
   }
 
+  /** Only what nobody had done in any hold before is news. */
+  function honour(kinds: AchievementKind[]) {
+    if (!kinds.length) return;
+    const at = Date.now(), fresh = keepHonours(Object.fromEntries(kinds.map((kind) => [kind, { at, ...state.achieved[kind]! }])));
+    if (!fresh.length) return;
+    playSfx('skillUp');
+    const more = { tone: 'feat' as const, seconds: 11, action: 'See them all', onclick: showAchievements };
+    // A game from before there were any has a good deal to catch up on.
+    if (fresh.length > 2) return toasts.show({ ...more, icon: 'medal', title: `${fresh.length} achievements`, text: listWords(fresh.map((kind) => ACHIEVEMENTS[kind].name)), key: 'achieved' });
+    for (const kind of fresh) toasts.show({ ...more, icon: ACHIEVEMENTS[kind].icon, title: ACHIEVEMENTS[kind].name, text: ['Achieved', listWords(state.achieved[kind]!.names)].filter(Boolean).join(' by '), key: `achieved-${kind}` });
+  }
+
   function handle(event: GameEvent, rescued: ReadonlySet<number>) {
     switch (event.type) {
       case 'nightfall':
@@ -479,6 +494,7 @@ export function createAlerts(context: HudContext): Component {
       discover(events.flatMap((event) => (event.type === 'siteFound' ? state.sites.get(event.siteId) ?? [] : [])));
       stir(events.flatMap((event) => (event.type === 'burrowStirring' ? [event.at] : [])));
       ail(events.flatMap((event) => (event.type === 'fellSick' ? [event.unitId] : [])));
+      honour(events.flatMap((event) => (event.type === 'achieved' ? [event.kind] : [])));
       forewarn();
       foresee();
       for (const { icon: glyph, text } of controller.notices.splice(0)) toasts.show({ icon: glyph, text, tone: 'danger', key: text, seconds: 10, replaces: true });

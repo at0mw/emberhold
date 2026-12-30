@@ -30,6 +30,25 @@ export type SeasonKind = 'mild' | 'cold' | 'deepWinter';
  */
 export type GoalKind = 'winter' | 'thriving' | 'hearth' | 'spring' | 'deep';
 
+/** Honours kept across holds, see ACHIEVEMENTS. */
+export type AchievementKind =
+  | 'firstLight' | 'winter' | 'forty' | 'longDark' | 'relit' | 'wedding' | 'fullHouse' | 'cameOfAge' | 'unharmed' | 'thriving' | 'master'
+  | 'park' | 'snug' | 'hearth' | 'aurora' | 'scholars' | 'shelters' | 'masts' | 'broughtHome' | 'spring' | 'forest' | 'noAxe'
+  | 'greatRaid' | 'champion' | 'fromWall' | 'putBack' | 'collapse' | 'king' | 'fireWinter' | 'fireForty' | 'fireHearth';
+/** When this hold did it, and who, if it was anyone in particular. */
+export interface Achieved { day: number; names: string[] }
+/** What achievements need to know that nothing else keeps. */
+export interface Deeds {
+  /** Trees planted by hand. */
+  planted: number;
+  /** Day on which a tree was last felled. */
+  felledOn: number;
+  /** How many had ever died when the last great raid began; null once its outcome is known. */
+  greatRaid: number | null;
+  /** Loaded from before there were achievements, and not looked over yet. */
+  fromBefore: boolean;
+}
+
 /** Steps of research, see RESEARCH. */
 export type ResearchKind =
   | 'stoves' | 'insulation' | 'tallPylons' | 'bankedFires' | 'steelPicks' | 'sledges' | 'longBarrels' | 'blastShells' | 'piercingBolts' | 'stoneWalls' | 'platedWalls'
@@ -349,7 +368,7 @@ export interface Burrow {
 
 export type ChapterKind =
   | 'founding' | 'arrival' | 'birth' | 'grownUp' | 'pairing' | 'death' | 'rescue'
-  | 'raid' | 'raidWon' | 'quietNight' | 'season' | 'goal' | 'wedding' | 'visitor' | 'sickness' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'quest' | 'deep' | 'ending';
+  | 'raid' | 'raidWon' | 'quietNight' | 'season' | 'goal' | 'wedding' | 'visitor' | 'sickness' | 'storm' | 'age' | 'building' | 'discovery' | 'hardship' | 'quest' | 'deep' | 'achievement' | 'ending';
 
 /** One line of the hold's story, written as it happens. */
 export interface Entry {
@@ -409,6 +428,8 @@ export interface GameState {
   quest: Quest | null;
   deep: DeepState;
   goals: Record<GoalKind, Goal>;
+  achieved: Partial<Record<AchievementKind, Achieved>>;
+  deeds: Deeds;
   research: ResearchState;
   hearth: HearthState;
   /** 0 snow .. 255 spring, row-major like `heat`: land won back by relit towers. */
@@ -522,8 +543,8 @@ export type CommandResult = { ok: true } | { ok: false; reason: string };
 export type GameEvent =
   | { type: 'shot'; from: Vec2; to: Vec2; shooter: UnitKind | 'turret'; }
   | { type: 'melee'; at: Vec2 }
-  /** `name` is set for people. */
-  | { type: 'death'; entity: UnitKind | EnemyKind; at: Vec2; name?: string }
+  /** `name` is set for people; `rank`, and `by` if it was one of the hold's people who did it, for the frozen. */
+  | { type: 'death'; entity: UnitKind | EnemyKind; at: Vec2; name?: string; rank?: Enemy['rank']; by?: number }
   | { type: 'buildingPlaced' | 'buildingComplete' | 'buildingDestroyed'; kind: BuildingKind; at: Vec2 }
   | { type: 'equipped'; unitId: number; unit: Outfit; at: Vec2 }
   | { type: 'arrived'; unitId: number; at: Vec2 }
@@ -551,6 +572,8 @@ export type GameEvent =
   | { type: 'waveCleared'; number: number }
   /** A thief has got its arms full. */
   | { type: 'stolen'; kind: ResourceKind; amount: number; at: Vec2 }
+  /** Someone has picked up what a thief dropped. */
+  | { type: 'fetched'; unitId: number; at: Vec2 }
   /** At dawn after a raid. `fled` were still there when the sun came up, `quiet` nights are to come. */
   | { type: 'aftermath'; day: number; fled: number; killed: number; razed: number; taken: Stockpile; quiet: number }
   /** A long dark was seen coming at dawn: the day before, or on the day. */
@@ -570,6 +593,8 @@ export type GameEvent =
   | { type: 'hearthRaised'; stage: number; at: Vec2 }
   | { type: 'towerRelit'; siteId: number; at: Vec2 }
   | { type: 'goalReached'; goal: GoalKind }
+  /** For the first time in this hold; the player may have done it before in another. */
+  | { type: 'achieved'; kind: AchievementKind; unitIds: number[] }
   | { type: 'seasonChanged'; season: SeasonKind }
   | { type: 'quietNight'; day: number }
   | { type: 'happening'; id: number }

@@ -87,6 +87,8 @@ function rebuild(saved: Saved): World {
   const w = createWorld(0);
   const { state } = w;
   Object.assign(state, saved.state);
+  // Games saved before there were achievements. Whether trees were felled lately is not known, so it is assumed.
+  if (!saved.state.achieved) Object.assign(state.deeds, { fromBefore: true, felledOn: state.weather.day });
   Object.assign(w, pickScalars(saved as unknown as World));
   const byId = <T extends { id: number }>(items: T[]) => new Map(items.map((item) => [item.id, item]));
   state.units = byId(saved.units);

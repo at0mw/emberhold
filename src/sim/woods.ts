@@ -16,6 +16,7 @@ function patience(tile: number) {
 /** Takes down what is left of a tree. Clearing takes the roots out as well; otherwise the stump may sprout again. */
 export function fellTree(w: World, tree: ResourceNode) {
   removeNode(w, tree);
+  w.state.deeds.felledOn = w.state.weather.day;
   if (tree.marked || tree.young) return;
   const tile = tileAt(tree.x, tree.z);
   w.state.stumps.set(tile, { x: tree.x, z: tree.z, wait: WOODS.sproutDays * DAY_LENGTH * (0.6 + 0.8 * patience(tile)) });
