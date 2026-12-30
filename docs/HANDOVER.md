@@ -2,6 +2,29 @@
 
 Where the work stands, for whoever (or whichever Claude session) picks it up next. Read `docs/PLAN.md` for the design; this is the state of play.
 
+## Start here
+Everything planned is built and is on `feat/more-research`. **What comes next is the owner's long playtest**, not more building.
+
+1. Set up as below, start the server and open the page.
+2. To carry on a game from another computer, export it there and import it here. It is not in Git.
+3. Play, and note what feels wrong. A Claude session picking this up should wait for those notes, or ask for them, before changing the balance.
+
+**What to watch for while playing**
+- Do raids feel tense or tiring? Is there enough steel in the first ten days? Is a small hold of about ten people treated fairly?
+- Do villagers left to themselves run out of food in the first ten days?
+- Is the Sickbay worth its place, and do warm guards on heated walls make a difference in winter? Bots measured neither.
+- Which studies are dull, and do the five ages look different enough?
+- Which achievements to keep.
+
+**Known and not fixed**
+- "Deep Winter tomorrow" in the dial is slightly cut off during a raid on a window 1440 wide.
+- Not tried: a long dark with a full raid on screen, and a browser whose storage is really full.
+
+**For the owner to decide**
+- When friends get this version. That means merging to `main`, which publishes at once.
+- Until then, whether to take only the fix for the crash at a birth to the friends' version.
+- Whether to add an easy mode. Not a priority; hard stays the default.
+
 ## Set up
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
@@ -17,7 +40,7 @@ Then open http://localhost:5181. If the folder is there already: `git fetch`, `g
 Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 to 10 can be opened.
 
 ## Where it stopped
-On 30 December 2026: stage three, the Mine, research with the five ages, the first part of walls, saves to go back to, hard nights, achievements, the final balance and the six extra studies are finished, with no work half done.
+On 30 December 2026: stage three, the Mine, research with the five ages, walls, saves to go back to, hard nights, achievements, the final balance and the six extra studies are finished, with no work half done.
 
 - **Next:** let the owner try the walls, the Study, the five ages, the saves, the hard nights, the achievements, the final balance and the extra studies (`feat/more-research`), then a long playtest.
 - **Last checks**, on a Mac: all 322 tests and the production build. On a busy computer a few slow tests can pass their 5 seconds; they passed when run again. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. The six extra studies were looked at in a staged hold on day 38, with part of a great raid at the walls.
