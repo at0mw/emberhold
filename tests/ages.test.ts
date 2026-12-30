@@ -14,10 +14,13 @@ const advance = (h: Harness) => {
 const learn = ({ state }: { state: Pick<GameState, 'research'> }, n: number) => KINDS.slice(0, n).forEach((kind) => { state.research.steps[kind] = 1; });
 
 describe('the five ages', () => {
-  it('ask for goods alone at first, then for things studied and one great deed', () => {
+  it('ask for goods and one modest deed at first, then for things studied and a great one', () => {
     const h = harness(1);
     Object.assign(h.state.stock, rich);
+    expect(advance(h)).toBe('It asks for one great deed first');
+    h.state.population = TIERS[2].deeds.people!;
     expect(advance(h)).toBe('');
+    h.state.population = 5;
     h.state.tierProgress = null;
     h.state.tier = 2;
     const { studies } = TIERS[3];

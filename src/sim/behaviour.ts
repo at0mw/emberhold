@@ -9,6 +9,7 @@ import { MORALE_INTERVAL, updateMorale } from './morale';
 import { queueForOutfit, updateOutfitters } from './outfits';
 import { updateCourtship } from './romance';
 import { search, shelterCloser } from './sites';
+import { isAbedWithSleep, tire } from './sleep';
 import { WINTER } from './tuning';
 import { retreatToWarmth } from './warmth';
 import { updateWatch } from './watch';
@@ -55,6 +56,7 @@ function eat(w: World) {
 
 function updateAdult(w: World, u: SimUnit, tick: number) {
   u.cooldown = Math.max(0, u.cooldown - DT);
+  if (tire(w, u)) return;
   if (u.order.type === 'rest' && !w.state.weather.isNight && w.state.weather.day > u.order.day) goIdle(u);
   if (u.tending && tend(w, u)) return;
   if (u.order.type === 'equip') {
@@ -71,6 +73,10 @@ function updateAdult(w: World, u: SimUnit, tick: number) {
   }
   if (u.alarm) {
     answerAlarm(w, u, u.alarm);
+    return;
+  }
+  if (isAbedWithSleep(w, u)) {
+    turnIn(w, u, tick);
     return;
   }
   // In bed by day too, unless the player has other plans for them.

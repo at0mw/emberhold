@@ -55,7 +55,7 @@ function drawPerson(pen: Pen, pose: UnitPose, fx: Fx | null, child: boolean): vo
   if (pace > 0.35 && action !== 'downed') action = child ? 'play' : 'none';
 
   if (action === 'downed') {
-    const struggle = gesture(t, 3.2, seed, 0.45);
+    const struggle = pose.still ? 0 : gesture(t, 3.2, seed, 0.45);
     pen.move(0, 0.13, 0).rotX(-Math.PI / 2 + 0.12).rotY(0.35 + struggle * 0.12).move(0, -0.55, 0);
     legs(pen, HIP, -0.5 - struggle * 0.2, 0.12, 0.25);
     right = -0.5 - struggle * 2.1; left = 0.35; spread = 0.75; lean = -0.05; turn = 0.3; nod = 0.15 + struggle * 0.3; sway = 0;

@@ -42,9 +42,16 @@ export function createCommandGrid({ session, controller, tooltips }: HudContext)
     };
   });
 
-  const element = h('section', { class: 'panel commands', label: 'Commands' }, ...slots.map((slot) => slot.node));
-  const hide = setHidden(element);
-  const setColumns = setVar(element, '--columns');
+  const grid = h('section', { class: 'panel commands', label: 'Commands' }, ...slots.map((slot) => slot.node));
+  const hide = setHidden(grid);
+  const setColumns = setVar(grid, '--columns');
+  // Always in the same corner, whatever is selected.
+  const build = button({ class: 'command build-key', label: 'Build', onclick: () => controller.showBuild(!controller.buildOpen) }, h('span', { class: 'art' }, icon('hammer')), h('kbd', {}, 'B'), h('small', {}, 'Build'));
+  const opened = setClass(build, 'is-active');
+  tooltips.attach(build, () => ({ title: 'Build', hotkey: 'B', body: 'Everything there is to build. Choose, then click where: the best builder free comes by themselves.', facts: ['Right-click a site with someone selected to send them in particular'] }));
+  const tab = h('section', { class: 'panel build-tab', label: 'Build menu' }, build);
+  const planned = setHidden(tab);
+  const element = h('div', { class: 'dock-commands' }, tab, grid);
   let elapsed = Infinity;
   let selection = '';
 
@@ -52,7 +59,10 @@ export function createCommandGrid({ session, controller, tooltips }: HudContext)
     element,
     update({ dt }) {
       elapsed += dt;
-      const current = [...session.selection].join();
+      opened(controller.buildOpen);
+      // Planning lays the same grid out already.
+      planned(session.planning);
+      const current = `${controller.buildOpen} ${[...session.selection].join()}`;
       if (elapsed < REFRESH_SECONDS && current === selection) return;
       elapsed = 0;
       selection = current;

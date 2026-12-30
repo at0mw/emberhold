@@ -343,3 +343,22 @@ Asked for by the owner. Six more studies, each one seen in the hold once it is k
 Braces do a good deal, the burning little: few raiders last long enough at a wall. No hold was lost and no wall fell in any of these, so none of it decides a raid. The bot never builds a Sickbay, and warm guards were not measured.
 
 Beside this, small things for the hand: leafing through people one by one with [ and ] or the arrows on their card (done).
+
+## Round twelve: after the first playtest (built)
+Asked for by the owner after playing.
+
+- **Sleep means something.** Everyone has rest, 0 to 100, on their card. Below 25 they work slower and take themselves to bed at any hour, and get up by themselves once rested. A bed is quickest, a floor or the fireside slower. An order given to somebody already tired keeps them up, until at 0 they pass out: in the warm they sleep it off where they lie, in the cold they go down and have to be fetched. Standing watch and fighting hardly tire anyone, and guards sleep by day so as to last the night. Rules in `src/sim/sleep.ts`, numbers in `REST`.
+- **A Build menu.** B or the button in the corner, with nobody selected. The best builder free comes, skill counting for more against distance than before. Whoever happens to be selected is never taken for it; right-clicking a site still sends somebody in particular. If everyone is on the player's own orders, the game says so. Roads and woods work alike, except far out, where those selected have to be sent.
+- **Blizzards no longer wear down buildings.** Guns still wear from firing.
+- **The Furnace Age has to be earned**, with nine people or three places searched beside the goods. Its price stays: bots, which never save for it, reached it a week or more later for only a little more steel.
+- **Saves** of version 8 to 11 still open; this is version 12.
+
+**Measured** with bots to day 20, 20 maps for each style, before and after:
+
+| Kind of hold | Alive | People lost | Passed out | Middle day of the Furnace Age |
+|---|---|---|---|---|
+| Grows steadily | 20, now 20 | 4.0, now 3.4 | 4.2 | 5, now 11 or 12 |
+| Explores as well | 20, now 20 | 14.0, now 9.6 | 8.7 | 4 or 5, now 6 |
+| People find their own work | 20, now 20 | 2.5, now 1.8 | 1.3 | 13 or 14, unchanged |
+
+Bots never try for the Furnace Age before day 4 and give orders without looking at who is tired, so neither column is quite what a player will see. Not measured: anything past day 20.

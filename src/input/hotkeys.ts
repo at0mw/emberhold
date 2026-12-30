@@ -2,7 +2,7 @@ import { PAVING, POWERS } from '../shared/config';
 import type { PowerKind } from '../shared/types';
 import { isMuted, setMuted } from '../audio';
 import type { Controller } from './controller';
-import { commandsFor, digitKey, runCommand } from './commands';
+import { buildCommands, commandsFor, digitKey, runCommand } from './commands';
 
 const DOUBLE_TAP_MS = 350;
 const isSpeed = (digit: number): digit is 1 | 2 | 3 => digit >= 1 && digit <= 3;
@@ -12,11 +12,13 @@ const HELD_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '
 export function bindHotkeys(controller: Controller, held: Set<string>): void {
   const { session } = controller;
   const lastTap = { index: -1, at: 0 };
-  const lastForce = { letter: '', at: 0 };
+  const lastForce = { force: '', at: 0 };
 
   /** False when nothing on offer answers to that key. */
   function press(hotkey: string, shift = false): boolean {
-    const command = commandsFor(controller).find((candidate) => candidate.hotkey === hotkey);
+    const command = commandsFor(controller).find((candidate) => candidate.hotkey === hotkey)
+      // Building needs neither the menu open nor anyone selected.
+      ?? (session.paving || session.woods ? undefined : buildCommands(controller).find((candidate) => candidate.hotkey === hotkey));
     if (command) runCommand(controller, command, shift);
     return command !== undefined;
   }
@@ -44,6 +46,7 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
       if (repeat) return;
       if (session.paused) session.paused = false;
       else if (controller.cancelMode()) return;
+      else if (controller.buildOpen) controller.showBuild(false);
       else if (controller.researchOpen) controller.showResearch(false);
       else if (controller.jobsOpen) controller.jobsOpen = false;
       else if (controller.goalsOpen) controller.goalsOpen = false;
@@ -91,12 +94,14 @@ export function bindHotkeys(controller: Controller, held: Set<string>): void {
 
     const letter = key.toUpperCase();
     if (repeat && !shiftKey) return;
-    if (letter === 'V' || letter === 'B') {
+    if (letter === 'B' && !shiftKey) { if (!session.planning) controller.showBuild(!controller.buildOpen); return; }
+    if (letter === 'V') {
       if (repeat) return;
+      const force = shiftKey ? 'military' : 'worker';
       const now = performance.now();
-      const again = lastForce.letter === letter && now - lastForce.at < DOUBLE_TAP_MS;
-      Object.assign(lastForce, { letter, at: now });
-      return controller.selectForce(letter === 'V' ? 'worker' : 'military', again, shiftKey);
+      const again = lastForce.force === force && now - lastForce.at < DOUBLE_TAP_MS;
+      Object.assign(lastForce, { force, at: now });
+      return controller.selectForce(force, again, false);
     }
     if (letter === 'P') { session.paused = true; return; }
     if (letter === 'G' && shiftKey) { if (!repeat) controller.goalsOpen = !controller.goalsOpen; return; }

@@ -36,6 +36,8 @@ export interface Controller {
   assigningHome: boolean;
   picking: Picking | null;
   rosterOpen: boolean;
+  /** The Build menu is on show. */
+  buildOpen: boolean;
   /** Everyone's priorities, side by side. */
   jobsOpen: boolean;
   goalsOpen: boolean;
@@ -127,6 +129,8 @@ export interface Controller {
   showHappening(open: boolean, byKey?: boolean): void;
   /** Take the foundations of the Great Hearth in hand, finding a builder if nobody suitable is selected. */
   /** Puts a building in hand, choosing a builder first when nobody is selected. */
+  /** Opens or closes the Build menu, and puts down whatever was in hand. */
+  showBuild(open: boolean): void;
   layOut(kind: BuildingKind): void;
   raiseHearth(): void;
   toggleCurfew(): void;
@@ -185,6 +189,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
     assigningHome: false,
     picking: null,
     rosterOpen: false,
+    buildOpen: false,
     jobsOpen: false,
     goalsOpen: false,
     saveWanted: false,
@@ -238,7 +243,7 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       const people = [...session.selection].filter((id) => state.units.has(id));
       if (people.length > 1) together = people;
       else if (!together.includes(people[0])) together = [];
-      if (incoming.length) playSfx('select');
+      if (incoming.length) { controller.buildOpen = false; playSfx('select'); }
     },
 
     company() {
@@ -290,7 +295,6 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
         playSfx('click');
         return;
       }
-      if (!controller.selectedUnits('worker').length) return fail('Select a worker to build');
       const lock = buildLock(state, kind);
       if (lock) return fail(lock);
       const missing = missingFor(state.stock, def.cost);
@@ -502,12 +506,14 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       playSfx(open ? 'open' : 'click');
     },
 
+    showBuild(open) {
+      controller.buildOpen = open;
+      if (!open && !session.planning && (session.placing || session.paving || session.woods)) controller.cancelMode();
+      playSfx(open ? 'open' : 'click');
+    },
+
     layOut(kind) {
-      if (!session.planning && !controller.selectedUnits('worker').length) {
-        const builder = [...state.units.values()].filter((unit) => canAct(unit) && !isSoldier(unit)).sort((a, b) => b.person.skills.building - a.person.skills.building)[0];
-        if (!builder) return fail('Nobody is free to build it');
-        controller.select([builder.id]);
-      }
+      controller.buildOpen = true;
       controller.beginPlacing(kind);
     },
 
@@ -633,7 +639,6 @@ function createController(game: GamePort, session: Session, stage: Stage): Contr
       if (controller.attackMoveArmed && !controller.selectedUnits('military').length) controller.attackMoveArmed = false;
       if (controller.assigningHome && !controller.selectedUnits().length) controller.assigningHome = false;
       if (controller.picking && !session.selection.has(controller.picking.buildingId)) controller.picking = null;
-      if (session.placing && !session.planning && !controller.selectedUnits('worker').length) session.placing = null;
     },
   };
 

@@ -104,7 +104,9 @@
 .person-age { margin-left: 0.5em; font: 600 0.72em/1 var(--text-face); color: var(--muted); pointer-events: auto; }
 .bar--fever > i { background: linear-gradient(#8fae5a, #55702f); }
 .bar--fever.is-low > i { background: linear-gradient(#c79a3c, #7c5a1c); }
-.bar--fever { pointer-events: auto; }
+.bar--fever, .bar--rest { pointer-events: auto; }
+.bar--rest > i { background: linear-gradient(#6d83c2, #3d4d80); }
+.bar--rest.is-low > i { background: linear-gradient(#9a6bb0, #5a3a6d); }
 .is-sick .trouble { color: #b9d06a; }
 .is-sick.is-cold .trouble { color: var(--ice); }
 .roster h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.35em 0.2em 0.2em 0; background: #0a1623; }

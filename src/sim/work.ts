@@ -1,4 +1,4 @@
-import { BUILDINGS, type BuildingDef, DAY_LENGTH, JOBS, NODES, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS, buildingHp, isWall } from '../shared/config';
+import { BUILDINGS, type BuildingDef, DAY_LENGTH, JOBS, NODES, REST, skillFactor, TICK_RATE, WARMTH, WORK_RADIUS, buildingHp, isWall } from '../shared/config';
 import type { JobKind, NodeKind, Priority, ResourceKind, ResourceNode, SkillKind, Vec2 } from '../shared/types';
 import { isCurfewed } from './behaviour';
 import { comfortable, mealsPerDay } from './domes';
@@ -52,9 +52,9 @@ const RELIEF = { share: 0.15, least: 25 };
 
 interface Offer { job: JobKind; order: Order; rank: number; score: number }
 
-/** Free to find their own work: under no order from the player, not told to wait and not on guard. */
+/** Free to find their own work: under no order from the player, not told to wait, not on guard and not asleep. */
 export const isOwnMaster = (u: SimUnit) =>
-  canWork(u) && !u.onWatch && !u.abed && u.downed === null && (u.job !== null || (u.order.type === 'idle' && !u.waiting));
+  canWork(u) && !u.onWatch && !u.abed && !u.asleep && u.activity !== 'collapsed' && u.downed === null && (u.job !== null || (u.order.type === 'idle' && !u.waiting));
 
 /** Stops waiting, along with any staying up late that was asked for. */
 export function release(u: SimUnit) {
@@ -362,14 +362,17 @@ function isTidyingUp(w: World, buildingId: number) {
   return b !== undefined && urgency(w, b) === 'light';
 }
 
+/** Tiles further it is worth calling someone in for each step of skill: a good hand builds twice as fast as a poor one. */
+const SKILL_WORTH = 6;
+
 /** The best person to start building something, of those with no order who are not building already; `abed` gets people up for it. */
 export function mostWilling(w: World, at: Vec2, rect: TileRect, within = Infinity, abed = false): SimUnit | null {
   let best: SimUnit | null = null, least = Infinity;
   for (const u of w.state.units.values()) {
     if (!isOwnMaster(u) || (u.order.type === 'build' && !isTidyingUp(w, u.order.buildingId)) || u.priorities.building === 0) continue;
-    if (u.retreating || u.tending || u.warmth <= WARMTH.retreatAt * 2 || (!abed && (u.resting || isCurfewed(w, u)))) continue;
+    if (u.retreating || u.tending || u.rest < REST.tired || u.warmth <= WARMTH.retreatAt * 2 || (!abed && (u.resting || isCurfewed(w, u)))) continue;
     const d = distance(u, at);
-    const reluctance = u.priorities.building * 100 + (u.called ? 50 : 0) - u.person.skills.building * 3 + d;
+    const reluctance = u.priorities.building * 100 + (u.called ? 50 : 0) - u.person.skills.building * SKILL_WORTH + d;
     if (d >= within || reluctance >= least || !w.nav.canReachRect(tileAt(u.x, u.z), rect)) continue;
     best = u;
     least = reluctance;

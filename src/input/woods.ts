@@ -106,16 +106,18 @@ export function createWoodcraft(controller: Controller) {
       anchor = null;
       drawn = '';
       if (!woods) return;
-      const unitIds = controller.selectedUnits('hands');
+      // Work near the hold finds its own hands. Only a long way out do those selected have to be sent.
+      const sent = (at: Vec2[]) => (at.some((point) => distance(point, HEARTH) > WORK_RADIUS) ? controller.selectedUnits('hands') : []);
       if (woods.mode === 'plant') {
         const tiles = woods.tiles.filter((tile) => tile.valid).map(({ tx, ty }) => ({ tx, ty }));
         if (!tiles.length) { controller.refuse(problem ?? 'Nowhere to plant here'); return; }
+        const at = tiles.map(({ tx, ty }) => ({ x: tx + 0.5, z: ty + 0.5 })), unitIds = sent(at);
         if (!controller.send(planning ? { type: 'plan', kind: 'sapling', at: tiles } : { type: 'replant', tiles, unitIds })) return;
-        if (!planning && !unitIds.length) warnIfAlone('building', tiles.map(({ tx, ty }) => ({ x: tx + 0.5, z: ty + 0.5 })));
+        if (!planning && !unitIds.length) warnIfAlone('building', at);
       } else {
         const nodeIds = [...woods.trees], marked = woods.mode === 'fell';
         if (!nodeIds.length && !planned.length) { controller.refuse(marked ? 'No trees to clear here' : 'Nothing is marked here'); return; }
-        const at = nodeIds.map((id) => state.nodes.get(id)).filter((node) => node !== undefined);
+        const at = nodeIds.map((id) => state.nodes.get(id)).filter((node) => node !== undefined), unitIds = sent(at);
         if (planned.length) controller.unplan(planned);
         if (nodeIds.length && !controller.send({ type: 'fell', nodeIds, marked, unitIds })) return;
         if (marked && !unitIds.length) warnIfAlone('wood', at);

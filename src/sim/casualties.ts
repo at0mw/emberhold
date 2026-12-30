@@ -1,4 +1,4 @@
-import { DAY_LENGTH, DOWNED, armourOf, lastsDowned, tendTime } from '../shared/config';
+import { DAY_LENGTH, DOWNED, REST, armourOf, lastsDowned, tendTime } from '../shared/config';
 import type { Fallen } from '../shared/types';
 import { buildingRect, distance, nodeRect, tileAt, type TileRect } from './geometry';
 import { homeOf, moveOut } from './homes';
@@ -7,6 +7,7 @@ import { approach, clearGoal, faceToward } from './movement';
 import { bringCloser } from './romance';
 import { DANGER_RADIUS, EJECT_HEALTH, EJECT_SAFE_SECONDS, HELP_RADIUS, HOME_HELP_RADIUS, MOURNING_DAYS } from './tuning';
 import { maxHp } from './people/skills';
+import { comeRound, startle } from './sleep';
 import { tellDeath, tellRescue } from './story';
 import { goIdle } from './workers';
 import { alertAttack, changeKind, DT, fullName, isAdult, isWarmAt, leaveShelter, type SimUnit, type World } from './world';
@@ -22,6 +23,7 @@ export function hurtUnit(w: World, u: SimUnit, damage: number, cause: Fallen['ca
   u.hp -= cause === 'killed' ? damage * armourOf(w.state, u.kind) : damage;
   if (cause === 'killed') {
     u.lastHurt = w.state.time;
+    startle(u);
     alertAttack(w, { x: u.x, z: u.z });
   }
   if (u.hp > 0) return;
@@ -40,7 +42,7 @@ function bailOut(w: World, u: SimUnit) {
   u.safeUntil = w.state.time + EJECT_SAFE_SECONDS;
 }
 
-function goDown(w: World, u: SimUnit, cause: Fallen['cause']) {
+export function goDown(w: World, u: SimUnit, cause: Fallen['cause']) {
   u.hp = 0;
   // A second fall so soon after the last leaves less time.
   u.downed = lastsDowned(w.state) * (w.state.time < u.weakUntil ? WEAKENED_TIME : 1);
@@ -77,6 +79,7 @@ function getUp(w: World, u: SimUnit) {
   u.hp = maxHp(u.person, u.kind) * DOWNED.reviveHealth;
   u.warmth = Math.max(u.warmth, RESCUE_WARMTH);
   u.activity = 'idle';
+  if (u.rest < REST.tired) comeRound(w, u);
   w.events.push({ type: 'revived', unitId: u.id, at: { x: u.x, z: u.z } });
   const helpers = [...w.state.units.values()].filter((o) => o.tending?.patientId === u.id);
   tellRescue(w, u, helpers);
@@ -127,7 +130,7 @@ export function sendHelp(w: World) {
 }
 
 function canHelp(w: World, u: SimUnit, patient: SimUnit) {
-  if (!isAdult(u) || u.downed !== null || u.tending || u.retreating || u.kind === 'walker' || u.warmth < 40) return false;
+  if (!isAdult(u) || u.downed !== null || u.activity === 'collapsed' || u.rest < REST.exhausted || u.tending || u.retreating || u.kind === 'walker' || u.warmth < 40) return false;
   if (u.order.type === 'equip' || u.activity === 'attacking' || inDanger(w, u)) return false;
   const free = u.order.type === 'idle' || u.job !== null || u.activity === 'resting';
   const reach = Math.min(free ? HOME_HELP_RADIUS : HELP_RADIUS, u.speed * patient.downed! * 0.7);

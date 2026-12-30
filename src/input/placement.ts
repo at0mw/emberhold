@@ -3,6 +3,8 @@ import type { BuildingKind, Vec2 } from '../shared/types';
 import { playSfx } from '../audio';
 import { isAmenity, neighbours } from './comfort';
 import type { Controller } from './controller';
+import { isHeld } from './jobs';
+import { canAct, canWork, isAlwaysOn } from './people';
 import { ageNeeded } from './plans';
 import { costEntries, isExplored, isWarm, missingFor, notEnough } from './entities';
 
@@ -126,16 +128,19 @@ export function createPlacement(controller: Controller) {
         playSfx('plan');
         return true;
       }
-      const workerIds = controller.selectedUnits('hands');
+      // Never whoever happens to be selected: the best person for it comes by themselves.
       let founded = 0;
       for (const { tx, ty } of tiles) {
-        if (!controller.send({ type: 'build', kind: placing.kind, tx, ty, workerIds })) break;
+        if (!controller.send({ type: 'build', kind: placing.kind, tx, ty, workerIds: [] })) break;
         founded++;
       }
       if (founded) {
         const half = BUILDINGS[placing.kind].size / 2;
         controller.feedback.ping({ x: tiles[0].tx + half, z: tiles[0].ty + half }, 'work');
         if (!keepPlacing) session.placing = null;
+        const willing = [...game.state.units.values()].filter((unit) => canWork(unit) && !isAlwaysOn(unit) && unit.priorities.building > 0);
+        if (!willing.length) controller.notices.push({ icon: 'hammer', text: 'Nobody will build that: everyone has building set to never' });
+        else if (!willing.some((unit) => canAct(unit) && !unit.asleep && !isHeld(game.state, unit))) controller.notices.push({ icon: 'hammer', text: 'Nobody is free to build that yet: all are asleep or on your own orders. Select someone and right-click it to send them' });
       }
       return founded > 0;
     },

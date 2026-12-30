@@ -1,4 +1,4 @@
-import { DAY_LENGTH, MORALE, WARMTH } from '../shared/config';
+import { DAY_LENGTH, MORALE, REST, WARMTH } from '../shared/config';
 import type { Person } from '../shared/types';
 import { surroundings, type ComfortSource } from './comfort';
 import { buildingCentre } from './geometry';
@@ -112,6 +112,7 @@ function circumstances(w: World, u: SimUnit): Thought[] {
   if (u.warmth < WARMTH.retreatAt) feel(-14, 'I cannot feel my hands.', 'My eyelashes froze together.', 'Even my thoughts are cold.');
   else if (u.warmth < 50) feel(-4, 'It is a two-scarf sort of day.', 'My nose left some time ago.');
   if (u.sick !== null) feel(-6 - u.sick * 8, 'My head is full of hot sand.', 'I coughed so hard I saw the summer.', 'I am fine. Stop looking at me.');
+  if (u.rest < REST.tired && !u.asleep) feel(-8, 'My eyes keep closing without asking me.', 'I put salt in the tea and drank it anyway.', 'I leaned on the shovel and woke up later.');
   if (w.hungry) feel(-14, 'Supper was hot water with ambitions.', 'I dreamt about toast again.', 'My stomach is writing letters of complaint.');
   if (!w.fuelled) feel(-15, 'The Core has gone quiet. I hate the quiet.', 'We are burning nothing, and it shows.');
   return thoughts;

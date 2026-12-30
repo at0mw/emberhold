@@ -94,10 +94,11 @@ function livingUnits(w: World, ids: number[]): SimUnit[] {
 /** Those who can carry out an order now, or why none of them can. */
 function ableUnits(w: World, ids: number[]): SimUnit[] | string {
   const units = livingUnits(w, ids);
-  const able = units.filter((u) => u.downed === null && isAdult(u));
+  const able = units.filter((u) => u.downed === null && u.activity !== 'collapsed' && isAdult(u));
   if (able.length > 0) return able;
   if (units.length === 0) return 'Nobody selected';
-  const { person, downed } = units[0];
+  const { person, downed, activity } = units[0];
+  if (activity === 'collapsed') return `${person.first} has passed out and cannot be woken yet`;
   return downed !== null ? `${person.first} is down and needs help` : `${person.first} is still a child, let them play`;
 }
 
@@ -207,7 +208,7 @@ function build(w: World, { kind, tx, ty, workerIds }: CommandOf<'build'>) {
   return OK;
 }
 
-const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => canWork(u) && u.downed === null);
+const crewOf = (w: World, ids: number[]) => livingUnits(w, ids).filter((u) => canWork(u) && u.downed === null && u.activity !== 'collapsed');
 
 function paveTiles(w: World, { tiles, lift, unitIds }: CommandOf<'pave'>) {
   if (lift) return result(liftPaving(w, readTiles(tiles)));

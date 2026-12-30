@@ -418,6 +418,8 @@ export function createAlerts(context: HudContext, showAchievements: () => void):
         controller.lastAlert = { point: { ...event.at }, at: performance.now() };
         return tell([unit.id], ([name]) => `${name} is down! Send someone to help`, 'danger', true);
       }
+      case 'exhausted': return tell([event.unitId], ([name]) => `${name} is about to drop. Let them sleep`, 'cold');
+      case 'passedOut': return tell([event.unitId], ([name]) => `${name} has passed out, and will sleep it off`, 'cold');
       case 'revived': return tell([event.unitId], ([name]) => `${name} is back up`);
       case 'arrived':
         if (state.time > OPENING_SECONDS && !rescued.has(event.unitId)) tell([event.unitId], ([name]) => `${name} has come down from orbit`);

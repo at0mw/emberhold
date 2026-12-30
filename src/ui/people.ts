@@ -1,4 +1,4 @@
-import { FAMILY, LIFE, NODES, RESEARCH, skillFactor, SKILLS, TRAITS, knows } from '../shared/config';
+import { FAMILY, LIFE, NODES, RESEARCH, REST, skillFactor, SKILLS, TRAITS, knows } from '../shared/config';
 import type { Controller } from '../input/controller';
 import type { GameState, Person, SkillKind, TraitKind, Unit, UnitActivity } from '../shared/types';
 import { fullHealth, isOnWatch, isSoldier } from '../input/people';
@@ -16,12 +16,12 @@ const LOW_HEALTH = 0.4;
 
 const ACTIVITY_ICON: Record<UnitActivity, string> = {
   idle: 'idle', moving: 'walk', gathering: 'labour', hauling: 'walk', building: 'hammer', farming: 'greenhouse', attacking: 'attack',
-  warming: 'heat', resting: 'bed', arming: 'barracks', tending: 'help', playing: 'play', downed: 'warn',
+  warming: 'heat', resting: 'bed', arming: 'barracks', tending: 'help', playing: 'play', downed: 'warn', collapsed: 'moon',
 };
 export const ACTIVITY: Record<UnitActivity, string> = {
   idle: 'Nothing to do', moving: 'On the move', gathering: 'Gathering', hauling: 'Hauling', building: 'Building',
   farming: 'Tending the dome', attacking: 'Fighting', warming: 'Warming up by the heat', resting: 'Resting at home', arming: 'Changing outfit',
-  tending: 'Saving a life', playing: 'Playing', downed: 'Down, and bleeding warmth',
+  tending: 'Saving a life', playing: 'Playing', downed: 'Down, and bleeding warmth', collapsed: 'Passed out, worn through',
 };
 
 export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
@@ -46,6 +46,9 @@ export function activityOf(unit: Unit, controller: Controller): string {
   if (unit.activity === 'farming' && isStudying(state, unit)) return state.research.queue.length ? `Studying ${RESEARCH[state.research.queue[0]].name.toLowerCase()}` : 'Reading, for want of anything to study';
   if (unit.activity === 'farming' && isUnderTrees(state, unit)) return knows(state, 'synthesis') ? 'Working the Synthesiser' : 'Tending the Arboretum';
   if (isNursed(state, unit)) return 'In bed in the sickbay';
+  if (unit.asleep && unit.activity === 'resting') return 'Asleep';
+  if (unit.asleep && unit.activity === 'moving') return 'Off to bed';
+  if (unit.asleep && unit.activity === 'warming') return 'Asleep by the fire';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
   return controller.headingOf(unit)?.text ?? (isSoldier(unit) && unit.job === null ? 'Heading to their post' : ACTIVITY.moving);
@@ -79,7 +82,7 @@ export function doingText(unit: Unit, controller: Controller): string {
 }
 
 /** At work on a place in the wilds, rather than still walking to it. */
-export const isSearching = (unit: Unit, state: Readonly<GameState>) => unit.activity !== 'moving' && unit.activity !== 'downed' && state.sites.has(unit.targetId ?? -1);
+export const isSearching = (unit: Unit, state: Readonly<GameState>) => unit.activity !== 'moving' && unit.activity !== 'downed' && unit.activity !== 'collapsed' && state.sites.has(unit.targetId ?? -1);
 
 /** Far from any warmth: how long they have, or null for those who are not. */
 export function exposureOf(unit: Unit, state: Readonly<GameState>): string | null {
@@ -93,9 +96,12 @@ export function troubleOf(unit: Unit, state: Readonly<GameState>): { icon: strin
   if (unit.activity === 'downed') return { icon: 'warn', text: `Down. ${Math.ceil(unit.downed ?? 0)}s to save them`, urgent: true };
   if (unit.warmth < LOW_WARMTH) return { icon: 'snow', text: unit.warmth <= 0 ? 'Freezing to death' : 'Freezing', urgent: unit.warmth <= 0 };
   if (unit.hp / fullHealth(unit) < LOW_HEALTH) return { icon: 'help', text: 'Badly hurt', urgent: false };
+  if (unit.activity === 'collapsed') return { icon: 'moon', text: 'Passed out for want of sleep', urgent: false };
+  if (unit.rest < REST.exhausted && !unit.asleep) return { icon: 'moon', text: 'About to drop. Let them sleep', urgent: true };
   if (unit.sick !== null) return { icon: 'sick', text: sickText(unit.sick), urgent: false };
   const exposure = exposureOf(unit, state);
   if (exposure) return { icon: 'wilds', text: exposure, urgent: false };
+  if (unit.rest < REST.tired && !unit.asleep) return { icon: 'moon', text: 'Tired, and slow for it', urgent: false };
   if (unit.person.homeId === null) return { icon: 'homeless', text: 'No home', urgent: false };
   return null;
 }

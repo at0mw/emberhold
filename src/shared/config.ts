@@ -118,6 +118,12 @@ export const SPRING = {
   /** °C added to thawed land. */
   warmth: 16,
 };
+/**
+ * 100 is well rested. `awake` is lost a second while up, less while only `standing`, least on `watch` or in a fight, which keeps anyone sharp; `bed` and `floor` are gained asleep.
+ * Below `tired` people work slower and go to bed by themselves, day or night; guards sleep earlier, so as to last the night.
+ * An order given after that keeps them up, until at 0 they pass out where they stand.
+ */
+export const REST = { awake: 0.5, standing: 0.6, watch: 0.3, tireless: 0.7, bed: 2.2, floor: 1.4, tired: 25, tiredGuard: 60, exhausted: 10, comesRound: 20, wakes: 95, slowest: 0.6 };
 export const TICK_RATE = 20;
 export const DAY_LENGTH = 150;
 /** Fraction of the day at which night falls; a wave arrives every nightfall. */
@@ -393,7 +399,7 @@ export const DEMOLISH_REFUND = 0.5;
 
 /** Heat bonuses count from the first age, not from the one before. `studies` are finished researches, and any one of the `deeds` will do. */
 export const TIERS: Record<NextTier, { name: string; brings: string; cost: Cost; time: number; coreRadiusBonus: number; coreHeatBonus: number; studies: number; deeds: Partial<Record<DeedKind, number>> }> = {
-  2: { name: 'Furnace Age', brings: 'A working town, with forges for machines and finer weapons.', cost: { food: 200, wood: 200, steel: 120 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6, studies: 0, deeds: {} },
+  2: { name: 'Furnace Age', brings: 'A working town, with forges for machines and finer weapons.', cost: { food: 200, wood: 200, steel: 120 }, time: 40, coreRadiusBonus: 3, coreHeatBonus: 6, studies: 0, deeds: { people: 9, searched: 3 } },
   3: { name: 'Lantern Age', brings: 'A place worth living in: lit streets, gardens and warm glass.', cost: { food: 350, wood: 400, steel: 120 }, time: 50, coreRadiusBonus: 4, coreHeatBonus: 10, studies: 5, deeds: { winters: 1, people: 18, searched: 4, burrows: 1 } },
   4: { name: 'Fusion Age', brings: 'White plate and clean fire. The Great Hearth can be begun.', cost: { food: 500, coal: 400, steel: 700 }, time: 60, coreRadiusBonus: 6, coreHeatBonus: 14, studies: 13, deeds: { winters: 3, people: 45, towers: 2, burrows: 4 } },
   5: { name: 'Aurora Age', brings: 'Light in the sky. The Great Hearth can be finished.', cost: { food: 1200, wood: 1200, coal: 1200, steel: 1800 }, time: 80, coreRadiusBonus: 7, coreHeatBonus: 17, studies: 21, deeds: { winters: 5, towers: 8, king: 1 } },
@@ -444,7 +450,7 @@ export const RESEARCH: Record<ResearchKind, ResearchDef> = {
   hotWalls: { line: 'walls', name: 'Heated faces', description: 'Walls and gates burn whoever claws at them, down to half their health, and keep guards on top warm. Each burn takes a little coal; they go cold before the fires would.', look: 'Glowing grilles along every wall', cost: { steel: 380, coal: 320 }, work: 1050, tier: 4, needs: 'stoneWalls' },
   kitchens: { line: 'homes', name: 'Proper kitchens', description: 'Nothing is wasted: everyone eats a fifth less.', look: 'A baking oven by every home', cost: { wood: 300, steel: 180 }, work: 700, tier: 3, needs: 'insulation' },
   steamMains: { line: 'heat', name: 'Steam mains', description: 'Roads that touch warm ground carry warmth up to 12 tiles on, and a little to either side. No extra coal.', look: 'Brass hatches in the roads, breathing steam', cost: { steel: 220, coal: 180 }, work: 680, tier: 3, needs: 'cobbles' },
-  stormglass: { line: 'heat', name: 'Storm rings', description: 'Blizzards bring half the cold, and do half the harm.', look: 'A ribbon of light around every pylon', cost: { steel: 700, coal: 500 }, work: 1700, tier: 5, needs: 'bankedFires', plans: 'mast' },
+  stormglass: { line: 'heat', name: 'Storm rings', description: 'Blizzards bring only half the cold.', look: 'A ribbon of light around every pylon', cost: { steel: 700, coal: 500 }, work: 1700, tier: 5, needs: 'bankedFires', plans: 'mast' },
   cobbles: { line: 'streets', name: 'Cobbled roads', description: 'People walk 40% faster on roads. Parks and trees give a third more comfort.', look: 'Stone roads, and a fountain in every park', cost: { wood: 160, steel: 60 }, work: 360, tier: 2 },
   lamplight: { line: 'streets', name: 'Lamplit streets', description: '50% faster on roads. Half as much comfort again as at the start.', look: 'Pale flags with lamps let in, and paper lanterns', cost: { wood: 320, coal: 160 }, work: 650, tier: 3, needs: 'cobbles' },
   causeways: { line: 'streets', name: 'Heated causeways', description: '60% faster on roads, which keep themselves clear of snow. Parks bloom.', look: 'Dark slabs with warmth in the seams', cost: { steel: 420, coal: 300 }, work: 1100, tier: 4, needs: 'lamplight' },

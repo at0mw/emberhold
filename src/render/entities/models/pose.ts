@@ -50,6 +50,8 @@ export interface UnitPose {
   old: number;
   /** Walks with a stick. */
   frail: boolean;
+  /** Lying asleep rather than struggling. */
+  still: boolean;
   /** 0 well .. 1 very ill. */
   sick: number;
   /** Raiders: 1 scarred, 2 a champion. */

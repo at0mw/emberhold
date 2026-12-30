@@ -57,7 +57,7 @@ function report(w: World, u: SimUnit) {
 
 /** Trouble only interrupts what they were doing. */
 function listen(w: World, u: SimUnit, threatened: boolean) {
-  const isBusy = isArmed(u) && (isWork(u.order) || isOwnMaster(u));
+  const isBusy = isArmed(u) && u.activity !== 'collapsed' && (isWork(u.order) || isOwnMaster(u) || u.asleep);
   const isClose = isBusy && w.enemyHash.nearest(u.x, u.z, NEAR_THEM, isAwake) !== null;
   if (isClose) {
     if (!u.alarm || distance(u, u.alarm) > NEAR_THEM) u.alarm = { x: u.x, z: u.z };

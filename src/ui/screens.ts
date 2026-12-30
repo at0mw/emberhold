@@ -36,6 +36,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['Shift + S  ·  Shift + L', 'Save at once  ·  all saves'],
   ]],
   ['Build', [
+    ['B', 'The Build menu. The best builder free comes by themselves'],
     ['Shift + 1 to 0', 'Pick a building. 4 to 0 work alone too'],
     ['Hold Shift', 'Keep placing, or fill a square with paving'],
     ['R  ·  Alt', 'Pave  ·  lift paving'],
@@ -48,7 +49,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
   ]],
   ['People', [
     ['Click or drag  ·  double click', 'Select  ·  all of that kind'],
-    ['V  ·  B', 'Villagers  ·  soldiers in view, twice for all'],
+    ['V  ·  Shift + V', 'Villagers  ·  soldiers in view, twice for all'],
     ['Ctrl or Cmd + 1-9  ·  Alt + 1-9', 'Set a group  ·  call it up, twice to jump there'],
     ['[  ·  ]', 'With one person selected: the one before  ·  the next'],
     ['Period', 'Next idle person, or one told to wait'],

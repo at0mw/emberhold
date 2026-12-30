@@ -133,6 +133,8 @@ export interface SimUnit extends Unit, Mover {
   alarm: Vec2 | null;
   /** Kept in bed by illness, and not falling ill again until then. */
   abed: boolean;
+  /** When they last grew tired, until they have slept; an order given since keeps them up. */
+  tiredSince: number | null;
   immuneUntil: number;
   wed: boolean;
 }
@@ -304,7 +306,7 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
     thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null, abed: false, immuneUntil: 0, wed: false,
-    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, onWall: null, sick: null,
+    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, onWall: null, sick: null, rest: 100, asleep: false, tiredSince: null,
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;

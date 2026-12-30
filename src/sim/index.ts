@@ -30,7 +30,6 @@ import { updateLives } from './lives';
 import { updateSites } from './sites';
 import { updateSpring } from './spring';
 import { advanceTier } from './tier';
-import { updateUpkeep } from './upkeep';
 import { updateWarmth } from './warmth';
 import { replantRefusal, updateWoods } from './woods';
 import { updatePresses } from './domes';
@@ -109,7 +108,6 @@ function live(w: World) {
   updateBelow(w);
   updateWaves(w);
   if (w.tick % TICK_RATE !== 0) return;
-  updateUpkeep(w);
   updateWoods(w);
   updatePresses(w);
   updateSites(w);

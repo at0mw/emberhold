@@ -84,6 +84,25 @@ export function outfitFacts(kind: Outfit): string[] {
   return facts;
 }
 
+/** Everything there is to build. Nobody need be selected: whoever is best placed to build it comes. */
+export function buildCommands(controller: Controller): CommandSpec[] {
+  const { session, game: { state } } = controller;
+  return [
+    ...BUILDABLE.map((kind): CommandSpec => {
+      const def = BUILDINGS[kind];
+      return {
+        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state), description: def.description,
+        facts: buildingFacts(kind, state), cost: def.cost, missing: missingFor(state.stock, def.cost),
+        locked: buildLock(state, kind), active: session.placing?.kind === kind,
+        run: () => controller.beginPlacing(kind),
+      };
+    }),
+    // The last thing there is to build, offered once it can be.
+    ...(state.tier >= BUILDINGS.hearth.tier && !findHearth(state) ? [hearthCommand(controller)] : []),
+    roadCommand(controller, ROAD_SLOT), woodsCommand(controller, WOODS_SLOT),
+  ];
+}
+
 export function commandsFor(controller: Controller): CommandSpec[] {
   const { session, game: { state } } = controller;
   const workers = controller.selectedUnits('worker').length > 0;
@@ -94,35 +113,24 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   if (session.woods) return woodsCommands(controller);
   if (session.planning) return [...planningCommands(controller), ...(workers || military ? peopleCommands(controller) : [])];
   if (controller.selectedPlans().length) return outlineCommands(controller, 0);
-  if (workers) {
-    BUILDABLE.forEach((kind) => {
-      const def = BUILDINGS[kind];
-      commands.push({
-        id: `build:${kind}`, slot: slotOf(kind), hotkey: digitKey(def.hotkey), icon: kind, label: buildingName(kind, state), description: def.description,
-        facts: buildingFacts(kind, state), cost: def.cost, missing: missingFor(state.stock, def.cost),
-        locked: buildLock(state, kind), active: session.placing?.kind === kind,
-        run: () => controller.beginPlacing(kind),
-      });
-    });
-    // The last thing there is to build, offered once it can be.
-    if (state.tier >= BUILDINGS.hearth.tier && !findHearth(state)) commands.push(hearthCommand(controller));
-  }
-  if (workers || !session.selection.size) commands.push(roadCommand(controller, workers ? ROAD_SLOT : 0), woodsCommand(controller, workers ? WOODS_SLOT : 1));
+  const isBuilding = controller.buildOpen;
+  if (isBuilding) commands.push(...buildCommands(controller));
   if (military) {
     commands.push({
-      id: 'attackMove', slot: workers ? ORDER_SLOT + 1 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
+      id: 'attackMove', slot: isBuilding ? ORDER_SLOT + 1 : 0, hotkey: 'G', icon: 'attack', label: 'Attack-move',
       description: 'March to a point, fighting anything met on the way.', facts: [], missing: [], locked: null,
       active: controller.attackMoveArmed, run: () => controller.armAttackMove(),
     });
   }
   if (workers || military) {
     commands.push({
-      id: 'stop', slot: workers ? ORDER_SLOT : 1, hotkey: 'H', icon: 'stop', label: 'Halt',
+      id: 'stop', slot: isBuilding ? ORDER_SLOT : military ? 1 : 0, hotkey: 'H', icon: 'stop', label: 'Halt',
       description: 'Drop current orders and hold here.', facts: [], missing: [], locked: null, active: false,
       run: () => controller.stop(),
     });
   }
   if (workers || military) return [...commands, ...peopleCommands(controller)];
+  if (isBuilding) return commands;
 
   const building = state.buildings.get(controller.selectedBuildings()[0]);
   if (!building) return commands;

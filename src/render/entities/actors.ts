@@ -74,7 +74,7 @@ interface Corpse { view: ActorView; age: number; /** Which way it topples. */ wa
 
 const ACTIONS: Record<UnitActivity, Action> = {
   idle: 'none', moving: 'none', hauling: 'none', gathering: 'chop', building: 'hammer', farming: 'tend', attacking: 'attack', warming: 'warm',
-  resting: 'none', arming: 'arm', tending: 'kneel', playing: 'play', downed: 'downed',
+  resting: 'none', arming: 'arm', tending: 'kneel', playing: 'play', downed: 'downed', collapsed: 'downed',
 };
 
 const LABOUR: ReadonlySet<UnitActivity> = new Set(['gathering', 'hauling', 'building', 'farming']);
@@ -160,7 +160,7 @@ export class Actors {
       v = {
         id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, aloft: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
         person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null) * RANKS[e.rank ?? 0].hp, top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
-        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, fur: false, satchel: false, plate: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
+        pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, fur: false, satchel: false, plate: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, still: false, sick: 0, rank: e.rank ?? 0 },
         looks: '',
       };
       this.views.set(e.id, v);
@@ -250,6 +250,7 @@ export class Actors {
     // Soldiers farm in their armour: they are only out of it at home.
     pose.indoors = home !== undefined || (dome !== null && u.kind !== 'walker' && !soldier);
     pose.growth = u.person.growth;
+    pose.still = u.activity === 'collapsed';
     pose.old = Math.min(1, Math.max(0, (u.person.age - LIFE.old + 3) / 9));
     pose.frail = u.person.age >= LIFE.frail;
     pose.sick = u.sick === null ? 0 : 0.45 + 0.55 * u.sick;

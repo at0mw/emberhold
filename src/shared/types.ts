@@ -119,6 +119,7 @@ export type UnitActivity =
   | 'arming' // changing outfit at a building
   | 'tending' // reviving a downed person
   | 'playing' // children
+  | 'collapsed' // passed out in the warm for want of sleep
   | 'downed';
 
 export interface Unit {
@@ -156,6 +157,10 @@ export interface Unit {
   onWall: number | null;
   /** 0..1 while ill, 1 being the worst; null when well. The sick work slowly and get better by resting somewhere warm. */
   sick: number | null;
+  /** 100 (well rested) .. 0, when they pass out; see REST. */
+  rest: number;
+  /** In bed for want of sleep, or on the way there, whatever the hour. */
+  asleep: boolean;
 }
 
 export interface Enemy {
@@ -561,6 +566,8 @@ export type GameEvent =
   | { type: 'born'; unitId: number; at: Vec2 }
   | { type: 'grownUp'; unitId: number; at: Vec2 }
   | { type: 'downed' | 'revived'; unitId: number; at: Vec2 }
+  /** About to drop for want of sleep; or has, somewhere warm. In the cold that is `downed`. */
+  | { type: 'exhausted' | 'passedOut'; unitId: number; at: Vec2 }
   | { type: 'skillUp'; unitId: number; skill: SkillKind; level: number }
   | { type: 'waveIncoming'; number: number; entries: Vec2[] }
   /** A raider has begun climbing out. */

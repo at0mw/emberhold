@@ -117,6 +117,14 @@ describe('the text itself', () => {
     expect([late.tier, late.tierProgress, known(late)]).toEqual([3, 0.5, all]);
   });
 
+  it('from before anyone tired finds everybody well rested', () => {
+    const h = harness(1), world = JSON.parse(h.sim.save()).world;
+    for (const u of world.units) { delete u.rest; delete u.asleep; delete u.tiredSince; }
+    const text = JSON.stringify(world);
+    const { units } = restoreSimulation(`{"game":"emberhold","version":11,"check":${checksum(text)},"world":${text}}`)!.state;
+    expect([...units.values()].map(({ rest, asleep }) => [rest, asleep])).toEqual([...units.values()].map(() => [100, false]));
+  });
+
   it('is turned away when damaged, foreign or from another version, without throwing', () => {
     const h = harness(1);
     h.run(DUSK / 4);

@@ -5,7 +5,7 @@ import { dig } from '../src/sim/deposits';
 import { updateGoals } from '../src/sim/goals';
 import { byKind, gather, headcount, strengthOf } from '../src/sim/raids';
 import { seasonalChill, seasonAt, stormsAround, winterDepth } from '../src/sim/seasons';
-import { jam } from '../src/sim/upkeep';
+import { jam, wearGun } from '../src/sim/upkeep';
 import { createSimulation, restoreSimulation } from '../src/sim';
 import { readWorld } from '../src/sim/save';
 import { createBot } from './bot';
@@ -127,19 +127,31 @@ describe('deposits', () => {
 });
 
 describe('upkeep', () => {
-  it('wears guns by firing and storms, which slows them, without ever bringing them down', () => {
+  it('wears guns by firing, which slows them, without ever bringing them down', () => {
     const h = harness(1, true, true);
-    const gun = h.finish('turret');
-    for (const u of h.state.units.values()) u.priorities.building = 0;
-    let least = gun.hp;
-    h.run(7 * DAY_LENGTH, () => {
-      const { hp } = gun; coddle(h)(); gun.hp = hp; least = Math.min(least, hp);
-      return false;
-    });
-    expect(least).toBeLessThan(BUILDINGS.turret.hp * 0.75);
-    expect(least).toBeGreaterThan(BUILDINGS.turret.hp * 0.25);
+    const gun = h.finish('turret'), full = gun.hp;
+    for (let i = 0; i < 2000; i++) wearGun(gun as never);
+    expect(gun.hp).toBeLessThan(full * 0.75);
+    expect(gun.hp).toBeGreaterThan(full * 0.25);
     expect(jam({ ...gun, hp: BUILDINGS.turret.hp } as never)).toBe(1);
     expect(jam({ ...gun, hp: BUILDINGS.turret.hp * 0.3 } as never)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('blizzards', () => {
+  it('chill people, and never harm a building', () => {
+    const h = harness(1, true, true);
+    const built = [h.finish('habitat'), h.finish('depot', 6), h.finish('pylon', 8)];
+    for (const u of h.state.units.values()) u.priorities.building = 0;
+    let stormy = 0;
+    h.run(7 * DAY_LENGTH, () => {
+      h.state.enemies.clear();
+      h.state.stock.food = h.state.stock.coal = 2000;
+      if (h.state.weather.storm > 0.5) stormy++;
+      return false;
+    });
+    expect(stormy).toBeGreaterThan(0);
+    for (const b of built) expect(b.hp, b.kind).toBe(BUILDINGS[b.kind].hp);
   });
 });
 

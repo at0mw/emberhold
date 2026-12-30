@@ -10,7 +10,7 @@ import { createRng } from './rng';
 import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 /** The oldest that can still be read. */
 export const OLDEST = 8;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
@@ -49,6 +49,8 @@ export function readWorld(text: string): World | null {
     if (Number(found[1]) < 10) beforeStores(saved);
     // Before version 11 no home could bank its stove.
     if (Number(found[1]) < 11) for (const b of saved.buildings) Object.assign(b, { banked: 0, onStove: false });
+    // Before version 12 nobody ever grew tired.
+    if (Number(found[1]) < 12) for (const u of saved.units) Object.assign(u, { rest: 100, asleep: false, tiredSince: null });
     return rebuild(saved);
   } catch {
     return null;

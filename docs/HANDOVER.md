@@ -3,13 +3,14 @@
 Where the work stands, for whoever (or whichever Claude session) picks it up next. Read `docs/PLAN.md` for the design; this is the state of play.
 
 ## Start here
-Everything planned is built and is on `feat/more-research`. **What comes next is the owner's long playtest**, not more building.
+Everything planned is built. The owner has begun the long playtest, and what they found so far is answered on `feat/sleep-and-build-menu` (PLAN round twelve). **What comes next is more of that playtest.**
 
 1. Set up as below, start the server and open the page.
 2. To carry on a game from another computer, export it there and import it here. It is not in Git.
 3. Play, and note what feels wrong. A Claude session picking this up should wait for those notes, or ask for them, before changing the balance.
 
 **What to watch for while playing**
+- Does sleep read well, or do people turn in too often? Is a Furnace Age from about day 4 still too soon, and does it feel like a choice?
 - Do raids feel tense or tiring? Is there enough steel in the first ten days? Is a small hold of about ten people treated fairly?
 - Do villagers left to themselves run out of food in the first ten days?
 - Is the Sickbay worth its place, and do warm guards on heated walls make a difference in winter? Bots measured neither.
@@ -29,15 +30,15 @@ Everything planned is built and is on `feat/more-research`. **What comes next is
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/more-research https://github.com/at0mw/emberhold.git
+git clone -b feat/sleep-and-build-menu https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/more-research`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/sleep-and-build-menu`, `git pull`, `npm ci`.
 
-Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 to 10 can be opened.
+Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export** in the pause menu or beside any save in the list, and **Import** on the title screen. Saves of version 8 to 11 can be opened.
 
 ## Where it stopped
 On 30 December 2026: stage three, the Mine, research with the five ages, walls, saves to go back to, hard nights, achievements, the final balance and the six extra studies are finished, with no work half done.
@@ -67,7 +68,8 @@ On 30 December 2026: stage three, the Mine, research with the five ages, walls, 
 | `feat/hard-nights` | "Stage five" below, on top of `feat/saves`: built and tested, not yet played by the owner. |
 | `feat/achievements` | "Stage six" below, on top of `feat/hard-nights`: built and tested, not yet played by the owner. |
 | `feat/balance` | The final balance pass, on top of `feat/achievements`: built and tested, not yet played by the owner. |
-| `feat/more-research` | Six more studies and the Sickbay, on top of `feat/balance`: built and tested, not yet played by the owner. Current work. |
+| `feat/more-research` | Six more studies and the Sickbay, on top of `feat/balance`: built and tested, now being played by the owner. Merged into `main` locally, not pushed. |
+| `feat/sleep-and-build-menu` | What the first playtest asked for (PLAN round twelve), on top of `main`. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -93,6 +95,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 - People raised in the hold never pair up. Couples only form between people who arrived as adults.
 - The existing sounds are loved: add, do not replace. Wind may be louder zoomed in and in blizzards, but never deafening. Drums only while burrows stir, never over the raid's start.
 - Keys 1, 2 and 3 set the speed. Shift and a number builds.
+- Building never uses whoever is selected: B opens the menu, and the best builder free comes. Soldiers are on Shift V.
+- Blizzards never harm buildings. Nothing should wear down in a way the player cannot answer.
 - Roads are quick to lay, but a villager has to lay them.
 - Fights must stay readable: glow is capped, and flashes fade even in plan mode and while time is stopped.
 

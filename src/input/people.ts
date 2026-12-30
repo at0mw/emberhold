@@ -25,8 +25,8 @@ const BACK_EARLY = BURROWS.warning + 15;
 export const isOnWatch = ({ weather, wave }: State, unit: Unit) => isSoldier(unit)
   && (isAlwaysOn(unit) || unit.waiting || wave.active || weather.isNight || (weather.duskAt - weather.timeOfDay) * DAY_LENGTH < BACK_EARLY);
 
-/** Children and the downed can be looked at, but not ordered about. */
-export const canAct = (unit: Pick<Unit, 'kind' | 'activity'>) => unit.kind !== 'child' && unit.activity !== 'downed';
+/** Children, the downed and those who passed out can be looked at, but not ordered about. */
+export const canAct = (unit: Pick<Unit, 'kind' | 'activity'>) => unit.kind !== 'child' && unit.activity !== 'downed' && unit.activity !== 'collapsed';
 
 export const fullName = (person: Person) => `${person.first} ${person.last}`;
 

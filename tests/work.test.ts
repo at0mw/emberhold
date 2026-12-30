@@ -222,6 +222,8 @@ describe('day shift, night watch', () => {
     expect(sim(u).order.type).toBe('idle');
     inPeace(h, DAY_LENGTH - 3 - h.state.time);
     expect(u.job).toBeNull();
+    // Rested, so that they need not sleep off the night first.
+    u.rest = 100;
     inPeace(h, 12);
     expect(u.job).not.toBeNull();
   });
@@ -289,9 +291,9 @@ describe('day shift, night watch', () => {
     expect(Math.hypot(u.x - post.x, u.z - post.z)).toBeLessThan(1.5);
     inPeace(h, 2 * DAY_LENGTH + 4 - h.state.time);
     h.sim.dispatch({ type: 'move', unitIds: [u.id], x: CENTRE + 50, z: CENTRE });
-    inPeace(h, 40, () => { u.warmth = 100; return false; });
+    inPeace(h, 40, () => { u.warmth = u.rest = 100; return false; });
     const camp = { x: u.x, z: u.z };
-    inPeace(h, 3 * DAY_LENGTH + 5 - h.state.time, () => { u.warmth = 100; return false; });
+    inPeace(h, 3 * DAY_LENGTH + 5 - h.state.time, () => { u.warmth = u.rest = 100; return false; });
     expect(Math.hypot(u.x - camp.x, u.z - camp.z)).toBeLessThan(2);
     expect(u.waiting).toBe(true);
   });

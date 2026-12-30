@@ -245,11 +245,11 @@ function findShelter(w: World, u: SimUnit, tick: number): SimBuilding | null {
   return best && claim(w, u, best);
 }
 
-/** Beds at night, or in illness, for those who live there; the floor for guests and anyone awake. */
+/** Beds at night, in illness or for want of sleep, for those who live there; the floor for guests and anyone awake. */
 function claim(w: World, u: SimUnit, b: SimBuilding) {
   const livesHere = u.person.homeId === b.id;
   if (u.shelterId !== b.id) { u.shelterId = b.id; u.floorSlot = null; }
-  if (livesHere && (w.state.weather.isNight || u.abed)) u.floorSlot = null;
+  if (livesHere && (w.state.weather.isNight || u.abed || u.asleep)) u.floorSlot = null;
   else u.floorSlot ??= freeFloorSlot(w, u, b);
   return b;
 }

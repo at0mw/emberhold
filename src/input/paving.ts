@@ -139,7 +139,8 @@ export function createPaving(controller: Controller) {
       const tiles = paving.tiles.filter((tile) => tile.valid).map(({ tx, ty }) => ({ tx, ty }));
       if (!tiles.length) { controller.refuse(problem ?? nothing(paving.lift)); return; }
       if (planning && paving.lift) { controller.unplan(tiles.map((tile) => outlined.get(indexOf(tile))!)); return; }
-      const unitIds = controller.selectedUnits('hands');
+      // Work near the hold finds its own hands. Only a long way out do those selected have to be sent.
+      const unitIds = tiles.some((tile) => distance({ x: tile.tx + 0.5, z: tile.ty + 0.5 }, HEARTH) > WORK_RADIUS) ? controller.selectedUnits('hands') : [];
       const sent = controller.send(planning ? { type: 'plan', kind: 'paving', at: tiles } : { type: 'pave', tiles, lift: paving.lift, unitIds });
       if (!sent) return;
       playSfx(paving.lift ? 'unpave' : 'plan');
