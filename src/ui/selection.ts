@@ -1,4 +1,4 @@
-import { BUILDINGS, BURROWS, COMFORT, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
+import { BUILDINGS, BURROWS, COMFORT, craftOf, DEEP, ENEMIES, HEARTH as GREAT, NODES, RANKS, SITES, SKILLS, TIERS, UNITS } from '../shared/config';
 import type { Building, Burrow, Cost, Outfit, Plan, Site, Unit, UnitKind } from '../shared/types';
 import { buildingCentre, costEntries, findEntity, isWarm, maxHp, nameOf, temperatureAt, type Entity } from '../input/entities';
 import { canAct, countUnits, farmersOf, freeBeds, freePlots, fullHealth } from '../input/people';
@@ -272,7 +272,7 @@ export function createSelection(context: HudContext): Component {
 
   /** The dome's places, filled first, in the manner of a habitat's beds. */
   function drawPlots(dome: Building): Drawing {
-    const farmers = farmersOf(state, dome);
+    const farmers = farmersOf(state, dome), craft = craftOf(dome.kind);
     const updates: (() => void)[] = [];
     const slots = Array.from({ length: BUILDINGS[dome.kind].farmSlots ?? 0 }, (_, i) => {
       const farmer = farmers[i];
@@ -294,24 +294,24 @@ export function createSelection(context: HudContext): Component {
       link.node.append(level, h('b', {}, person.first), doing);
       tooltips.attach(link.node, () => {
         const now = state.units.get(id);
-        return now ? { title: person.first, body: doingText(now, controller), facts: [`${SKILLS.farming.name} ${Math.floor(person.skills.farming)}`, 'Click to select'] } : null;
+        return now ? { title: person.first, body: doingText(now, controller), facts: [`${SKILLS[craft].name} ${Math.floor(person.skills[craft])}`, 'Click to select'] } : null;
       });
       updates.push(() => {
         const unit = state.units.get(id);
         if (!unit) return;
         link.set(unit);
-        const skill = Math.floor(person.skills.farming);
-        link.node.setAttribute('aria-label', `${person.first}, ${SKILLS.farming.name.toLowerCase()} ${skill}`);
+        const skill = Math.floor(person.skills[craft]);
+        link.node.setAttribute('aria-label', `${person.first}, ${SKILLS[craft].name.toLowerCase()} ${skill}`);
         setLevel(skill);
         gifted(skill >= 6);
-        setDoing(unit.activity === 'farming' ? (BUILDINGS[dome.kind].grows === 'wood' ? 'At work' : 'Farming') : unit.activity === 'warming' ? 'Warming up' : 'On the way');
+        setDoing(unit.activity === 'farming' ? (BUILDINGS[dome.kind].grows === 'food' ? 'Farming' : 'At work') : unit.activity === 'warming' ? 'Warming up' : 'On the way');
         cold(unit.warmth < LOW_WARMTH);
       });
       const leave = button({ class: 'bed-leave', label: `Send ${person.first} away`, onclick: () => { controller.send({ type: 'stop', unitIds: [id] }); } }, icon('close'));
-      tooltips.attach(leave, () => ({ title: BUILDINGS[dome.kind].grows === 'wood' ? 'Send away' : 'Stop farming', body: `${person.first} will wait for something else to do.` }));
+      tooltips.attach(leave, () => ({ title: BUILDINGS[dome.kind].grows === 'food' ? 'Stop farming' : 'Send away', body: `${person.first} will wait for something else to do.` }));
       return h('div', { class: 'bed-slot' }, link.node, leave);
     });
-    return { nodes: [h('div', { class: 'beds beds--plots', label: 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };
+    return { nodes: [h('div', { class: 'beds beds--plots', label: dome.kind === 'mine' ? 'Places in the mine' : 'Places in the dome' }, ...slots)], update: () => { for (const update of updates) update(); } };
   }
 
   /** A place in the wilds: what it is, what it takes, and what might be waiting. */
@@ -414,7 +414,7 @@ export function createSelection(context: HudContext): Component {
       case 'building': return buildingStatus(entity.value);
       case 'node': {
         const { kind, young, marked, amount, maxAmount } = entity.value;
-        return marked ? 'To be cleared, roots and all' : young ? `${Math.floor((amount / maxAmount) * 100)}% grown. Villagers leave it be` : kind === 'pine' ? 'Yields wood. May grow back while others stand near' : `Yields ${NODES[kind].yields}`;
+        return marked ? 'To be cleared, roots and all' : young ? `${Math.floor((amount / maxAmount) * 100)}% grown. Villagers leave it be` : kind === 'pine' ? 'Yields wood. May grow back while others stand near' : kind === 'ironVein' ? 'Steel for good, once a Mine stands on it' : `Yields ${NODES[kind].yields}`;
       }
       case 'enemy': return entity.value.dormant ? 'Asleep, until someone comes near' : entity.value.rank ? `${RANKS[entity.value.rank].hp} times as tough as most` : ENEMIES[entity.value.kind].siege > 1 ? 'Tears buildings apart' : 'Drawn to warmth';
     }
@@ -438,6 +438,7 @@ export function createSelection(context: HudContext): Component {
       if (def.grows === 'wood' && building.workerIds.length) {
         return building.pressing ? 'Pressing wood from food and coal to spare' : state.tier === 3 ? 'Growing. It presses wood once food and coal are plentiful' : 'Growing slow, steady wood';
       }
+      if (building.kind === 'mine') return building.workerIds.length ? `Bringing up steel. ${free ? `Room for ${free} more` : 'Every place is taken'}` : free === def.farmSlots ? 'Nobody is digging. It wants miners' : 'The miners are away';
       return free ? `Room for ${free === def.farmSlots ? free : `${free} more`}. Good growers ${def.grows === 'wood' ? 'bring in more wood' : 'feed more people'}` : 'Every place is taken';
     }
     if (def.beds) {

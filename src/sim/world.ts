@@ -4,7 +4,7 @@ import type {
   Plan, Quest, ResourceNode, Site, Stockpile, Unit, UnitKind, Vec2,
 } from '../shared/types';
 import type { Surroundings } from './comfort';
-import { buildingRect, buildingCentre, eachTile, footprint, nodeRect, planRect, siteRect, tileAt, type TileRect } from './geometry';
+import { buildingRect, buildingCentre, distance, eachTile, footprint, nodeRect, planRect, siteRect, tileAt, type TileRect } from './geometry';
 import { createHearth, type Hearth } from './hearth';
 import { NavGrid, type Side } from './nav';
 import { maxHp, naturalPriorities, walkingSpeed } from './people/skills';
@@ -355,6 +355,8 @@ export function removeBuilding(w: World, b: SimBuilding) {
   }
   w.state.buildings.delete(b.id);
   w.nav.release(buildingRect(b));
+  // The vein is still there when the Mine on it is gone.
+  if (b.kind === 'mine') for (const n of w.state.nodes.values()) if (n.kind === 'ironVein' && distance(n, buildingCentre(b)) < 0.01) occupyNode(w, n);
   w.heatDirty = true;
   w.comfort.clear();
 }

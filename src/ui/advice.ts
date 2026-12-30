@@ -1,6 +1,6 @@
 import { playSfx } from '../audio';
 import { findCore, missingFor } from '../input/entities';
-import { RUNS_DEEP } from '../input/supplies';
+import { bareVeins, RUNS_DEEP } from '../input/supplies';
 import { distance, HEARTH } from '../input/wilds';
 import { BUILDINGS, DAY_LENGTH, MAX_POPULATION, POD, TIERS } from '../shared/config';
 import type { ResourceKind } from '../shared/types';
@@ -16,6 +16,7 @@ interface Hint { id: string; icon: string; text: string; action?: { label: strin
 const STAY = 75, BREATH = 50, REST = DAY_LENGTH * 2;
 /** Days ahead at which something running out is worth a word. */
 const SOON = 4;
+const SHORT_OF_STEEL = 60;
 /** What people go and fetch from the ground around the hold. */
 const PLACES: Partial<Record<ResourceKind, { name: string; icon: string }>> = { coal: { name: 'coal seams', icon: 'coal' }, steel: { name: 'wrecks', icon: 'steel' }, wood: { name: 'trees', icon: 'wood' } };
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
@@ -31,11 +32,15 @@ function hints({ state, controller, supplies }: HudContext): Hint[] {
     const short = Math.ceil((state.winterCoal - stock.coal) / 50) * 50;
     if (short > 0) found.push({ id: 'winter', icon: 'deepWinter', text: `Deep Winter ${left <= 1 ? 'tomorrow' : `in ${left} days`}: about ${short} more coal would see you through it without digging.` });
   }
+  const [vein] = bareVeins(state);
+  if (vein && stock.steel < SHORT_OF_STEEL && !missingFor(stock, BUILDINGS.mine.cost).length && ![...state.buildings.values()].some(({ kind }) => kind === 'mine')) {
+    found.push({ id: 'mine', icon: 'mine', text: 'Steel is short. A Mine takes only wood, and on an iron vein it never runs out.', action: { label: 'Build a Mine', run: () => { controller.layOut('mine'); controller.visit(vein.id); } } });
+  }
   for (const [kind, { name, icon: mark }] of Object.entries(PLACES) as [ResourceKind, { name: string; icon: string }][]) {
     const days = supplies.daysLeft(kind);
     if (days === null || days >= SOON) continue;
     const time = days < 1.5 ? 'about a day' : `about ${Math.round(days)} days`;
-    found.push({ id: `near-${kind}`, icon: mark, text: RUNS_DEEP[kind] ? `At this pace the ${name} near home last ${time} more. ${tier > 1 ? 'A Depot beside one digs deeper, and it never runs out.' : 'The Furnace Age brings tools to dig deeper, and there are more further out.'}` : `At this pace the ${name} near home last ${time} more. ${kind === 'wood' ? 'They grow back where some are left standing, and Shift F plants new ones.' : 'There are more further out.'}` });
+    found.push({ id: `near-${kind}`, icon: mark, text: RUNS_DEEP[kind] ? `At this pace the ${name} near home last ${time} more. ${tier > 1 ? 'A Depot beside one digs deeper, and it never runs out.' : 'The Furnace Age brings tools to dig deeper, and there are more further out.'}` : `At this pace the ${name} near home last ${time} more. ${kind === 'steel' ? 'A Mine on an iron vein never runs out.' : kind === 'wood' ? 'They grow back where some are left standing, and Shift F plants new ones.' : 'There are more further out.'}` });
   }
   const room = beds - population;
   const more = moreHands(population);

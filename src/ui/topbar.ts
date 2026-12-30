@@ -1,7 +1,7 @@
 import { fuelLeft, isDying } from '../input/fuel';
 import { EMBERS } from '../shared/config';
 import { isWaiting } from '../input/jobs';
-import { growing, nearby, RUNS_DEEP } from '../input/supplies';
+import { bareVeins, growing, nearby, RUNS_DEEP } from '../input/supplies';
 import type { ResourceKind } from '../shared/types';
 import { idleWorkers } from '../input/entities';
 import type { Component, HudContext } from './context';
@@ -32,7 +32,12 @@ export function createResources(context: HudContext): Component {
     return [`${places ? `About ${Math.round(left / 10) * 10} left in ${count(places, PLACE[kind])} known near home` : `No ${PLACE[kind]}s known near home`}`,
       ...(days !== null ? [`At this pace, ${days < 1 ? 'less than a day' : days > 20 ? 'more than 20 days' : `about ${count(Math.round(days), 'day')}`} of ${VERB[kind]} there`] : []),
       ...(kind === 'wood' && growing(state) > 0 ? [`${count(growing(state), 'young tree')} growing near home`] : []),
+      ...(kind === 'steel' ? mineFacts() : []),
       ...(lasting > 0 ? [`${lasting === 1 ? 'One has' : `${lasting} have`} a Depot close by, and will never run out`] : RUNS_DEEP[kind] && places > 0 ? [`${state.tier > 1 ? 'A' : 'From the Furnace Age, a'} Depot beside one keeps it going for good`] : [])];
+  }
+  function mineFacts(): string[] {
+    const mines = [...state.buildings.values()].filter((b) => b.kind === 'mine' && b.progress >= 1).length, bare = bareVeins(state).length;
+    return [...(mines ? [`${count(mines, 'mine')}, which will never run out`] : []), ...(bare ? [`${count(bare, 'iron vein')} known with room for a Mine`] : [])];
   }
   const cells = RESOURCES.map(({ kind, name, source }) => {
     const amount = h('b');

@@ -25,7 +25,7 @@ export const doorstep = (b: Building): Vec2 =>
   ({ x: b.tx + BUILDINGS[b.kind].size / 2, z: b.ty + BUILDINGS[b.kind].size + 0.45 });
 
 /** Large deposits are centred on a tile corner and fill 2x2 tiles; the rest fill one. */
-export const isLargeNode = (kind: NodeKind) => kind === 'coalSeam' || kind === 'wreck';
+export const isLargeNode = (kind: NodeKind) => kind === 'coalSeam' || kind === 'wreck' || kind === 'ironVein';
 export const nodeRect = (n: { kind: NodeKind; x: number; z: number }): TileRect => {
   if (isLargeNode(n.kind)) return { x0: n.x - 1, y0: n.z - 1, x1: n.x, y1: n.z };
   const tx = Math.floor(n.x), ty = Math.floor(n.z);

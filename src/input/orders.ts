@@ -27,7 +27,7 @@ export function intentFor(controller: Controller, targetId: number | null, groun
   const { target, home } = resolve(state, targetId);
   if (workers.length || military) {
     if (target?.type === 'enemy') return military ? 'attack' : 'move';
-    if (target?.type === 'node' && workers.length) return 'gather';
+    if (target?.type === 'node' && workers.length) return target.value.kind === 'ironVein' ? 'build' : 'gather';
     if (target?.type === 'unit' && target.value.activity === 'downed') return 'tend';
     if (target?.type === 'building' && workers.length) {
       const { kind, hp, progress } = target.value;
@@ -49,6 +49,8 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
   const { game: { state }, feedback } = controller;
   const intent = intentFor(controller, targetId, ground);
   const { target, home } = resolve(state, targetId);
+  // Sent to a bare vein, they can only want a Mine on it.
+  if (target?.type === 'node' && target.value.kind === 'ironVein' && controller.selectedUnits('worker').length) { controller.beginPlacing('mine'); return; }
   const point = target ? positionOf(target) : ground;
   if (!point || intent === 'none') return;
 

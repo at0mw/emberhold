@@ -1,4 +1,4 @@
-import { BUILDINGS, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../shared/config';
+import { BUILDINGS, craftOf, EXTRA_BUILDER, FARM_SLOTS, GATHER, NODES, WARMTH } from '../shared/config';
 import type { Building, NodeKind, ResourceNode, Vec2 } from '../shared/types';
 import { buildingCentre, buildingRect, distance, nodeRect, rectDistance, tileAt, turnToward } from './geometry';
 import { dig, paceAt } from './deposits';
@@ -176,7 +176,7 @@ export function findNode(
   const from = tileAt(u.x, u.z);
   let best: ResourceNode | null = null, bestScore = Infinity;
   for (const node of w.state.nodes.values()) {
-    if (node.id === exclude || (kind && node.kind !== kind) || (node.young && !node.marked) || !accept(node)) continue;
+    if (node.id === exclude || (kind ? node.kind !== kind : node.kind === 'ironVein') || (node.young && !node.marked) || !accept(node)) continue;
     const d = distance(node, near);
     const score = d - (node.marked ? MARKED_FIRST : 0) + (crowd.get(node.id) ?? 0) * (node.kind === 'pine' ? 1.5 : 0.3);
     if (d > radius || score >= bestScore || !isExplored(w, node) || !w.nav.canReachRect(from, nodeRect(node))) continue;
@@ -273,8 +273,9 @@ function farm(w: World, u: SimUnit, order: OrderOf<'farm'>) {
   u.activity = 'farming';
   standAtSlot(w, u, b);
   if (!b.operational) return;
-  tendDome(w, b, workFactor(u, 'farming'));
-  practise(w, u, 'farming', DT);
+  const craft = craftOf(b.kind);
+  tendDome(w, b, workFactor(u, craft));
+  practise(w, u, craft, DT);
 }
 
 /** A place among the beds is kept for as long as its farmer stays in the dome. */

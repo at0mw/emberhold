@@ -145,7 +145,7 @@ export function tellRunningOut(w: World, node: ResourceNode, left: number) {
   if (isNews(w, `${node.kind} out`, HARDSHIP_DAYS)) write(w, 'hardship', `${node.kind} out`, later.runningOut(node.kind === 'wreck', node, left, w.state.tier > 1), { at: node, major: left < 2 });
 }
 export const tellDeepSeam = (w: World, node: ResourceNode) => {
-  if (isNews(w, `${node.kind} deep`, Infinity)) write(w, 'building', `${node.kind} deep`, later.deepSeam(node.kind === 'wreck', node), { at: node, major: true });
+  if (isNews(w, `${node.kind} deep`, Infinity)) write(w, 'building', `${node.kind} deep`, later.deepSeam(node), { at: node, major: true });
 };
 
 export const tellOmen = (w: World) => write(w, 'raid', 'omen', later.omen(), { major: true });

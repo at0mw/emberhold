@@ -1,5 +1,5 @@
 import { Ray, Vector3, type Camera, type Vector2 } from 'three';
-import { BUILDINGS, NODES } from '../../shared/config';
+import { BUILDINGS, mineOn, NODES } from '../../shared/config';
 import type { GameState } from '../../shared/types';
 import { isExplored } from './climate';
 import { actorRadius, type Actors } from './actors';
@@ -52,7 +52,7 @@ export function pick(ndc: Vector2, camera: Camera, state: Readonly<GameState>, a
     box(b.id, b.tx + half, b.ty + half, half * 0.92, heightOf(b.kind, state) * (b.progress < 1 ? Math.max(0.3, b.progress) : 0.85));
   }
   for (const s of Sites.known(state)) box(s.id, s.x, s.z, s.radius * 0.8, s.height * 0.85);
-  for (const n of state.nodes.values()) if (isExplored(state, n.x, n.z)) box(n.id, n.x, n.z, NODES[n.kind].radius, nodeModels[n.kind].height * 0.85);
+  for (const n of state.nodes.values()) if (isExplored(state, n.x, n.z) && !(n.kind === 'ironVein' && mineOn(state, n))) box(n.id, n.x, n.z, NODES[n.kind].radius, nodeModels[n.kind].height * 0.85);
   if (best !== null) return best;
   // Outlines come last: whatever is really there wins.
   for (const plan of state.plans.values()) {

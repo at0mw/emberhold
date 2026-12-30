@@ -6,21 +6,21 @@ Where the work stands, for whoever (or whichever Claude session) picks it up nex
 Needs Git, Node 22 or newer and npm 11.10 or newer (`npm install -g npm@11`; older ones are refused on purpose).
 
 ```bash
-git clone -b feat/what-lies-below https://github.com/at0mw/emberhold.git
+git clone -b feat/steel-mine https://github.com/at0mw/emberhold.git
 cd emberhold
 npm ci
 npm run dev -- --port 5181 --strictPort
 ```
 
-Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/what-lies-below`, `git pull`, `npm ci`.
+Then open http://localhost:5181. If the folder is there already: `git fetch`, `git switch feat/steel-mine`, `git pull`, `npm ci`.
 
-Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 6).
+Git does not carry games in progress: they live in the browser, separately for each port. To take one along, use **Export save** in the pause menu and **Import save** on the title screen. It must come from this version (save version 7).
 
 ## Where it stopped
-Paused by the owner on 29 December 2026, with stage three finished and no work half done.
+On 30 December 2026: stage three and the Mine are finished, with no work half done.
 
-- **Next:** the owner has agreed to research and five ages (PLAN round nine). The draft there is for them to look over and pick from; settle its open questions before building. Suggested order: the steel problem under "Not tuned or not checked", then research and ages, then walls.
-- **Last checks**, on Windows: 212 of 213 tests in the full run. The other only ran out of time, and passes now that it is allowed longer. The production build works.
+- **Next:** the owner has agreed to research and five ages (PLAN round nine). The draft there is for them to look over and pick from; settle its open questions before building. The steel problem is solved on `feat/steel-mine`. Suggested order from here: research and ages, then walls.
+- **Last checks**, on a Mac: all 219 tests and the production build. The Mine was placed, worked, saved and loaded in a real browser, in a staged situation only.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -35,7 +35,8 @@ Paused by the owner on 29 December 2026, with stage three finished and no work h
 | `feat/stories` | Round one, finished: jobs, story book, burrows, plus the glare fix and save export. |
 | `feat/living-world` | Round two, "stage one" below: built and tested, not yet played by the owner. |
 | `feat/living-woods` | "Stage two" below, on top of `feat/living-world`: built and tested, not yet played by the owner. |
-| `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. Current work. |
+| `feat/what-lies-below` | "Stage three" below, on top of `feat/living-woods`: built and tested, not yet played by the owner. |
+| `feat/steel-mine` | Iron veins and the Mine, on top of `feat/what-lies-below`: built and tested, not yet played by the owner. Current work. |
 
 New branches are named `<type>/<short-slug>`.
 
@@ -49,7 +50,8 @@ The owner wants to play once **all** the plans are built, not after each stage.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
 7. **Stage seven: research and five ages** (PLAN round nine). Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research; the order is not confirmed yet.
-8. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
+8. **Stage eight: saves to go back to** (PLAN round ten). Asked for by the owner: named saves made by hand, with a list to load from, and a hard mode with a single save that is deleted when the hold falls. Suggested before or with stage five.
+9. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made
 - Half the point is a beautiful hold that looks after itself in a harsh world, like RimWorld. There is no ten-night mode, and only losing the hold ends a game.
@@ -96,9 +98,19 @@ Stage three, fights staged beside a burrow:
 | 12 rifles, 3 Walkers | won 4 of 4, with 4 to 9 of 15 still standing |
 | Alive at day 20, grower, 16 games, before and after | 16 and 16 |
 
+Iron veins and the Mine, 32 raided games each to day 40, before and after:
+
+| | Before | After |
+|---|---|---|
+| Holds lost | 5 | 3 |
+| Of those, dead with no steel and thousands of wood | 4 | 0 |
+| Lost by day 16 | 1 | 2 |
+| Steel in store on day 40, median of the living | 3,436 | 559 |
+
 ## Not tuned or not checked
 - The bot takes on quests but never goes out for them, never collapses a burrow and never calls up the King. How those feel over a long game, and whether their rewards are worth it, only play will tell.
-- **Running out of steel for good is what sinks most holds that stall**, before stage two and after. If the nearest wrecks are used up before a Depot stands beside one, nobody walks to those further out, steel stays at nothing and wood piles up in thousands. 5 of 12 holds left to themselves in peace ended that way (4 of 12 before). First thing for the balance pass.
+- **Mines are new.** The bot uses up wrecks close by before it digs. Turning to the Mine at once, with wrecks still near, cost holds their first guns: 4 of 32 lost by day 16 instead of 1 or 2. Villagers choosing for themselves simply go to the nearer of the two, so watch the first ten days in real play.
+- Peaceful holds still pile up thousands of steel and wood by day 40. Research (stage seven) is meant to use it.
 - Villagers do staff the Arboretum when wood is short, and leave it when there is plenty. A feller brings in about twice as much wood a minute as somebody in the dome, so at no wood at all the first few go to the slower source.
 - The bot never builds an Arboretum, clears or replants. Only one or two games were measured with an Arboretum: more trees were left standing, and wood was plentiful either way.
 - **Villagers left to themselves run out of food** by day 10 in about half of those games. The bot never sets priorities or targets, but this is the first thing to watch in real play.
@@ -107,7 +119,7 @@ Stage three, fights staged beside a burrow:
 - Seven people in the first age never see day 40. A small hold must at least arm and advance; check that this feels fair.
 - Nobody died of sickness in measured games: perhaps too mild.
 - New sounds were measured, never heard. Only Chrome on a Mac was tested.
-- Saves in progress from `feat/stories` do not load here (save version 6), nor do those from `feat/living-world` or `feat/living-woods`. Past stories do.
+- Saves in progress from `feat/stories` do not load here (save version 7), nor do those from any other earlier branch. Past stories do.
 - The workshop and pylon do not change with the age yet.
 
 ## How it is built

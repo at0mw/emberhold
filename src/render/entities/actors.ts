@@ -101,7 +101,8 @@ export class Actors {
     for (const u of state.units.values()) {
       const v = this.track(u, frame, state);
       v.pose.warmth = u.warmth / 100;
-      v.pose.carrying = u.carrying && u.carrying.amount > 0 ? u.carrying.kind : null;
+      // A load from earlier is set aside while at work under a roof or down a mine.
+      v.pose.carrying = u.carrying && u.carrying.amount > 0 && u.activity !== 'farming' ? u.carrying.kind : null;
       this.settle(u, v, state);
       v.frost = damp(v.frost, Math.min(1, Math.max(0, 1 - u.warmth / 60)), 3, frame.dt);
       this.breathe(v, frame.dt);
@@ -253,6 +254,7 @@ export class Actors {
   private actionOf(u: Unit, state: Readonly<GameState>, t: number): Action {
     const action = ACTIONS[u.activity];
     // Farmers go from job to job, each in their own time.
+    if (u.activity === 'farming' && state.buildings.get(u.targetId ?? -1)?.kind === 'mine') return 'chop';
     if (u.activity === 'farming') return FARM_WORK[Math.floor(t / 6.5) % FARM_WORK.length];
     if (action === 'chop' && u.targetId !== null && state.nodes.get(u.targetId)?.kind === 'cache') return 'tend';
     // Whoever lays a road or plants a tree works bent over the ground.

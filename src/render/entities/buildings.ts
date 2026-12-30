@@ -51,7 +51,7 @@ const COLLAPSE_TIME = 0.9;
 /** Seconds for a roof to melt away. */
 const OPEN_TIME = 0.55;
 /** What visibly changes with the age, and so deserves a flourish. */
-const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret']);
+const RENEWS: ReadonlySet<BuildingKind> = new Set(['park', 'tree', 'habitat', 'depot', 'greenhouse', 'arboretum', 'barracks', 'turret', 'mine']);
 /** Pointer rest before a house opens, so that sweeping across the hold does not lift every lid. */
 const HOVER_DELAY = 0.22;
 const OPENS: ReadonlySet<BuildingKind> = new Set(['habitat', 'barracks', 'greenhouse', 'arboretum']);
@@ -100,9 +100,9 @@ export class Buildings {
     return null;
   }
 
-  /** The dome a spot is under, if any. */
+  /** The dome a spot is under, if any. A mine has no roof. */
   domeAt(x: number, z: number): BuildingView | null {
-    for (const v of this.views.values()) if (BUILDINGS[v.kind].farmSlots && v.built && Math.hypot(v.x - x, v.z - z) < DOME_REACH) return v;
+    for (const v of this.views.values()) if (BUILDINGS[v.kind].farmSlots && OPENS.has(v.kind) && v.built && Math.hypot(v.x - x, v.z - z) < DOME_REACH) return v;
     return null;
   }
 
@@ -174,6 +174,7 @@ export class Buildings {
     p.stage = b.kind === 'hearth' ? state.hearth.stage : 0;
     p.raising = b.kind === 'hearth' ? state.hearth.raising : null;
     p.pressing = damp(p.pressing, b.pressing && b.workerIds.length ? 1 : 0, 1.5, dt);
+    p.digging = b.kind === 'mine' && b.workerIds.length > 0;
     v.sinceHit += dt;
     // Barely perceptible losses such as decay should not flash.
     if (b.hp < v.hp - 0.8) { v.flash = 0.7; v.sinceHit = 0; }

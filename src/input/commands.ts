@@ -1,4 +1,4 @@
-import { ARBORETUM, BUILDINGS, COMFORT, HEARTH, PAVING, POD, TIERS, UNITS, WOODS } from '../shared/config';
+import { ARBORETUM, BUILDINGS, COMFORT, HEARTH, MINE, PAVING, POD, TIERS, UNITS, WOODS } from '../shared/config';
 import type { BuildingKind, Cost, Outfit, ResourceKind, Tier } from '../shared/types';
 import { amenityFacts, isAmenity, nextAge, roadSpeed } from './comfort';
 import type { Controller } from './controller';
@@ -30,15 +30,17 @@ export interface CommandSpec {
 
 export const BUILD_ORDER: readonly BuildingKind[] = ['habitat', 'depot', 'greenhouse', 'pylon', 'barracks', 'turret', 'barrier', 'workshop', 'park', 'tree'];
 const GRID = 6;
-/** Two rows of five, which follow the number keys. Beside them what comes with later ages, and below them everything else. */
-const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? (kind === 'hearth' ? GRID * 2 - 1 : GRID - 1) : Math.floor(i / 5) * GRID + (i % 5); };
+/** Two rows of five, which follow the number keys. Beside them what stands apart, and below them everything else. */
+const slotOf = (kind: BuildingKind) => { const i = BUILD_ORDER.indexOf(kind); return i < 0 ? (kind === 'hearth' ? GRID * 2 - 1 : kind === 'mine' ? GRID * 3 - 1 : GRID - 1) : Math.floor(i / 5) * GRID + (i % 5); };
 const ROAD_SLOT = GRID * 2, WOODS_SLOT = ROAD_SLOT + 1, ORDER_SLOT = ROAD_SLOT + 2;
-const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum'];
+const BUILDABLE: readonly BuildingKind[] = [...BUILD_ORDER, 'arboretum', 'mine'];
 
 export const POD_TEXT = 'Orbit offers three passengers. Choose one to come down and stay.';
 /** 1 to 3 alone set the speed of time, so those build with Shift. The others do either way. */
 export const digitKey = (digit: string) => (/^[123]$/.test(digit) ? `⇧${digit}` : digit);
 const ARMS = [['rifleman', 'T'], ['pyro', 'Y'], ['walker', 'U']] as const;
+
+const WORKERS = { food: 'farmer', wood: 'worker', steel: 'miner' };
 
 const tierLock = (required: Tier, current: Tier) => (required > current ? `Requires the ${TIERS[required as 2 | 3].name}` : null);
 
@@ -48,7 +50,8 @@ function buildingFacts(kind: BuildingKind, tier: Tier): string[] {
   if (def.beds) facts.push(`${def.beds} beds`);
   if (def.heat) facts.push(`Heat radius ${def.heat.radius}`, `${Math.round(def.heat.coalPerSecond * 60)} coal/min`);
   if (def.weapon) facts.push(`${Math.round(def.weapon.damage / def.weapon.cooldown)} dps`, `Range ${def.weapon.range}`);
-  if (def.farmSlots) facts.push(`Room for ${def.farmSlots} ${def.grows === 'wood' ? 'workers' : 'farmers'}`);
+  if (def.farmSlots) facts.push(`Room for ${def.farmSlots} ${WORKERS[def.grows!]}s`);
+  if (kind === 'mine') facts.push(`About ${Math.round(MINE.steelPerSecond[tier] * 60)} steel a minute each`, ...(tier < 3 ? [`${Math.round(MINE.steelPerSecond[3] * 60)} in the Fusion Age`] : []), 'Goes on top of an iron vein, marked while you choose');
   if (def.grows === 'wood') {
     const perMinute = (perSecond: number) => Math.round(perSecond * 60);
     facts.push(`About ${perMinute(ARBORETUM.woodPerSecond)} wood a minute each`,
@@ -137,7 +140,7 @@ export function commandsFor(controller: Controller): CommandSpec[] {
   }
   if (def.farmSlots) {
     commands.push({
-      id: 'farmers', slot: 0, hotkey: digitKey('1'), icon: building.kind, label: def.grows === 'wood' ? 'Assign a worker' : 'Assign a farmer', description: 'Choose who tends this dome, best growers first.', facts: [], missing: [],
+      id: 'farmers', slot: 0, hotkey: digitKey('1'), icon: building.kind, label: `Assign a ${WORKERS[def.grows!]}`, description: building.kind === 'mine' ? 'Choose who digs here, strongest first.' : 'Choose who tends this dome, best growers first.', facts: [], missing: [],
       locked: unfinished ?? (freePlots(state, building) > 0 ? null : 'Every place is taken'), active: controller.picking !== null,
       run: () => controller.pick({ buildingId: building.id }),
     });

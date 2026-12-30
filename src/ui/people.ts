@@ -30,6 +30,7 @@ export function activityIcon(unit: Unit, state: Readonly<GameState>): string {
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'barracks';
   const node = unit.activity === 'gathering' ? state.nodes.get(unit.targetId ?? -1) : undefined;
   if (node) return NODES[node.kind].yields;
+  if (unit.activity === 'farming' && isMining(state, unit)) return 'steel';
   return unit.activity === 'hauling' && unit.carrying ? unit.carrying.kind : ACTIVITY_ICON[unit.activity];
 }
 
@@ -39,6 +40,7 @@ export function activityOf(unit: Unit, controller: Controller): string {
   if (unit.activity === 'building' && state.burrows.has(unit.targetId ?? -1)) return state.burrows.get(unit.targetId!)!.work?.deep ? 'Letting a lamp down the burrow' : 'Bringing down the burrow';
   if (unit.activity === 'building' && unit.targetId === null) return isPlanting(state, unit) ? 'Planting saplings' : 'Laying the road';
   if (unit.activity === 'gathering' && state.nodes.get(unit.targetId ?? -1)?.marked) return 'Clearing trees';
+  if (unit.activity === 'farming' && isMining(state, unit)) return 'Mining steel';
   if (unit.activity === 'farming' && isUnderTrees(state, unit)) return state.tier > 2 ? 'Working the Synthesiser' : 'Tending the Arboretum';
   if (unit.activity === 'idle' && isOnWatch(state, unit)) return 'On watch';
   if (unit.activity !== 'moving') return ACTIVITY[unit.activity];
@@ -56,6 +58,7 @@ function isPlanting({ plans }: Readonly<GameState>, { x, z }: Unit): boolean {
   return planting;
 }
 
+const isMining = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'mine';
 const isUnderTrees = ({ buildings }: Readonly<GameState>, unit: Unit) => buildings.get(unit.targetId ?? -1)?.kind === 'arboretum';
 
 /** Nobody takes a step while time stands still, whatever they were told. */

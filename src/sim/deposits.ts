@@ -6,7 +6,7 @@ import { fellTree } from './woods';
 import { removeNode, type World } from './world';
 
 /** What never quite gives out. Woods grow back in their own way, see woods.ts. */
-const LIES_DEEP: Record<NodeKind, boolean> = { coalSeam: true, wreck: true, pine: false, cache: false };
+const LIES_DEEP: Record<NodeKind, boolean> = { coalSeam: true, wreck: false, pine: false, cache: false, ironVein: false };
 const { reach: DEEP_REACH, pace: DEEP_PACE, dregs: DREGS } = DEEP_DIGGING;
 /** Only those the hold lives from are worth a line. */
 const HOME = 42;
@@ -27,6 +27,7 @@ export const paceAt = (w: World, node: ResourceNode) =>
 export function dig(w: World, node: ResourceNode, amount: number) {
   const dregs = node.maxAmount * DREGS, wasPlenty = node.amount > dregs;
   node.amount -= amount;
+  if (node.kind === 'wreck' && wasPlenty && node.amount <= dregs && distance(node, CENTRE) < HOME) tellRunningOut(w, node, left(w, node));
   if (node.amount > dregs || !LIES_DEEP[node.kind]) {
     if (node.amount <= 1e-6) (node.kind === 'pine' ? fellTree : removeNode)(w, node);
     return;

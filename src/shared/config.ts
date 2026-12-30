@@ -1,4 +1,4 @@
-import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind } from './types';
+import type { GameMode, SeasonKind, BuildingKind, Cost, EnemyKind, GameState, NodeKind, Outfit, PowerKind, JobKind, ResourceKind, SiteKind, SkillKind, Stockpile, Tier, TraitKind, UnitKind, Vec2 } from './types';
 
 export const MAP_SIZE = 192;
 /** Waves gather out of the dark this far from the Core, wherever the map ends. */
@@ -59,7 +59,7 @@ export const JOBS: Record<JobKind, { name: string; description: string }> = {
   food: { name: 'Food', description: 'Tends a dome with room, else gathers from supply caches.' },
   coal: { name: 'Coal', description: 'Digs the nearest safe coal seam.' },
   wood: { name: 'Wood', description: 'Clears marked trees, works in an Arboretum, else fells the nearest safe trees.' },
-  steel: { name: 'Steel', description: 'Salvages the nearest safe wreck.' },
+  steel: { name: 'Steel', description: 'Works in a Mine or salvages a safe wreck, whichever is nearer.' },
   building: { name: 'Building', description: 'Mends what is badly damaged, raises what is planned, then mends the rest.' },
 };
 /** Villagers find work for themselves only this close to the Core. */
@@ -163,9 +163,9 @@ export interface BuildingDef {
   beds?: number;
   outfits?: Outfit[];
   dropOff?: boolean;
-  /** Domes: places to work in, and what comes of it. */
+  /** Domes and mines: places to work in, and what comes of it. */
   farmSlots?: number;
-  grows?: 'food' | 'wood';
+  grows?: 'food' | 'wood' | 'steel';
   weapon?: Weapon;
 }
 export interface Weapon { damage: number; range: number; cooldown: number; splash?: number }
@@ -173,7 +173,7 @@ export interface Weapon { damage: number; range: number; cooldown: number; splas
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   core: { name: 'Ember Core', description: 'The beating heart of the hold. If it goes dark for good, so do you.', hotkey: '', size: 4, hp: 2400, cost: {}, buildTime: 1, tier: 1, needsHeat: false, heat: { output: 62, radius: 15, coalPerSecond: 0.7 }, outfits: ['worker', 'rifleman'], dropOff: true },
   habitat: { name: 'Habitat', description: 'A warm home for up to 4 people. Couples who share one may raise children.', hotkey: '1', size: 3, hp: 350, cost: { wood: 60 }, buildTime: 14, tier: 1, needsHeat: true, beds: 4 },
-  depot: { name: 'Depot', description: 'Drop-off point. From the Furnace Age, one beside a coal seam or wreck digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
+  depot: { name: 'Depot', description: 'Drop-off point. From the Furnace Age, one beside a coal seam digs deeper, so it never runs out.', hotkey: '2', size: 2, hp: 400, cost: { wood: 70 }, buildTime: 12, tier: 1, needsHeat: false, dropOff: true },
   greenhouse: { name: 'Greenhouse Dome', description: 'Endless food under glass for up to 6 workers. Needs heat.', hotkey: '3', size: 4, hp: 360, cost: { wood: 100, steel: 25 }, buildTime: 18, tier: 1, needsHeat: true, farmSlots: 6, grows: 'food' },
   pylon: { name: 'Heat Pylon', description: 'Projects a new heat zone anywhere. Burns coal.', hotkey: '4', size: 1, hp: 260, cost: { wood: 40, steel: 40 }, buildTime: 12, tier: 1, needsHeat: false, heat: { output: 48, radius: 8, coalPerSecond: 0.3 } },
   barracks: { name: 'Armoury', description: 'Arms your people as riflemen or pyros. Needs heat.', hotkey: '5', size: 3, hp: 800, cost: { wood: 140 }, buildTime: 24, tier: 1, needsHeat: true, outfits: ['worker', 'rifleman', 'pyro'] },
@@ -184,7 +184,11 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   tree: { name: 'Lantern Tree', description: 'A little evergreen hung with lights. A small lift for the homes around it.', hotkey: '0', size: 1, hp: 60, cost: { wood: 15 }, buildTime: 4, tier: 1, needsHeat: false },
   hearth: { name: 'Great Hearth', description: 'A monument to everyone who kept the fire. Raise it stage by stage: each warms more land without coal, and draws a great raid.', hotkey: '', size: 6, hp: 3000, cost: { wood: 400, steel: 400 }, buildTime: 90, tier: 3, needsHeat: false },
   arboretum: { name: 'Arboretum', description: 'Living trees under glass: slow, steady wood for up to 4 workers, and a lift to all nearby. In the Fusion Age it becomes a Synthesiser. Needs heat.', hotkey: '⇧T', size: 4, hp: 380, cost: { wood: 160, steel: 60 }, buildTime: 24, tier: 2, needsHeat: true, farmSlots: 4, grows: 'wood' },
+  mine: { name: 'Mine', description: 'Stands on an iron vein and brings up steel for good, with up to 4 miners. Digs faster with each age. No heat of its own, so a pylon beside it keeps them at it.', hotkey: '⇧M', size: 4, hp: 700, cost: { wood: 120 }, buildTime: 26, tier: 1, needsHeat: false, farmSlots: 4, grows: 'steel' },
 };
+
+/** What makes somebody good at the work there. */
+export const craftOf = (kind: BuildingKind): SkillKind => (BUILDINGS[kind].grows === 'steel' ? 'labour' : 'farming');
 
 /**
  * Making the hold a nice place to live. Everything here improves by itself with the age.
@@ -342,6 +346,8 @@ export const NODES: Record<NodeKind, { name: string; yields: ResourceKind; amoun
   coalSeam: { name: 'Coal Seam', yields: 'coal', amount: 700, radius: 0.8 },
   wreck: { name: 'Crashed Hauler', yields: 'steel', amount: 500, radius: 0.9 },
   cache: { name: 'Supply Cache', yields: 'food', amount: 150, radius: 0.5 },
+  // Never gives out, and nothing comes of it without a Mine on top.
+  ironVein: { name: 'Iron Vein', yields: 'steel', amount: 1, radius: 1 },
 };
 
 /**
@@ -353,10 +359,17 @@ export const BARRIER = { burn: 2, burnFloor: 0.35, rechargePerSecond: 20, rechar
 /** Eaten in the mild days; more in winter. */
 export const FOOD_PER_PERSON_PER_DAY = 8;
 /**
- * Seams and wrecks run out, but from the second age on a Depot within `reach` of one goes down after the rest: it then never gives out.
- * Below `dregs` of what it held, such a deposit is dug at `pace` for the age.
+ * Seams run out, but from the second age on a Depot within `reach` of one goes down after the rest: it then never gives out.
+ * Below `dregs` of what it held, such a seam is dug at `pace` for the age. Steel for good comes from a Mine instead.
  */
 export const DEEP_DIGGING = { reach: 6, dregs: 0.15, pace: { 1: 0, 2: 0.55, 3: 0.85 } as Record<Tier, number> };
+
+/** Steel each miner brings up, by age. Slower than stripping a wreck close by, but there is no carrying and no end to it. */
+export const MINE = { steelPerSecond: { 1: 0.45, 2: 0.6, 3: 0.8 } as Record<Tier, number> };
+
+/** The Mine on a vein, finished or not. */
+export const mineOn = ({ buildings }: Readonly<GameState>, vein: Vec2) =>
+  [...buildings.values()].find((b) => b.kind === 'mine' && b.tx + BUILDINGS.mine.size / 2 === vein.x && b.ty + BUILDINGS.mine.size / 2 === vein.z);
 
 export const GATHER = { carry: 15, perSecond: 1.7, farmFoodPerSecond: 0.55, repairHpPerSecond: 12 };
 /** Extra workers on one site add this fraction of a builder each. */

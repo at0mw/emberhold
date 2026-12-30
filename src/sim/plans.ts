@@ -1,6 +1,6 @@
 import { BUILDINGS, PAVING, WOODS, WORK_RADIUS } from '../shared/config';
 import type { BuildingKind, Cost, Plan, ResourceKind } from '../shared/types';
-import { breakGround, groundRefusal } from './construction';
+import { breakGround, siteRefusal } from './construction';
 import { buildingCentre, CENTRE, distance, eachTile, footprint, isTile, planRect, tileIndex } from './geometry';
 import { hearthRefusal, isUnfinished } from './greatHearth';
 import { orderInteract } from './orders';
@@ -23,7 +23,7 @@ export function planRefusal(w: World, kind: Plan['kind'], tx: number, ty: number
     const refusal = hearthRefusal(w) ?? ([...w.state.plans.values()].some((p) => p.kind === 'hearth') ? 'The Great Hearth is planned already' : null);
     if (refusal) return refusal;
   }
-  const refusal = kind === 'paving' ? paveRefusal(w, tx, ty) : kind === 'sapling' ? replantRefusal(w, tx, ty) : groundRefusal(w, footprint(kind, tx, ty));
+  const refusal = kind === 'paving' ? paveRefusal(w, tx, ty) : kind === 'sapling' ? replantRefusal(w, tx, ty) : siteRefusal(w, kind, tx, ty);
   if (refusal) return refusal;
   let taken = false;
   eachTile(planRect({ kind, tx, ty }), (t) => { taken ||= w.planned.has(t); });

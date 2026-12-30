@@ -73,6 +73,7 @@ const GLYPHS = {
   pine: '<path class="d" d="M12 1l5 7h-2.500l4 5H16l4.500 5.500h-17L8 13H5.500l4-5H7z"/><path class="s" d="M10.500 18.500h3V23h-3z"/>',
   coalSeam: '<path class="s" d="M1 20l5-9 5 3 4-8 8 14z"/><path class="d" d="M6 11l3 5-3 4H1zM15 6l1 8 4 2z"/>',
   wreck: '<path class="s" d="M2 18l3-8 8-3 9 5-2 6z"/><path class="d" d="M5 10l8-3 1 5-9 3zM16 4l5-2-1.500 6zM4 18h16l1 2.500H3z"/>',
+  ironVein: '<path class="s" d="M1 20l4-8 5 2 4-7 9 13z"/><path class="d" d="M5 16l5-1 4-4 1 3-4 4-5 1zM16 14l3 4h-4z"/>',
   cache: '<path class="s" d="M3 9h18v11H3z"/><path class="d" d="M3 5h18v4.500H3zM10 9h4v5h-4z"/>',
   shelter: sitePath('shelter'), supplies: sitePath('supplies'), survivor: sitePath('survivor'), mast: sitePath('mast'), den: sitePath('den'), tower: sitePath('tower'),
   wilds: '<circle class="l" cx="12" cy="12" r="9.500"/><path class="d" d="M17.500 6.500L14 14l-7.500 3.500L10 10z"/><circle class="k" cx="12" cy="12" r="1.500"/>',
@@ -82,6 +83,7 @@ const GLYPHS = {
   road: '<path class="s" d="M8 2h8l6 20H2z"/><path class="d" d="M8 2h8l.9 3H7.100zM6.200 8h11.600l.9 3H5.300zM4.400 14h15.200l.9 3H3.500zM2.600 20h18.800l.6 2H2z"/>',
   fell: '<path class="s" d="M4 20L15 7l2.500 2L6.500 22z"/><path class="d" d="M9.500 4.500c3.500-3 8-2.500 12 1l-3.500 8c-1.500-3.500-4.500-6-8.500-6z"/>',
   sapling: '<path class="l" d="M12 20V9"/><path class="d" d="M12 13c-4 0-6.500-2.200-6.500-6.500 4 0 6.500 2.200 6.500 6.500zM12 10c0-4 2.200-6.500 6.500-6.500 0 4-2.200 6.500-6.500 6.500z"/><path class="s" d="M4 22c0-3 3.500-4 8-4s8 1 8 4z"/>',
+  mine: '<path class="s" d="M10.500 7h3L18 21h-2.500l-1-3.500h-5L8.500 21H6z"/><path class="d" d="M2 20h20v2.500H2zM9.800 13h4.400v1.800H9.800z"/><circle class="d" cx="12" cy="5" r="3.600"/><circle class="k" cx="12" cy="5" r="1.300"/>',
   arboretum: '<path class="s" d="M2 19a10 12 0 0 1 20 0z"/><path class="l" d="M2 19a10 12 0 0 1 20 0"/><path class="d" d="M12 8.500l4 5h-2l3 4h-4v2.500h-2v-2.500H7l3-4H8z"/><path class="d" d="M1.500 18.500h21V21h-21z"/>',
   unpave: '<path class="s" d="M8 2h8l6 20H2z"/><path class="l" d="M4 5l16 14M20 5L4 19"/>',
   // Story, jobs and burrows

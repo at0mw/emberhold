@@ -1,4 +1,4 @@
-import { MAP_SIZE, NODES } from '../../shared/config';
+import { MAP_SIZE, mineOn, NODES } from '../../shared/config';
 import type { GameState, NodeKind, ResourceNode, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
 import { isExplored, warmthAt } from './climate';
@@ -23,7 +23,7 @@ const CANOPY = 46;
 const SQUARE = 3, NOBODY: Vec2[] = [];
 const square = (x: number, z: number) => Math.floor(z / SQUARE) * 1000 + Math.floor(x / SQUARE);
 
-const CHIPS: Record<NodeKind, RGB> = { pine: [0.32, 0.17, 0.09], coalSeam: [0.02, 0.025, 0.035], wreck: [1.6, 0.8, 0.3], cache: [0.6, 0.3, 0.08] };
+const CHIPS: Record<NodeKind, RGB> = { pine: [0.32, 0.17, 0.09], coalSeam: [0.02, 0.025, 0.035], wreck: [1.6, 0.8, 0.3], cache: [0.6, 0.3, 0.08], ironVein: [0.4, 0.15, 0.08] };
 
 /** Trees and deposits, kept in chunks so that a frame only ever touches those near the view. */
 export class Nodes {
@@ -49,6 +49,7 @@ export class Nodes {
         if (!isExplored(state, v.x, v.z) || !view.sees(v.x, v.z, 3.5)) continue;
         const node = state.nodes.get(v.id);
         if (!node) { this.audit = 0; continue; }
+        if (v.kind === 'ironVein' && mineOn(state, v)) continue;
         this.track(node, v, state, frame, view);
         this.draw(node, v, frame);
       }

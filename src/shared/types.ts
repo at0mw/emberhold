@@ -9,12 +9,12 @@ export type Cost = Partial<Stockpile>;
 
 export type BuildingKind =
   | 'core' | 'habitat' | 'depot' | 'greenhouse' | 'pylon'
-  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum';
+  | 'barracks' | 'workshop' | 'turret' | 'barrier' | 'park' | 'tree' | 'hearth' | 'arboretum' | 'mine';
 /** What a person currently is or carries. Outfits change; the person (and unit id) stays the same. */
 export type Outfit = 'worker' | 'rifleman' | 'pyro' | 'walker';
 export type UnitKind = Outfit | 'child';
 export type EnemyKind = 'husk' | 'stalker' | 'breaker';
-export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache';
+export type NodeKind = 'pine' | 'coalSeam' | 'wreck' | 'cache' | 'ironVein';
 export type PowerKind = 'overdrive' | 'flare';
 export type Tier = 1 | 2 | 3;
 /** Only losing the hold ends a game. peaceful: no raids; packs in the wilds still sleep there. */
@@ -153,7 +153,7 @@ export interface Building {
   outfitting: { unitId: number; outfit: Outfit; progress: number }[];
   /** Habitats: unit ids that live here (at most BuildingDef.beds). */
   residentIds: number[];
-  /** People currently at work in a dome, see BuildingDef.farmSlots. */
+  /** People currently at work in a dome or mine, see BuildingDef.farmSlots. */
   workerIds: number[];
   /** Synthesisers: turning food and coal into wood, for as long as there is plenty of both. */
   pressing: boolean;

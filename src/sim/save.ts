@@ -8,7 +8,7 @@ import { createRng } from './rng';
 import { createWorld, occupyNode, type SimBuilding, type SimBurrow, type SimEnemy, type SimPlan, type SimSite, type SimUnit, type World } from './world';
 
 /** Raise whenever anything saved changes shape or meaning: older saves are then turned away rather than misread. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 const header = (check: number) => `{"game":"emberhold","version":${SAVE_VERSION},"check":${check},"world":`;
 
 const TILES = MAP_SIZE * MAP_SIZE;
@@ -79,8 +79,9 @@ function rebuild(saved: Saved): World {
   w.closeness = new Map(saved.closeness);
   w.pathQueue = saved.pathQueue.map((id) => state.units.get(id) ?? state.enemies.get(id)!);
 
-  for (const b of state.buildings.values()) w.nav.occupy(buildingRect(b), b.id, b.kind === 'barrier' ? 'barrier' : 'building');
+  // Veins first: a Mine stands on top of one.
   for (const n of state.nodes.values()) occupyNode(w, n);
+  for (const b of state.buildings.values()) w.nav.occupy(buildingRect(b), b.id, b.kind === 'barrier' ? 'barrier' : 'building');
   for (const s of state.sites.values()) w.nav.occupy(siteRect(s), s.id, 'node');
   for (const p of state.plans.values()) eachTile(planRect(p), (t) => { w.planned.set(t, p.id); });
   w.nav.version = saved.navVersion;

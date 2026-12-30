@@ -34,6 +34,7 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
   if (node) {
     if (!isExplored(w, node)) return UNSEEN;
     if (!canWork(u)) return 'Walkers cannot gather';
+    if (node.kind === 'ironVein') return 'Bare hands get nothing out of a vein. Build a Mine on top of it';
     if (!w.nav.canReachRect(from, nodeRect(node))) return 'Nobody can reach that from here';
     setOrder(u, gatherOrder(node));
     return null;
@@ -72,7 +73,7 @@ function orderWorkerAt(w: World, u: SimUnit, b: SimBuilding): string | null {
       u.job = null;
       return null;
     }
-    if (freeFarmSlots(w, b) <= 0 && !makePlace(w, b)) return 'The dome is fully staffed';
+    if (freeFarmSlots(w, b) <= 0 && !makePlace(w, b)) return b.kind === 'mine' ? 'The mine is fully staffed' : 'The dome is fully staffed';
     setOrder(u, { type: 'farm', buildingId: b.id });
     return null;
   }

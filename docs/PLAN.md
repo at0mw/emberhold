@@ -80,7 +80,7 @@ The game no longer ends at night ten. Only losing the hold ends it; every goal i
 - **What it is about.** Half the point is making a beautiful hold that works and looks after itself in a harsh world. Challenge serves that; there is no ten-night mode.
 - **Two ways to play.** Endless (default) and Peaceful (no raids).
 - **The first Deep Winter** is the first great milestone: a celebration and a big page in the story book, then life goes on.
-- **A reason to grow.** More people, skills and ages must be wanted, not just possible: nearby seams and wrecks run out, winters eat into the stores, bigger holds need tending, and each age opens ways to live without the wilds.
+- **A reason to grow.** More people, skills and ages must be wanted, not just possible: nearby seams and wrecks run out (steel for good comes from a Mine on an iron vein, slower and paid for in wood), winters eat into the stores, bigger holds need tending, and each age opens ways to live without the wilds.
 - **Raids that rise and fall.** Sized by the hold's people and wealth rather than growing every night, with quiet spells and occasional great raids.
 - **Seasons.** Mild stretches to build in, then a deep winter to prepare for.
 - **Surprises.** Traders, refugees, sickness, a lost expedition, a wedding.
@@ -176,7 +176,7 @@ The names are agreed with the owner; what each age opens is a first draft. Days 
 | Age | From about | The hold becomes | Opens |
 |---|---|---|---|
 | **Ember** | Day 1 | A camp around a fire: timber, canvas, boardwalk | What there is today, a small Study, palisades |
-| **Furnace** | Day 6 | A working town: iron, brick, chimneys, cobbles | Deep digging, Mech Workshop, Arboretum, Orbital Flare, stone and iron walls |
+| **Furnace** | Day 6 | A working town: iron, brick, chimneys, cobbles | Deeper seams, faster Mines, Mech Workshop, Arboretum, Orbital Flare, stone and iron walls |
 | **Lantern** (new) | Day 18 | A place worth living in: glass, warm lamps, gardens, lit streets | Finer homes and domes, richer parks, better care for the wounded, lights that show raiders sooner |
 | **Fusion** | Day 38 | Clean and bright: white plate, glowing seams, heated causeways | Synthesiser, plated walls, heavier Walkers, the Great Hearth, the way down to the Hollow King |
 | **Aurora** (new) | Day 60 to 80 | The winter answers to you: light in the sky, snow drawing back | The last stage of the Great Hearth, softening a storm, the greatest works |
@@ -225,3 +225,21 @@ No list of research lasts for ever, and endless small numbers would be dull. Wha
 **How to know it works.** Bots of every style in `docs/HANDOVER.md` reach each age near the days above, none reaches Aurora before day 50, a small hold can still advance, and as many holds survive as before. Then a long game played by hand.
 
 **To settle with the owner:** the looks of the ages, which lines of research to keep, and whether to have choices that exclude each other, and which.
+
+## Round ten: saves to go back to, and a mode without them (later)
+From the owner: the game may well get harder, so a player who makes a mistake and loses should be able to go back to an earlier save. Saving is done by hand, as in RimWorld. A hard mode does without: lose the hold, and it is gone.
+
+Today there is one save, overwritten at each dawn, and a lost hold clears it.
+
+- **Save when you like.** From the pause menu, under a name of your own or one made for you ("Day 23, 18 people"). As many as there is room for.
+- **A list to choose from.** On the title screen and in the pause menu: name, day, people, age, when it was saved, and a small picture of the hold. Load, rename, overwrite, delete and export each. Overwriting and deleting ask first, and so does loading over a game that has moved on since.
+- **The dawn save stays**, in a place of its own beside those made by hand, so that a closed tab or a crash never costs more than a day. It never overwrites a save made by hand.
+- **When the hold falls**, the end screen offers the saves of that hold as well as a new game. Losing no longer deletes anything.
+- **Hard mode, working name One Fire.** No harder than any other hold (agreed with the owner): raids and winters are the same, there is just no going back. Chosen when a hold is founded, said plainly there, and fixed for that hold. It keeps one save, written at dawn, on leaving and whenever the player asks, always over the last. It can only be carried on from, never gone back to. When the hold falls that save is deleted, and only the story remains, marked as a hold with one life.
+- **The story keeps up.** Going back also takes the story book back to that day. A hold goes on the shelf of past stories once, when the player lets it go, not at every loss.
+- **Room.** Saves move from the browser's small text storage to its larger one (IndexedDB), as a few would fill the first. When there is no room, say so, and never drop a save made by hand to make some.
+- **Honest limits.** Somebody determined can copy files in their own browser. Hard mode is a promise to oneself, not a lock. Its export moves the hold elsewhere, and stays in hard mode.
+
+Best built before or with round eight, so that harder nights arrive together with a way back.
+
+**To settle with the owner:** the name (One Fire or One Ember), and whether going back should rule out achievements.

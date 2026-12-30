@@ -3,7 +3,7 @@ import type { NodeKind, Vec2 } from '../shared/types';
 import { digBurrows, isAtBurrow } from './burrows';
 import { reveal } from './exploration';
 import { CENTRE, distance, inBounds, isLargeNode, nodeRect, siteRect, tileAt, tileIndex, type TileRect } from './geometry';
-import type { Rng } from './rng';
+import { createRng, type Rng } from './rng';
 import { placeSites, placeTowers, scatterSleepers, SITE_CLEARING } from './wildgen';
 import { addBuilding, addNode, removeNode, type World } from './world';
 
@@ -38,7 +38,8 @@ export function generateMap(w: World) {
   for (const to of near) corridors.push({ from: CENTRE, to, halfWidth: 1.2 });
   const deposits = [...near, ...placeRichDeposits(w, near)];
   const sites = placeSites(w, deposits);
-  const isClear = (p: Vec2) => !isAtBurrow(w, p, 0.8) && deposits.every((d) => distance(p, d) > 2.4)
+  const veins = placeVeins(w, [...deposits, ...sites]);
+  const isClear = (p: Vec2) => veins.every((v) => distance(p, v) > VEIN_YARD) && !isAtBurrow(w, p, 0.8) && deposits.every((d) => distance(p, d) > 2.4)
     && sites.every((s) => distance(p, s) > SITE_CLEARING[s.kind])
     && corridors.every((c) => segmentDistance(p, c.from, c.to) > (distance(p, CENTRE) < WOODS ? Math.min(c.halfWidth, INNER_LANE_HALF_WIDTH) : c.halfWidth));
 
@@ -113,6 +114,31 @@ function placeRichDeposits(w: World, taken: Vec2[]): Vec2[] {
   rich('wreck', 5);
   rich('cache', 6);
   return placed.slice(taken.length);
+}
+
+/** Where veins lie: one a short walk from the Core, some within reach of villagers at work, the rest a reason to settle further out. */
+const VEINS: { near: number; far: number; count: number }[] = [{ near: 17, far: 20, count: 1 }, { near: 27, far: 37, count: 2 }, { near: 50, far: 80, count: 5 }];
+/** Trees keep off the ground a Mine will want. */
+const VEIN_YARD = 3.4;
+
+/** With dice of its own, so that everything else lies where it always did. */
+function placeVeins(w: World, taken: Vec2[]): Vec2[] {
+  const rng = createRng(w.seed ^ 0x1405);
+  const placed: Vec2[] = [];
+  for (const { near, far, count } of VEINS) {
+    const turn = rng.range(0, Math.PI * 2);
+    for (let i = 0; i < count; i++) {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const p = polar(turn + ((i + rng.range(-0.3, 0.3) * (1 + attempt / 30)) / count) * Math.PI * 2, rng.range(near, far));
+        const at = { x: Math.round(p.x), z: Math.round(p.z) };
+        if (isAtBurrow(w, at, 3.5) || taken.some((o) => distance(at, o) < 5.5) || placed.some((o) => distance(at, o) < 9)) continue;
+        addNode(w, 'ironVein', at.x, at.z);
+        placed.push(at);
+        break;
+      }
+    }
+  }
+  return placed;
 }
 
 /** Evenly spread angles with jitter, so no quarter of the map is barren. */

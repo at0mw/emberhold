@@ -3,6 +3,7 @@ import { LIGHT, Ring, type Fx } from '../core/fx';
 import { C } from '../core/palette';
 import type { Part, Pen } from '../core/parts';
 import { hash, type Sculpt } from '../core/sculpt';
+import { oreRock } from './mine';
 import { part, snowdrift } from './model';
 
 export interface NodePose {
@@ -137,4 +138,17 @@ const cache: NodeModel = {
   },
 };
 
-export const nodeModels: Record<NodeKind, NodeModel> = { pine, coalSeam, wreck, cache };
+const ironVein: NodeModel = {
+  height: 0.9,
+  parts: {
+    ironVein: part((s) => {
+      for (const [x, z, w, h, ry] of [[-0.55, -0.35, 0.95, 0.7, 0.3], [0.45, -0.5, 0.9, 0.5, 1.2], [0.1, 0.45, 1.05, 0.6, 2.1], [-0.75, 0.6, 0.5, 0.3, 0.8], [0.95, 0.4, 0.55, 0.36, 0.5]]) oreRock(s, w, h, w * 0.85, x, z, ry);
+      // Rust bleeding into the snow gives it away from afar.
+      s.cyl(1.35, 1.45, 0.03, 14, 0x9c6a55, { y: 0.005, rough: 0.06 });
+      snowdrift(s, 0.5, { x: -0.6, z: -0.95, sy: 0.3 });
+    }),
+  },
+  draw(pen, { seed }) { pen.rotY(seed * 40).draw('ironVein'); },
+};
+
+export const nodeModels: Record<NodeKind, NodeModel> = { pine, coalSeam, wreck, cache, ironVein };

@@ -1,5 +1,5 @@
 import { playSfx } from '../audio';
-import { BUILDINGS, skillFactor, SKILLS, TRAITS, UNITS } from '../shared/config';
+import { BUILDINGS, craftOf, skillFactor, SKILLS, TRAITS, UNITS } from '../shared/config';
 import type { Building, Outfit, Unit } from '../shared/types';
 import { canWork, farmersOf, isAlwaysOn, freeBeds, freePlots, fullName } from '../input/people';
 import type { Component, HudContext } from './context';
@@ -50,17 +50,18 @@ export function createPicker({ state, session, controller }: HudContext): Compon
   function showFarm(dome: Building, adults: Unit[]) {
     const free = freePlots(state, dome);
     if (free <= 0) { controller.picking = null; return; }
-    setTitle('Who tends this dome?');
-    setNote(`${free} of ${BUILDINGS[dome.kind].farmSlots} places free. Best growers first.${later()}`);
+    const craft = craftOf(dome.kind), isMine = dome.kind === 'mine';
+    setTitle(isMine ? 'Who digs here?' : 'Who tends this dome?');
+    setNote(`${free} of ${BUILDINGS[dome.kind].farmSlots} places free. ${isMine ? 'Strongest' : 'Best growers'} first.${later()}`);
     const here = new Set(farmersOf(state, dome).map(({ id }) => id));
-    const yieldOf = ({ person }: Unit) => skillFactor(person.skills.farming) * (person.traits.includes('greenThumb') ? 1.3 : 1);
+    const yieldOf = ({ person }: Unit) => skillFactor(person.skills[craft]) * (!isMine && person.traits.includes('greenThumb') ? 1.3 : 1);
     const people = adults.filter((unit) => canWork(unit) && !isAlwaysOn(unit) && !here.has(unit.id)).sort((a, b) => yieldOf(b) - yieldOf(a));
     show(people.map((unit) => {
-      const level = Math.floor(unit.person.skills.farming);
-      const gifted = unit.person.traits.includes('greenThumb');
+      const level = Math.floor(unit.person.skills[craft]);
+      const gifted = !isMine && unit.person.traits.includes('greenThumb');
       return {
         unit, tone: level >= 6 || gifted ? 'is-warm' : '',
-        detail: `${SKILLS.farming.name} ${level}${gifted ? `, ${TRAITS.greenThumb.name.toLowerCase()}` : unit.activity === 'farming' ? ', in another dome' : unit.kind === 'worker' ? '' : ', by day'}`,
+        detail: `${SKILLS[craft].name} ${level}${gifted ? `, ${TRAITS.greenThumb.name.toLowerCase()}` : unit.activity === 'farming' ? ', at work elsewhere' : unit.kind === 'worker' ? '' : ', by day'}`,
         choose: () => { if (controller.send({ type: 'interact', unitIds: [unit.id], targetId: dome.id })) playSfx('gather'); },
       };
     }));

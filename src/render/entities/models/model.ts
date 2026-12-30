@@ -36,6 +36,8 @@ export interface BuildingPose {
   raising: number | null;
   /** How hard a Synthesiser is at work, 0..1. */
   pressing: number;
+  /** Anyone at work in a mine. */
+  digging: boolean;
   /** Stable per-entity random 0..1. */
   seed: number;
 }
@@ -49,7 +51,7 @@ export interface HomePose {
 }
 
 export const idlePose = (tier: Tier): BuildingPose => ({
-  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, stage: HEARTH.stages, raising: null, pressing: 0, seed: 0,
+  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, stage: HEARTH.stages, raising: null, pressing: 0, digging: false, seed: 0,
 });
 
 export interface BuildingModel {

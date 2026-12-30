@@ -1,4 +1,4 @@
-import { BUILDINGS, DAY_LENGTH, DEEP_DIGGING, NODES, WORK_RADIUS } from '../shared/config';
+import { BUILDINGS, DAY_LENGTH, DEEP_DIGGING, mineOn, NODES, WORK_RADIUS } from '../shared/config';
 import type { Building, GameState, ResourceKind, ResourceNode } from '../shared/types';
 import { isExplored } from './entities';
 import { distance, HEARTH } from './wilds';
@@ -12,16 +12,20 @@ const ENOUGH = DAY_LENGTH * 0.6;
 const SAMPLE = 5;
 
 /** What a Depot can dig deeper for, see DEEP_DIGGING. */
-export const RUNS_DEEP: Partial<Record<ResourceKind, boolean>> = { coal: true, steel: true };
+export const RUNS_DEEP: Partial<Record<ResourceKind, boolean>> = { coal: true };
 
 /** `lasting` places never give out: a Depot stands by with the tools for it. */
 export interface Nearby { left: number; places: number; lasting: number }
+
+/** Veins anyone has seen that no Mine stands on, the nearest first. */
+export const bareVeins = (state: State) => [...state.nodes.values()].filter((n) => n.kind === 'ironVein' && isExplored(state, n) && !mineOn(state, n)).sort((a, b) => distance(a, HEARTH) - distance(b, HEARTH));
+
 /** What the known places near home still hold: as far out as people go for work by themselves. */
 export function nearby(state: State, kind: ResourceKind): Nearby {
   let left = 0, places = 0, lasting = 0;
   const depots = state.tier > 1 && RUNS_DEEP[kind] ? [...state.buildings.values()].filter((b) => b.kind === 'depot' && b.progress >= 1) : [];
   for (const node of state.nodes.values()) if (NODES[node.kind].yields === kind && distance(node, HEARTH) <= WORK_RADIUS && isExplored(state, node)) {
-    if (node.young) continue;
+    if (node.young || node.kind === 'ironVein') continue;
     left += node.amount;
     places++;
     if (depots.some((b) => gapTo(b, node) <= DEEP_DIGGING.reach)) lasting++;

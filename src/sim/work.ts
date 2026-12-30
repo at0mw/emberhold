@@ -24,7 +24,7 @@ const ALARM_DISTANCE = 15;
 const COVER_SECONDS = 4;
 
 /** Someone more at a deposit counts as this many tiles further to walk. */
-const CROWDING: Record<NodeKind, number> = { pine: 1.5, coalSeam: 1.6, wreck: 1.6, cache: 2.5 };
+const CROWDING: Record<NodeKind, number> = { pine: 1.5, coalSeam: 1.6, wreck: 1.6, cache: 2.5, ironVein: 0 };
 /** How much the walk there matters beside the walk to and fro. */
 const FIRST_WALK = 0.35;
 /** What has been marked for clearing comes before anything else of its kind. */
@@ -166,16 +166,17 @@ function offersFor(w: World, u: SimUnit): Offer[] {
   if (road) offer('building', road, tileCentre(road.tiles[0]), ROAD_NEED);
   else if (site) offer('building', { type: 'build', buildingId: site.id }, buildingCentre(site), SITE_NEEDS[urgency(w, site)!]);
   const tended = new Set<ResourceKind>();
-  for (const job of ['food', 'wood'] as const) {
+  for (const job of ['food', 'wood', 'steel'] as const) {
     const dome = u.priorities[job] === 0 ? null : findDome(w, u, job);
     if (!dome) continue;
     offer(job, { type: 'farm', buildingId: dome.id }, buildingCentre(dome), needFor(w, job));
     // Short of wood, both are on offer and the nearer wins, so that some go on working under the glass.
-    if (job === 'food' || !w.short.wood) tended.add(job);
+    // A Mine never puts anyone off a wreck close by, which gives more while it lasts.
+    if (job === 'food' || (job === 'wood' && !w.short.wood)) tended.add(job);
   }
   const wanted = (node: ResourceNode) => {
     const job = NODES[node.kind].yields;
-    return u.priorities[job] !== 0 && (node.marked || (!node.young && !tended.has(job)));
+    return node.kind !== 'ironVein' && u.priorities[job] !== 0 && (node.marked || (!node.young && !tended.has(job)));
   };
   for (const node of findSources(w, u, wanted, hands.at)) {
     const job = NODES[node.kind].yields;
@@ -271,7 +272,7 @@ const isOpenToAll = (w: World, u: SimUnit, b: SimBuilding) => {
   return isNearHome(at) && isSafe(w, at) && w.nav.canReachRect(tileAt(u.x, u.z), buildingRect(b));
 };
 
-function findDome(w: World, u: SimUnit, grows: 'food' | 'wood'): SimBuilding | null {
+function findDome(w: World, u: SimUnit, grows: 'food' | 'wood' | 'steel'): SimBuilding | null {
   let best: SimBuilding | null = null, nearest = Infinity;
   for (const b of w.state.buildings.values()) {
     if (BUILDINGS[b.kind].grows !== grows || !b.operational) continue;

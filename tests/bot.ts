@@ -76,7 +76,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     if (target) return NODES[target.kind].yields;
     if (u.carrying) return u.carrying.kind;
     const b = u.targetId === null ? undefined : state.buildings.get(u.targetId);
-    if (b) return b.progress < 1 ? 'build' : 'farm';
+    if (b) return b.progress < 1 ? 'build' : b.kind === 'mine' ? 'steel' : 'farm';
     return u.activity === 'idle' ? 'idle' : 'build';
   }
 
@@ -138,6 +138,10 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
   const isSeen = ({ x, z }: Vec2) => state.explored[Math.floor(z) * MAP_SIZE + Math.floor(x)] === 1;
 
   function sendToGather(u: Unit, kind: NodeKind) {
+    // Down the Mine, unless there is a wreck about as near.
+    const pit = kind === 'wreck' && h.buildings('mine').find((b) => b.operational && b.workerIds.length < BUILDINGS.mine.farmSlots!);
+    if (pit && ![...state.nodes.values()].some((n) => n.kind === 'wreck' && isSeen(n) && fromHold(n) < 27)
+      && sim.dispatch({ type: 'interact', unitIds: [u.id], targetId: pit.id }).ok) return true;
     const nodes = [...state.nodes.values()].filter((n) => n.kind === kind && isSeen(n) && fromHold(n) < 45)
       .sort((a, b) => fromHold(a) - fromHold(b)).slice(0, 12);
     if (nodes.some((n) => sim.dispatch({ type: 'interact', unitIds: [u.id], targetId: n.id }).ok)) return true;
@@ -228,13 +232,24 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
 
   const ringPoint = (reach: number, i: number): Vec2 => ({ x: CENTRE + Math.sin(i * 2.4) * reach, z: CENTRE + Math.cos(i * 2.4) * reach });
 
-  /** A Depot beside the nearest seam and wreck once there are tools to go deeper, for good. */
+  /** A Mine on the nearest vein once the first nights are over, and more as the hold grows. */
+  function mine() {
+    const mines = h.buildings('mine');
+    // Wrecks close by are quicker while they last.
+    if (state.stock.steel > 60 && [...state.nodes.values()].some((n) => n.kind === 'wreck' && isSeen(n) && fromHold(n) < 27)) return false;
+    if (careless || state.weather.day < 4 || mines.length >= 1 + Math.floor(state.population / 25) || mines.some((b) => b.progress < 1)) return false;
+    const vein = [...state.nodes.values()].filter((n) => n.kind === 'ironVein' && isSeen(n) && fromHold(n) < 40 && sim.canPlace('mine', n.x - 2, n.z - 2).ok).sort((a, b) => fromHold(a) - fromHold(b))[0];
+    if (!vein || !affordable(BUILDINGS.mine.cost)) return false;
+    return sim.dispatch({ type: 'build', kind: 'mine', tx: vein.x - 2, ty: vein.z - 2, workerIds: crew(vein, 2) }).ok;
+  }
+
+  /** A Depot beside the nearest seam once there are tools to go deeper, for good. */
   function digDeep() {
     if (careless || state.tier < 2) return false;
-    for (const kind of ['coalSeam', 'wreck'] as const) {
+    for (const kind of ['coalSeam'] as const) {
       const nodes = [...state.nodes.values()].filter((n) => n.kind === kind && isSeen(n) && fromHold(n) < 40).sort((a, b) => fromHold(a) - fromHold(b));
       const isWorked = (n: Vec2) => h.buildings('depot').some((b) => distance({ x: b.tx + 1, z: b.ty + 1 }, n) < 6);
-      const wanted = kind === 'coalSeam' ? 1 + Math.floor(state.population / 18) : 1 + Math.floor(state.population / 30);
+      const wanted = 1 + Math.floor(state.population / 18);
       const next = nodes.find((n) => !isWorked(n));
       if (next && nodes.filter(isWorked).length < wanted) return place('depot', { x: next.x, z: next.z }, 0, 2, 0);
     }
@@ -318,7 +333,7 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     if ([...state.buildings.values()].filter((b) => b.progress < 1).length >= (bunker ? 4 : 2)) return;
     if (bunker) { if (!state.wave.active) fortify(); return; }
     const goals = wantedBuildings();
-    if (settled && (warmUp() || digDeep())) return;
+    if (settled && (warmUp() || mine() || digDeep())) return;
     if (settled && ambition()) return;
     for (const kind of PRIORITY) {
       const have = h.buildings(kind).length;

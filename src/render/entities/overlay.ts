@@ -1,4 +1,4 @@
-import { BUILDINGS, COMFORT, DOWNED, FLARE, NODES, TIERS, UNITS } from '../../shared/config';
+import { BUILDINGS, COMFORT, DOWNED, FLARE, mineOn, NODES, TIERS, UNITS } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GamePort, GameState, Tier, Vec2 } from '../../shared/types';
 import { actorRadius, isEnemy, type Actors, type ActorView } from './actors';
@@ -182,6 +182,8 @@ export class Overlay {
   private ghosts(state: Readonly<GameState>, session: Session, t: number): void {
     const placing = session.placing;
     if (!placing) return;
+    // Where a Mine could go.
+    if (placing.kind === 'mine') for (const n of state.nodes.values()) if (n.kind === 'ironVein' && isExplored(state, n.x, n.z) && !mineOn(state, n)) this.fx.decal(Ring.Dashed, n.x, n.z, 2.4 + 0.12 * Math.sin(t * 3), LIGHT.gold, 0.9, 0.12, 0.5);
     const def = BUILDINGS[placing.kind], half = def.size / 2;
     for (const [i, tile] of placing.tiles.entries()) {
       const x = tile.tx + half, z = tile.ty + half, idea = session.planning, c = tile.valid ? (idea ? IDEA : LIGHT.green) : LIGHT.red;

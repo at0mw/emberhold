@@ -1,4 +1,4 @@
-import { BUILDINGS } from '../shared/config';
+import { BUILDINGS, mineOn } from '../shared/config';
 import type { BuildingKind, Vec2 } from '../shared/types';
 import { playSfx } from '../audio';
 import { isAmenity, neighbours } from './comfort';
@@ -7,6 +7,9 @@ import { ageNeeded } from './plans';
 import { costEntries, isExplored, isWarm, missingFor, notEnough } from './entities';
 
 const UNSEEN = { ok: false, reason: 'Nobody has explored here yet. Send someone to look first' } as const;
+
+/** Tiles from which a vein draws in a Mine being placed. */
+const VEIN_PULL = 5;
 
 interface Tile { tx: number; ty: number }
 
@@ -34,6 +37,17 @@ export function createPlacement(controller: Controller) {
   let problem: string | null = null;
 
   const tileUnder = (point: Vec2, size: number): Tile => ({ tx: Math.round(point.x - size / 2), ty: Math.round(point.z - size / 2) });
+
+  /** A Mine only fits squarely on a vein, so it jumps to one the pointer is near. */
+  function onVein(point: Vec2): Vec2 {
+    let best = point, nearest = VEIN_PULL;
+    for (const n of game.state.nodes.values()) {
+      if (n.kind !== 'ironVein' || !isExplored(game.state, n) || mineOn(game.state, n)) continue;
+      const d = Math.hypot(n.x - point.x, n.z - point.z);
+      if (d < nearest) { nearest = d; best = { x: n.x, z: n.z }; }
+    }
+    return best;
+  }
 
   const seen = ({ tx, ty }: Tile, size: number) =>
     [[0.5, 0.5], [size - 0.5, 0.5], [0.5, size - 0.5], [size - 0.5, size - 0.5]].every(([dx, dz]) => isExplored(game.state, { x: tx + dx, z: ty + dz }));
@@ -67,7 +81,7 @@ export function createPlacement(controller: Controller) {
       if (!placing) { anchor = null; return; }
       if (!ground) { placing.tiles = []; return; }
       const { cost, size } = BUILDINGS[placing.kind];
-      const here = tileUnder(ground, size);
+      const here = tileUnder(placing.kind === 'mine' ? onVein(ground) : ground, size);
       const line = anchor ? wallLine(anchor, here).filter((_, i) => i % (SPACING[placing.kind] ?? 1) === 0) : [here];
       let affordable = session.planning ? Infinity : Math.min(...costEntries(cost).map(([kind, amount]) => Math.floor(game.state.stock[kind] / amount)));
       placing.tiles = line.map((tile) => {

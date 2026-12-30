@@ -13,7 +13,7 @@ import { DT, healthOf, hurtBuilding, type SimBuilding, type SimEnemy, type SimUn
 /** How strongly each structure draws the frozen; a burning emitter counts triple. */
 const LURE: Record<BuildingKind, number> = {
   core: 1, pylon: 1, greenhouse: 1.3, habitat: 1.2, barracks: 1.2, workshop: 1.2, turret: 1.4, depot: 0.9, barrier: 0,
-  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1,
+  park: 0.35, tree: 0.15, hearth: 1.6, arboretum: 1.1, mine: 1,
 };
 const EMITTER_LURE = 3;
 /** Breakers are sent for whatever keeps the others out. */
