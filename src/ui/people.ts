@@ -69,6 +69,7 @@ export const isHeldUp = (unit: Unit, { session }: Controller) => session.frozen 
 
 /** What someone is doing and, when somebody decided it, who. */
 export function doingText(unit: Unit, controller: Controller): string {
+  if (unit.onWall !== null && unit.activity === 'idle') return 'On guard up on the wall';
   const doing = `${activityOf(unit, controller)}${isHeldUp(unit, controller) ? ', once time runs' : ''}`;
   const why = reasonFor(controller.game.state, unit);
   return why === 'waiting' || why === 'post' ? REASON_TEXT[why] : why ? `${doing} (${REASON_TEXT[why]})` : doing;

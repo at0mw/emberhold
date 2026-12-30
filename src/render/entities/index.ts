@@ -11,7 +11,7 @@ import { Labels } from './core/labels';
 import { uniforms } from './core/materials';
 import { PartBatch, Pen } from './core/parts';
 import { Debris } from './debris';
-import { Effects } from './effects';
+import { Effects, type Shot } from './effects';
 import { buildingModels } from './models/buildings';
 import { burrowParts } from './models/burrow';
 import { enemyModels } from './models/enemies';
@@ -68,15 +68,15 @@ export function createEntityLayer(scene: Scene, game: GamePort, session: Session
   const overlay = new Overlay(fx, labels, actors, buildings, plans);
 
   /** Kick the shooter's weapon, and report which barrel fired and where it points. */
-  function recoil(event: GameEvent): { barrel: number; heading: number } {
-    if (event.type !== 'shot') return { barrel: 0, heading: 0 };
+  function recoil(event: GameEvent): Shot {
+    if (event.type !== 'shot') return { barrel: 0, heading: 0, aloft: 0 };
     const aim = Math.atan2(event.to.x - event.from.x, event.to.z - event.from.z);
     const shooter = event.shooter === 'turret' ? buildings.turretAt(event.from) : actors.nearest(event.shooter, event.from.x, event.from.z);
-    if (!shooter) return { barrel: 0, heading: aim };
+    if (!shooter) return { barrel: 0, heading: aim, aloft: 0 };
     shooter.pose.recoil = 1;
-    if (!('barrel' in shooter.pose)) return { barrel: 0, heading: aim };
+    if (!('barrel' in shooter.pose)) return 'aloft' in shooter && shooter.aloft > 0.1 ? { barrel: 0, heading: aim, aloft: shooter.aloft, at: { x: shooter.x, z: shooter.z } } : { barrel: 0, heading: aim, aloft: 0 };
     shooter.pose.barrel = 1 - shooter.pose.barrel;
-    return { barrel: shooter.pose.barrel, heading: shooter.pose.heading };
+    return { barrel: shooter.pose.barrel, heading: shooter.pose.heading, aloft: 0 };
   }
 
   /** Seconds of play, so that pausing or planning freezes the world but neither the interface nor the camera. */

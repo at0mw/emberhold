@@ -54,7 +54,7 @@ const CONTROLS: [group: string, rows: Row[]][] = [
     ['J  ·  C', 'Assign a home  ·  go home'],
   ]],
   ['Orders', [
-    ['Right click', 'Move, explore, search, gather, build, attack, go home, help someone up'],
+    ['Right click', 'Move, explore, search, gather, build, attack, go home, help someone up, stand guard on a wall'],
     ['G then click', 'Attack-move'],
     ['H', 'Halt, and wait there'],
     ['Main job, in their panel', 'What they find for themselves. Building covers repairs'],

@@ -2,6 +2,7 @@ import { BARRIER, BUILDINGS, isWall } from '../shared/config';
 import type { Vec2 } from '../shared/types';
 import { buildingCentre, CENTRE, distance, tileAt } from './geometry';
 import { WALL_STANDOFF } from './tuning';
+import { sideOf } from './walls';
 import { DT, type SimUnit, type World } from './world';
 
 const STEP = 0.25;
@@ -31,6 +32,11 @@ export function wallToMan(w: World, u: SimUnit, post: Vec2): Vec2 | null {
     const at = buildingCentre(b), d = distance(at, post);
     if (d >= nearest || distance(at, from) > (u.guard.post ? FROM_POST : FROM_HOLD)) continue;
     nearest = d;
+    if (b.swapped) {
+      const side = sideOf(w, b), k = WALL_STANDOFF / Math.hypot(side.x, side.z);
+      best = { x: at.x + side.x * k, z: at.z + side.z * k };
+      continue;
+    }
     const inwards = Math.max(distance(at, CENTRE), 1);
     best = { x: at.x + ((CENTRE.x - at.x) / inwards) * WALL_STANDOFF, z: at.z + ((CENTRE.z - at.z) / inwards) * WALL_STANDOFF };
   }
@@ -40,7 +46,11 @@ export function wallToMan(w: World, u: SimUnit, post: Vec2): Vec2 | null {
 /** Where the straight line outwards from a defender to an enemy first meets a wall of any kind, if it does. */
 export function wallAhead(w: World, from: Vec2, to: Vec2): Vec2 | null {
   // Someone caught outside the wall must stay free to come back in and fight.
-  if (distance(from, CENTRE) >= distance(to, CENTRE)) return null;
+  return distance(from, CENTRE) >= distance(to, CENTRE) ? null : wallBetween(w, from, to);
+}
+
+/** Where the straight line from one place to another first meets a wall of any kind. */
+export function wallBetween(w: World, from: Vec2, to: Vec2): Vec2 | null {
   const steps = Math.ceil(distance(from, to) / STEP);
   for (let i = 1; i < steps; i++) {
     const point = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };

@@ -35,6 +35,7 @@ const GLYPHS = {
   barracks: '<path class="s" d="M12 2l9 3v7c0 5-4 8.500-9 10-5-1.500-9-5-9-10V5z"/><path class="d" d="M7 8.500L8.500 7l8.500 8.500L15.500 17zM17 8.500L15.500 7 7 15.500 8.500 17z"/>',
   turret: '<path class="s" d="M5 21l2-6h10l2 6z"/><path class="d" d="M5 9h9a3.500 3.500 0 0 1 0 6H6a3 3 0 0 1-1-6z"/><path class="d" d="M12 7.500h10.500V10H12zM12 11h10.500v2.500H12z"/>',
   wall: '<path class="s" d="M2 8h20v13H2z"/><path class="d" d="M2 4h4v4H2zM10 4h4v4h-4zM18 4h4v4h-4z"/><path class="l" d="M2 12.500h20M2 16.700h20M8 8.500v4M15 8.500v4M5 12.500v4M12 12.500v4M19 12.500v4M8 16.700V21M15 16.700V21"/>',
+  swap: '<path class="d" d="M10.500 2h3v20h-3z"/><path class="l" d="M8 8H2M4.500 5.500L2 8l2.500 2.500M16 16h6M19.500 13.500L22 16l-2.500 2.500"/>',
   gate: '<path class="s" d="M6 6h12v15H6z"/><path class="d" d="M2 3h4v18H2zM18 3h4v18h-4z"/><path class="l" d="M12 6v15M6.500 10h11M6.500 17h11"/><circle class="k" cx="10" cy="13.500" r="1"/><circle class="k" cx="14" cy="13.500" r="1"/>',
   barrier: '<path class="s" d="M5 6h14v13H5z"/><path class="d" d="M2 3h3.500v18H2zM18.500 3H22v18h-3.500z"/><path class="l" d="M6 8.500h12M6 12.500h12M6 16.500h12"/>',
   workshop: '<path class="s" d="M2 21V10l6 3v-3l6 3v-3l8 4v7z"/><path class="d" d="M16.500 2l.9 1.600 1.800-.2.3 1.800 1.700.8-.8 1.700.8 1.600-1.700.8-.3 1.800-1.800-.2-.9 1.300-.9-1.300-1.800.2-.3-1.800-1.700-.8.8-1.600-.8-1.700 1.700-.8.300-1.800 1.800.2z"/><circle class="k" cx="16.500" cy="7.500" r="1.800"/><path class="d" d="M5 16h3v2.500H5zM11 16h3v2.500h-3z"/>',

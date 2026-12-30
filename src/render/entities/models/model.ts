@@ -46,6 +46,10 @@ export interface BuildingPose {
   health: number;
   /** How far a gate stands open, 0..1. */
   ajar: number;
+  /** Walls: the side of the walkway, as signs along x and z, or null before there is one. */
+  inwards: { x: number; z: number } | null;
+  /** Walls: somebody stands guard on it. */
+  manned: boolean;
   /** Stable per-entity random 0..1. */
   seed: number;
 }
@@ -59,7 +63,7 @@ export interface HomePose {
 }
 
 export const idlePose = (tier: Tier): BuildingPose => ({
-  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, stage: HEARTH.stages, raising: null, pressing: 0, digging: false, known: {}, links: 0, health: 1, ajar: 0, seed: 0,
+  t: 0, dt: 0, on: 1, fire: 1, tier, overdrive: 0, heading: 0, recoil: 0, barrel: 0, fitting: false, fitProgress: 0, open: 0, walls: [0, 0, 0, 0], home: null, stage: HEARTH.stages, raising: null, pressing: 0, digging: false, known: {}, links: 0, health: 1, ajar: 0, inwards: null, manned: false, seed: 0,
 });
 
 export interface BuildingModel {

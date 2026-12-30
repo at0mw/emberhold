@@ -450,6 +450,10 @@ export function gunOf(state: Learned, kind: BuildingKind): Weapon | undefined {
 export const wallGrade = (state: Learned) => (knows(state, 'platedWalls') ? 2 : knows(state, 'stoneWalls') ? 1 : 0);
 const WALL_STRENGTH = [1, 2.3, 4.6];
 export const WALL_MADE_OF = ['Sharpened timber', 'Stone and iron', 'Steel plate on stone'];
+/** Up on a wall people shoot `reach` tiles further and take this share of a stalker's blows, but lose `fall` health if it goes down under them. */
+export const WALL_TOP = { reach: 2.5, cover: 0.5, fall: 25 };
+/** Walkers are far too heavy, and the unarmed have no business up there. */
+export const climbsWalls = (kind: UnitKind) => kind === 'rifleman' || kind === 'pyro';
 export const isWall = (kind: BuildingKind) => kind === 'wall' || kind === 'gate';
 /** Whether people can walk through it while raiders cannot. */
 export const letsThrough = (kind: BuildingKind) => kind === 'barrier' || kind === 'gate';

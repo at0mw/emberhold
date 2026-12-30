@@ -128,6 +128,8 @@ export interface Unit {
    * them, or null for near the Core. `always`: on duty by day too, and never off working. Walkers always are.
    */
   guard: { post: Vec2 | null; always: boolean };
+  /** The stretch of wall they are standing on top of, if any. */
+  onWall: number | null;
   /** 0..1 while ill, 1 being the worst; null when well. The sick work slowly and get better by resting somewhere warm. */
   sick: number | null;
 }
@@ -168,6 +170,8 @@ export interface Building {
   workerIds: number[];
   /** Synthesisers: turning food and coal into wood, for as long as there is plenty of both. */
   pressing: boolean;
+  /** Walls whose walkway the player moved to the other side: bits SWAPPED_X and SWAPPED_Z in walls.ts. */
+  swapped?: number;
 }
 
 export interface ResourceNode {
@@ -483,6 +487,8 @@ export type Command =
   | { type: 'research'; kind: ResearchKind; on: boolean; next?: boolean }
   /** Hangs a gate in a stretch of wall, or walls one up again. */
   | { type: 'gate'; buildingId: number; on: boolean }
+  /** Moves the walkway of a wall, and of the straight run it is part of, to the other side. */
+  | { type: 'swapSide'; buildingId: number }
   | { type: 'upgradeTier' }
   /** Pays for the next stage of the Great Hearth; people with building work raise it. A great raid comes that night. */
   | { type: 'raiseHearth' }

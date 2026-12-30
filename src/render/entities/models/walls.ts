@@ -1,31 +1,33 @@
-import { isWall, wallGrade } from '../../../shared/config';
+import { wallGrade } from '../../../shared/config';
 import type { GameState } from '../../../shared/types';
+import { EAST_WEST, joinsWalls, linksAt, NORTH_SOUTH, SIDES } from '../../../shared/walls';
 import { LIGHT, Ring } from '../core/fx';
 import type { Part, Pen } from '../core/parts';
 import { C } from '../core/palette';
 import { hash, type Sculpt } from '../core/sculpt';
 import { part, slight, type BuildingModel, type BuildingPose } from './model';
 
-/** The four ways a wall can run on, in the order of the bits of `links`; each a quarter turn from the last. */
-const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-const EAST_WEST = 0b0101, NORTH_SOUTH = 0b1010;
-
 const key = (tx: number, ty: number) => `${tx},${ty}`;
 /** Every tile that walls join on to, with whatever else is about to be one. */
 export function wallTiles(state: Readonly<GameState>, more: Iterable<{ tx: number; ty: number }> = []): Set<string> {
   const tiles = new Set<string>();
-  for (const b of state.buildings.values()) if (isWall(b.kind) || b.kind === 'barrier') tiles.add(key(b.tx, b.ty));
+  for (const b of state.buildings.values()) if (joinsWalls(b.kind)) tiles.add(key(b.tx, b.ty));
   for (const { tx, ty } of more) tiles.add(key(tx, ty));
   return tiles;
 }
-export const linksAt = (tiles: ReadonlySet<string>, tx: number, ty: number): number =>
-  SIDES.reduce((links, [dx, dy], i) => (tiles.has(key(tx + dx, ty + dy)) ? links | (1 << i) : links), 0);
+export const linksOf = (tiles: ReadonlySet<string>, tx: number, ty: number): number => linksAt((x, y) => tiles.has(key(x, y)), tx, ty);
 
 /** Below these shares of its health a wall is cracked, then broken open. */
 const CRACKED = 0.7, BROKEN = 0.35;
 export const woundOf = (health: number): 0 | 1 | 2 => (health < BROKEN ? 2 : health < CRACKED ? 1 : 0);
 
 const LOG = [C.timber, C.plank, C.timberLight, C.timber], STONE = [0x77818c, 0x68727d, 0x858e96, 0x5f6974];
+
+/** Height of the walkway behind a wall: the top of the wall comes to the chest of whoever stands there. */
+export const WALKWAY = 0.78;
+/** How far behind the middle of the wall they stand. */
+const BEHIND = 0.45, SUNK = 0.72;
+export const footholdAt = ({ x, z }: { x: number; z: number }) => ({ x: x * BEHIND, z: z * BEHIND });
 
 /** A sharpened log. */
 const stake = (s: Sculpt, x: number, height: number, i: number, lean = 0): void => {
@@ -95,6 +97,24 @@ const parts: Record<string, Part> = {
     s.box(0.2, 0.03, 0.05, C.ember, { x: 0.32, y: 0.52, glow: 1.4 });
   }),
   'wall.crack2': slight((s) => crack(s, 0.225, C.iron)),
+  // The walkway lies towards +z, its corner piece towards +x and +z.
+  'wall.walk': part((s) => {
+    for (let i = 0; i < 4; i++) s.block(0.99, 0.055, 0.135, LOG[(i * 3) % 4], { y: WALKWAY - 0.03, z: 0.25 + i * 0.145 }, 0.012);
+    s.mirror((side) => {
+      s.cyl(0.045, 0.055, WALKWAY - 0.05, 6, C.timberDark, { x: side * 0.36, y: (WALKWAY - 0.05) / 2, z: 0.66 }).block(0.07, 0.07, 0.62, C.timberDark, { x: side * 0.36, y: WALKWAY - 0.09, z: 0.45 }, 0.012);
+      s.rod([side * 0.36, 0.34, 0.66], [side * 0.36, WALKWAY - 0.1, 0.3], 0.028, C.timberDark, {}, 5);
+    });
+    s.block(0.3, 0.03, 0.12, C.snow, { x: -0.28, y: WALKWAY + 0.005, z: 0.66 }, 0.012);
+  }),
+  'wall.landing': part((s) => {
+    for (let i = 0; i < 4; i++) s.block(0.58, 0.055, 0.135, LOG[(i * 3 + 1) % 4], { x: 0.47, y: WALKWAY - 0.03, z: 0.25 + i * 0.145 }, 0.012);
+    s.cyl(0.05, 0.06, WALKWAY - 0.05, 6, C.timberDark, { x: 0.69, y: (WALKWAY - 0.05) / 2, z: 0.69 });
+    for (const at of [0.3, 0.64]) s.block(0.07, 0.07, 0.56, C.timberDark, { x: at, y: WALKWAY - 0.09, z: 0.47 }, 0.012);
+  }),
+  'wall.ladder': slight((s) => {
+    s.mirror((side) => s.rod([side * 0.13, 0.02, 0.98], [side * 0.13, WALKWAY + 0.14, 0.72], 0.024, C.timberLight, {}, 5));
+    for (let i = 0; i < 4; i++) { const k = 0.16 + i * 0.2; s.rod([-0.13, 0.02 + (WALKWAY + 0.12) * k, 0.98 - 0.26 * k], [0.13, 0.02 + (WALKWAY + 0.12) * k, 0.98 - 0.26 * k], 0.018, C.plank, {}, 5); }
+  }),
   // A gate runs along x between two posts; a leaf hangs from its hinge at the origin towards +x.
   'gate.posts0': part((s) => s.mirror((side) => { s.cyl(0.11, 0.13, 1.8, 8, C.timberDark, { x: side * 0.42, y: 0.9 }).cone(0.12, 0.2, 8, C.timberLight, { x: side * 0.42, y: 1.9 }); s.torus(0.12, 0.028, C.canvas, { x: side * 0.42, y: 1.35, rx: Math.PI / 2 }, 9); })),
   'gate.posts1': part((s) => s.mirror((side) => { s.block(0.24, 1.76, 0.46, STONE[0], { x: side * 0.41, y: 0.88 }, 0.045).block(0.28, 0.1, 0.52, C.iron, { x: side * 0.41, y: 1.8 }, 0.03); for (const y of [0.4, 1.2]) s.block(0.255, 0.07, 0.48, C.iron, { x: side * 0.41, y }, 0.015); })),
@@ -119,13 +139,18 @@ function arms(pen: Pen, links: number, grade: number, wound: number): void {
 export const wallModel: BuildingModel = {
   height: 1.5,
   parts,
-  draw(pen, { links, known, health, seed }) {
+  draw(pen, { links, known, health, seed, inwards, manned }) {
     const grade = wallGrade({ research: { steps: known } }), wound = woundOf(health);
     pen.save();
     if (wound) pen.rotX((seed - 0.5) * 0.12 * wound);
-    if (wound === 2) pen.scale(1, 0.72, 1);
+    if (wound === 2) pen.scale(1, SUNK, 1);
     pen.draw(`wall.post${grade}`).restore();
     arms(pen, links || EAST_WEST, grade, wound);
+    if (!inwards) return;
+    const isCorner = inwards.x !== 0 && inwards.z !== 0;
+    pen.save().rotY(Math.atan2(inwards.x, inwards.z) - (isCorner ? QUARTER / 2 : 0)).draw(isCorner ? 'wall.landing' : 'wall.walk');
+    if (manned && !isCorner) pen.draw('wall.ladder');
+    pen.restore();
   },
 };
 

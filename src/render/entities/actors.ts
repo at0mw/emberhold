@@ -15,6 +15,7 @@ import { enemyModels } from './models/enemies';
 import { DOME_FLOOR, DOME_REACH } from './models/greenhouse';
 import { FLOOR } from './models/habitat';
 import { lookOf } from './models/people';
+import { WALKWAY } from './models/walls';
 import type { Action, UnitModel, UnitPose } from './models/pose';
 import { childScale, unitModels } from './models/units';
 import type { View } from './view';
@@ -54,6 +55,8 @@ export interface ActorView {
   hidden: boolean;
   /** Height of whatever floor they stand on, outside homes. */
   lift: number;
+  /** Eased height of the wall they are up on. */
+  aloft: number;
   dormant: boolean;
   /** How far they are shown from where they stand, to keep them off thin air. */
   asideX: number; asideZ: number;
@@ -139,15 +142,15 @@ export class Actors {
     return best;
   }
 
-  private track(e: { id: number; kind: ActorKind; dormant?: boolean; rank?: Enemy['rank']; person?: Person; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
+  private track(e: { id: number; kind: ActorKind; dormant?: boolean; rank?: Enemy['rank']; person?: Person; onWall?: number | null; x: number; z: number; prevX: number; prevZ: number; heading: number; hp: number }, frame: Frame, state: Readonly<GameState>): ActorView {
     let x = e.prevX + (e.x - e.prevX) * frame.alpha, z = e.prevZ + (e.z - e.prevZ) * frame.alpha;
     let v = this.views.get(e.id);
     const burrow = Burrows.at(state, x, z);
-    if (v) [x, z] = this.stepAside(v, burrow, x, z, frame.dt);
+    if (v) [x, z] = this.stepAside(v, burrow, e.onWall == null ? null : this.buildings.footholdOn(e.onWall), x, z, frame.dt);
     if (!v) {
       const seed = hash(e.id);
       v = {
-        id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
+        id: e.id, kind: e.kind, x, z, heading: e.heading, hp: e.hp, sinceHit: 99, flash: 0, frost: e.dormant ? 0.9 : 0, warm: 0, seen: 0, lift: 0, aloft: 0, dormant: e.dormant ?? false, asideX: 0, asideZ: 0, sunk: 0, lean: 0,
         person: e.person ?? null, maxHp: maxHp(e.kind, e.person ?? null) * RANKS[e.rank ?? 0].hp, top: actorModels[e.kind].height, insideId: null, slot: null, hidden: false, downed: null, sinceWork: 99,
         pose: { t: 0, dt: 0, stride: seed * 6.28, pace: 0, action: 'none', recoil: 0, seed, carrying: null, bright: false, sledge: false, warmth: 1, who: e.person ? lookOf(e.person, e.id) : null, indoors: false, hood: false, growth: 1, slung: false, curl: e.dormant ? 1 : 0, climb: 0, limp: 0, old: 0, frail: false, sick: 0, rank: e.rank ?? 0 },
         looks: '',
@@ -180,9 +183,9 @@ export class Actors {
     return v;
   }
 
-  /** People go round a hole, not over it, whatever the straight line between two ticks says. */
-  private stepAside(v: ActorView, burrow: Vec2 | null, x: number, z: number, dt: number): [number, number] {
-    let wantX = 0, wantZ = 0;
+  /** People on a wall stand on the walkway behind it. They go round a hole, not over it, whatever the straight line between two ticks says. */
+  private stepAside(v: ActorView, burrow: Vec2 | null, foothold: Vec2 | null, x: number, z: number, dt: number): [number, number] {
+    let wantX = foothold?.x ?? 0, wantZ = foothold?.z ?? 0;
     if (burrow) {
       const dx = x - burrow.x, dz = z - burrow.z, d = Math.hypot(dx, dz), edge = LIP + 0.12;
       if (d < edge) {
@@ -228,6 +231,8 @@ export class Actors {
     const dome = home ? null : this.buildings.domeAt(v.x, v.z);
     // Up the step at the door.
     v.lift = dome ? DOME_FLOOR * Math.min(1, (DOME_REACH - Math.hypot(v.x - dome.x, v.z - dome.z)) * 5) : v.lift;
+    v.aloft = damp(v.aloft, u.onWall === null ? 0 : WALKWAY, 9, pose.dt);
+    if (v.aloft > 0.01) v.lift += v.aloft;
     v.downed = u.activity === 'downed' ? u.downed ?? 0 : null;
     v.person = u.person;
     v.maxHp = maxHp(u.kind, u.person);

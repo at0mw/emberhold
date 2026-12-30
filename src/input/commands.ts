@@ -200,6 +200,12 @@ export function commandsFor(controller: Controller): CommandSpec[] {
       facts: [], cost, missing: missingFor(state.stock, cost), locked: unfinished, active: false,
       run: () => { if (controller.send({ type: 'gate', buildingId: building.id, on: !isGate })) playSfx('click'); },
     });
+    if (!isGate) commands.push({
+      id: 'swapSide', slot: 1, hotkey: digitKey('2'), icon: 'swap', label: 'Swap side',
+      description: 'Moves the walkway to the other side of this straight run, as far as a gate or the next corner. Guards climb up and down on that side.',
+      facts: ['Free, and done at once'], missing: [], locked: null, active: false,
+      run: () => { if (controller.send({ type: 'swapSide', buildingId: building.id })) playSfx('click'); },
+    });
   }
   if (building.kind !== 'core') {
     const armed = controller.demolishArmed === building.id;

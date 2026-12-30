@@ -20,7 +20,7 @@ Git does not carry games in progress: they live in the browser, separately for e
 On 30 December 2026: stage three, the Mine, the first part of research and the first part of walls are finished, with no work half done.
 
 - **Next:** let the owner try the walls and the Study, then the rest of round nine: more lines of research and the five ages.
-- **Last checks**, on a Mac: all 248 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. No raid on a wall has been watched by eye.
+- **Last checks**, on a Mac: all 258 tests and the production build. Walls were dragged out, closed with a gate, damaged and rebuilt in all three materials in a real browser, in a staged situation only. Five husks were watched attacking a manned wall; no whole raid has been.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
 ## Working rules from the owner
@@ -48,7 +48,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 1. **Stage one: endless hold.** Done: endless and peaceful, seasons, happenings, ageing, goals, Great Hearth, spring, deposits that run out, upkeep, drums, speed keys, save export and import, buildings that change with the age.
 2. **Stage two: living woods** (PLAN rounds three and four). Done: regrowth, replanting, felling areas, the Arboretum and Synthesiser, and woods that people and raiders can walk through and hide in. Rules in `src/sim/woods.ts` and `src/sim/domes.ts`, numbers in `WOODS` and `ARBORETUM`.
 3. **Stage three: what lies below** (PLAN round five). Done: quests, collapsing burrows, the Hollow King, and the choice to seal the burrows or leave them open. Rules in `src/sim/below.ts` and `src/sim/quests.ts`, numbers in `BURROWS.collapse`, `answerOn`, `DEEP` and `QUEST`.
-4. **Stage four: walls** (PLAN round seven). First part done; left are braces, heated faces and perhaps guards on top. Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
+4. **Stage four: walls** (PLAN round seven). First part done; left are braces and heated faces. Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
 7. **Stage seven: research and five ages** (PLAN round nine). First part done: the Study, learning and four lines. The rest is to do. Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research.
@@ -131,6 +131,17 @@ Walls, 48 raided games each to day 15. The finished timber ring was a gift on da
 | 10 tiles out | 13 tiles out | 7 | 3.5 |
 
 A few games either way are noise. Doubling the wall's health changed nothing that could be told from it. The walled-in style (`bunker`), 24 games each: all lost by day 35, behind barriers or behind walls.
+
+Guards on top of the wall against the same guards on the ground, the same 48 maps:
+
+| Cannons, wall | Guards | Lost | Deaths a game | Buildings lost a game |
+|---|---|---|---|---|
+| 7.5 and 10 tiles out | on the ground | 3 | 3.2 | 6.9 |
+| 7.5 and 10 tiles out | on top | 6 | 2.0 | 5.9 |
+| 10 and 13 tiles out | on the ground | 6 | 2.8 | 3.5 |
+| 10 and 13 tiles out | on top | 8 | 3.4 | 2.7 |
+
+Fewer buildings lost, and fewer deaths behind the nearer wall, but no holds saved. Before guards came down for raiders inside the walls it was 20 lost instead of 6 with the wall at 13: that rule matters.
 
 ## Not tuned or not checked
 - **Walls:** stone and plate have hardly been measured, only timber. More people died with a wall than without, mostly those the bot itself sends out while raiders stand at the gate.

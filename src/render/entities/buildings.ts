@@ -2,6 +2,7 @@ import { BUILDINGS, knows, isWall, buildingHp, wallGrade } from '../../shared/co
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GameState, ResearchKind, Tier, Unit, Vec2 } from '../../shared/types';
 import type { Frame } from '../../shared/view';
+import { walkwaySide } from '../../shared/walls';
 import { damp, dampAngle, warmthAt } from './climate';
 import { emitCount, LIGHT, Shape, type Fx } from './core/fx';
 import { defaultLook, UNCUT, type Pen } from './core/parts';
@@ -15,7 +16,7 @@ import { hearthHeight } from './models/hearth';
 import { WALL_ANGLES } from './models/habitat';
 import { idlePose, type BuildingPose, type HomePose } from './models/model';
 import { coatColour } from './models/people';
-import { linksAt, wallTiles, woundOf } from './models/walls';
+import { footholdAt, linksOf, wallTiles, woundOf } from './models/walls';
 import { fireIn, gutter } from '../embers';
 import type { Upgrade } from '../upgrade';
 import type { View } from './view';
@@ -79,6 +80,8 @@ export class Buildings {
   private tier: Tier | null = null;
   /** Tiles that walls run on to. */
   private joins: ReadonlySet<string> = new Set();
+  /** Walls with somebody up on them. */
+  private manned: ReadonlySet<number | null> = new Set();
 
   constructor(private pen: Pen, private fx: Fx, private effects: Effects, private upgrade: Upgrade) {}
 
@@ -92,6 +95,7 @@ export class Buildings {
     }
     const overdrive = state.powers.overdrive.active > 0 ? 1 : 0;
     this.joins = wallTiles(state);
+    this.manned = new Set([...state.units.values()].map((u) => u.onWall));
     for (const b of state.buildings.values()) {
       const v = this.track(b, state, frame, overdrive);
       this.look(b, v, state, session, view);
@@ -106,6 +110,12 @@ export class Buildings {
       this.falling.push({ view: v, age: 0 });
     }
     this.drawFalling(frame);
+  }
+
+  /** Where on the walkway of a wall people stand, from the middle of it. */
+  footholdOn(id: number): Vec2 | null {
+    const inwards = this.views.get(id)?.pose.inwards;
+    return inwards ? footholdAt(inwards) : null;
   }
 
   /** Turret closest to a point: matches 'shot' events to their gun. */
@@ -190,7 +200,9 @@ export class Buildings {
       const health = b.hp / buildingHp(state, b.kind);
       if (built && v.built && woundOf(health) > woundOf(p.health)) this.effects.crumble(v, wallGrade(state));
       p.health = built ? health : 1;
-      p.links = linksAt(this.joins, b.tx, b.ty);
+      p.links = linksOf(this.joins, b.tx, b.ty);
+      p.inwards = built && b.kind === 'wall' ? walkwaySide(b, p.links) : null;
+      p.manned = this.manned.has(b.id);
       if (b.kind === 'gate') p.ajar = damp(p.ajar, isAnyoneAt(state, v) ? 1 : 0, 7, dt);
     }
     p.heading = dampAngle(p.heading, b.heading, 14, dt);

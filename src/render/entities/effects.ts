@@ -16,12 +16,15 @@ const SOOT: RGB = [0.05, 0.045, 0.05];
 
 interface P3 { x: number; y: number; z: number }
 
+/** Which barrel fired, where it points, and how far up a wall the shooter stands. */
+export interface Shot { barrel: number; heading: number; aloft: number; at?: Vec2 }
+
 /** One-shot visual events, composed from particles, decals, beams and debris. */
 export class Effects {
   constructor(private fx: Fx, private debris: Debris) {}
 
   /** `locate` finds a unit for events that carry no position. */
-  handle(event: GameEvent, shot: { barrel: number; heading: number }, locate: (unitId: number) => Vec2 | null): void {
+  handle(event: GameEvent, shot: Shot, locate: (unitId: number) => Vec2 | null): void {
     switch (event.type) {
       case 'shot': return this.shot(event.from, event.to, event.shooter, shot);
       case 'melee': return this.melee(event.at);
@@ -71,12 +74,14 @@ export class Effects {
 
   // --- weapons ---
 
-  private shot(from: Vec2, to: Vec2, shooter: UnitKind | 'turret', { barrel, heading }: { barrel: number; heading: number }): void {
+  private shot(from: Vec2, to: Vec2, shooter: UnitKind | 'turret', { barrel, heading, aloft, at }: Shot): void {
+    // Up on a wall they stand a little behind it.
+    if (at) from = at;
     const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1;
     const fx = dx / d, fz = dz / d;
     // Local +x of a figure facing the target.
-    const muzzle = (forward: number, side: number, y: number): P3 => ({ x: from.x + fx * forward + fz * side, y, z: from.z + fz * forward - fx * side });
-    if (shooter === 'pyro') return this.flame(muzzle(0.92, -0.14, 0.68), to, d);
+    const muzzle = (forward: number, side: number, y: number): P3 => ({ x: from.x + fx * forward + fz * side, y: y + aloft, z: from.z + fz * forward - fx * side });
+    if (shooter === 'pyro') return this.flame(muzzle(0.92, -0.14, 0.68), to, d, aloft);
     const end = { x: to.x, y: 0.65, z: to.z };
     if (shooter === 'turret') {
       const h = { x: Math.sin(heading), z: Math.cos(heading) }, side = (barrel ? 1 : -1) * MUZZLE.x;
@@ -136,7 +141,7 @@ export class Effects {
     this.fx.spawn({ ...p, vy: 0.4, life: 0.45, size: 0.18, grow: 2.4, color: SNOW, alpha: 0.5, matter: 1, shape: Shape.Smoke });
   }
 
-  private flame(m: P3, to: Vec2, d: number): void {
+  private flame(m: P3, to: Vec2, d: number, aloft: number): void {
     const dx = (to.x - m.x), dz = (to.z - m.z);
     // Emitted over the weapon's cooldown so that repeated shots merge into one roaring jet.
     let last = 0;
@@ -144,7 +149,7 @@ export class Effects {
       const n = Math.ceil((k - last) * 34); last = k;
       for (let i = 0; i < n; i++) {
         const life = 0.32 + Math.random() * 0.14, v = 1.12 / life, j = 0.5 * d;
-        this.fx.spawn({ ...m, vx: dx * v + (Math.random() - 0.5) * j, vz: dz * v + (Math.random() - 0.5) * j, vy: (Math.random() - 0.35) * 1.1, life, size: 0.13, grow: 4.4, color: LIGHT.amber, fade: [1.1, 0.16, 0.015], alpha: 0.6, shape: Shape.Flame, gravity: -1.2, spin: 5, drag: 0.6 });
+        this.fx.spawn({ ...m, vx: dx * v + (Math.random() - 0.5) * j, vz: dz * v + (Math.random() - 0.5) * j, vy: (Math.random() - 0.35) * 1.1 - aloft * v, life, size: 0.13, grow: 4.4, color: LIGHT.amber, fade: [1.1, 0.16, 0.015], alpha: 0.6, shape: Shape.Flame, gravity: -1.2, spin: 5, drag: 0.6 });
       }
       this.fx.glow(m.x + dx * 0.5, 0.7, m.z + dz * 0.5, 1.4, LIGHT.ember, 0.18);
       this.fx.decal(Ring.Pool, m.x + dx * 0.7, m.z + dz * 0.7, 1.9, LIGHT.ember, 0.25);

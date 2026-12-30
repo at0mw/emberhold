@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, buildingHp, ENEMIES } from '../src/shared/config';
+import { BUILDINGS, buildingHp, ENEMIES, UNITS, WALL_TOP } from '../src/shared/config';
 import type { Building } from '../src/shared/types';
 import { restoreSimulation } from '../src/sim';
 import { tileAt } from '../src/sim/geometry';
 import { wallToMan } from '../src/sim/barriers';
 import { strengthOf } from '../src/sim/raids';
-import { addBuilding, createWorld, spawnEnemy, type SimUnit, type World } from '../src/sim/world';
+import { hurtBuilding, addBuilding, changeKind, createWorld, spawnEnemy, type SimUnit, type World } from '../src/sim/world';
 import { updateEnemies } from '../src/sim/enemies';
 import { placeRefusal } from '../src/sim/construction';
-import { gatesAmong, rehang, wallOrGate } from '../src/sim/walls';
+import { gatesAmong, rehang, sideOf, swapSide, wallOrGate } from '../src/sim/walls';
 import { attach, CENTRE, harness, onlyDo, type Harness } from './helpers';
 
 const MID = Math.floor(CENTRE);
@@ -248,5 +248,174 @@ describe('gates', () => {
     h.run(20);
     again.run(20);
     expect(again.sim.save()).toBe(h.sim.save());
+  });
+});
+
+/** A finished ring, and so many riflemen ordered up on the stretch north of the Core. */
+const manned = (soldiers = 1) => {
+  const h = clearing();
+  wallUp(h, free(h, ring(9)));
+  const guards = [...h.state.units.values()].filter((u) => u.kind === 'worker').slice(0, soldiers) as SimUnit[];
+  for (const u of guards) changeKind(u, 'rifleman');
+  const wall = h.buildings('wall').sort((a, b) => Math.hypot(a.tx - MID, a.ty - MID + 9) - Math.hypot(b.tx - MID, b.ty - MID + 9))[0];
+  const order = h.sim.dispatch({ type: 'interact', unitIds: guards.map((u) => u.id), targetId: wall.id });
+  return { h, guards, wall, order };
+};
+const warm = (h: Harness) => { for (const u of h.state.units.values()) u.warmth = 100; };
+const isInside = (u: SimUnit) => Math.max(Math.abs(u.x - CENTRE), Math.abs(u.z - CENTRE)) < 9;
+
+describe('guards on top of a wall', () => {
+  it('climb up, one to a stretch, and stay there', () => {
+    const { h, guards, wall, order } = manned(3);
+    expect(order.ok).toBe(true);
+    h.run(20, () => { warm(h); return false; });
+    const perches = guards.map((u) => u.onWall);
+    expect(perches).toContain(wall.id);
+    expect(new Set(perches).size).toBe(3);
+    for (const u of guards) {
+      const on = h.state.buildings.get(u.onWall!)!;
+      expect(on.kind).toBe('wall');
+      expect(Math.hypot(u.x - on.tx - 0.5, u.z - on.ty - 0.5)).toBeLessThan(0.01);
+      expect(u.guard.post).toEqual({ x: on.tx + 0.5, z: on.ty + 0.5 });
+    }
+  });
+
+  it('come down on the inside when sent somewhere else', () => {
+    const { h, guards: [guard] } = manned();
+    h.run(20, () => { warm(h); return guard.onWall !== null; });
+    h.run(1);
+    h.sim.dispatch({ type: 'move', unitIds: [guard.id], x: CENTRE, z: CENTRE - 6 });
+    h.run(0.1);
+    expect(guard.onWall).toBeNull();
+    h.run(8, () => { warm(h); return false; });
+    expect(isInside(guard)).toBe(true);
+    expect(Math.hypot(guard.x - CENTRE, guard.z - CENTRE + 6)).toBeLessThan(1.5);
+  });
+
+  it('shoot further from up there', () => {
+    const { h, guards: [guard] } = manned();
+    h.state.nodes.clear();
+    h.run(20, () => { warm(h); return guard.onWall !== null; });
+    h.run(1);
+    const far = UNITS.rifleman.weapon!.range + ENEMIES.husk.radius + WALL_TOP.reach - 0.5;
+    const husk = spawnEnemy(snow(), 'husk', { x: guard.x, z: guard.z - far });
+    Object.assign(husk, { id: 999999, speed: 0 });
+    h.state.enemies.set(husk.id, husk);
+    const { x, z } = guard;
+    h.run(3);
+    expect(husk.hp).toBeLessThan(ENEMIES.husk.hp);
+    expect({ x: guard.x, z: guard.z }).toEqual({ x, z });
+    // A little further still, and they hold their fire rather than climb down after it.
+    Object.assign(husk, { hp: ENEMIES.husk.hp, z: guard.z - far - 1 });
+    h.run(3);
+    expect(husk.hp).toBe(ENEMIES.husk.hp);
+    expect(guard.onWall).not.toBeNull();
+  });
+
+  it('come down for whatever has got in behind them, and go back up', () => {
+    const { h, guards: [guard] } = manned();
+    h.state.nodes.clear();
+    h.run(20, () => { warm(h); return guard.onWall !== null; });
+    h.run(1);
+    const perch = guard.onWall, husk = spawnEnemy(snow(), 'husk', { x: CENTRE + 6.5, z: CENTRE + 2 });
+    Object.assign(husk, { id: 999999, speed: 0 });
+    h.state.enemies.set(husk.id, husk);
+    h.run(20, () => { warm(h); return !h.state.enemies.has(husk.id); });
+    expect(h.state.enemies.has(husk.id)).toBe(false);
+    expect(guard.onWall).toBeNull();
+    expect(isInside(guard)).toBe(true);
+    h.run(20, () => { warm(h); return guard.onWall !== null; });
+    expect(guard.onWall).toBe(perch);
+  });
+
+  it('have husks claw at the wall under them, and stalkers at themselves', () => {
+    const under = (kind: 'husk' | 'stalker') => {
+      const { h, guards: [guard], wall } = manned();
+      h.run(20, () => { warm(h); return guard.onWall !== null; });
+      h.run(1);
+      const w = snow(), up = addBuilding(w, 'wall', 30, 30, true);
+      addBuilding(w, 'core', MID, MID, true);
+      const u = { ...guard, x: 30.5, z: 30.5, onWall: up.id };
+      w.state.units.set(u.id, u);
+      const e = spawnEnemy(w, kind, { x: 30.5, z: 29.6 });
+      Object.assign(e, { targetUnit: u.id, aggroUntil: 1000 });
+      for (let tick = 0; tick < 60; tick++) { w.state.time += 0.05; updateEnemies(w, tick); }
+      expect(wall.kind).toBe('wall');
+      return { person: guard.hp - u.hp, wall: BUILDINGS.wall.hp - up.hp };
+    };
+    expect(under('husk')).toMatchObject({ person: 0 });
+    expect(under('husk').wall).toBeGreaterThan(0);
+    expect(under('stalker').person).toBeGreaterThan(0);
+  });
+
+  it('are hurt but not lost when it falls, and nobody is hurt when it is taken down', () => {
+    const w = snow(), core = addBuilding(w, 'core', MID, MID, true), wall = addBuilding(w, 'wall', 30, 30, true);
+    const { guards: [guard] } = manned();
+    const u = { ...guard, x: 30.5, z: 30.5, onWall: wall.id as number | null, hp: 80, targetId: null };
+    w.state.units.set(u.id, u);
+    const husk = spawnEnemy(w, 'husk', { x: 30.5, z: 29.6 });
+    Object.assign(husk, { targetUnit: u.id, aggroUntil: 1000 });
+    wall.hp = 1;
+    updateEnemies(w, 1);
+    expect(w.state.buildings.has(wall.id)).toBe(false);
+    expect(u.onWall).toBeNull();
+    expect(u.hp).toBeLessThan(80);
+    expect(u.hp).toBeGreaterThan(40);
+    expect(core.hp).toBe(BUILDINGS.core.hp);
+    const other = addBuilding(w, 'wall', 40, 40, true);
+    Object.assign(u, { onWall: other.id, hp: 80 });
+    hurtBuilding(w, other, 1e9);
+    expect(u.onWall).toBeNull();
+    expect(u.hp).toBe(80);
+  });
+
+  it('come back out of a save where they were', () => {
+    const { h, guards } = manned(2);
+    h.run(20, () => { warm(h); return guards.every((u) => u.onWall !== null); });
+    const again = attach(restoreSimulation(h.sim.save())!);
+    h.run(10);
+    again.run(10);
+    expect(again.sim.save()).toBe(h.sim.save());
+  });
+});
+
+describe('the walkway', () => {
+  it('is on the side of the hold, and swaps along a straight run as far as the corners', () => {
+    // North of the Core, so the hold lies towards +z.
+    const w = snow(), walls = box(MID, MID - 20, 3).map(({ tx, ty }) => addBuilding(w, 'wall', tx, ty, true));
+    const at = (tx: number, ty: number) => walls.find((b) => b.tx === tx && b.ty === ty)!;
+    const near = at(MID, MID - 17), far = at(MID, MID - 23), corner = at(MID + 3, MID - 17), east = at(MID + 3, MID - 20);
+    expect(sideOf(w, near)).toEqual({ x: 0, z: 1 });
+    expect(sideOf(w, far)).toEqual({ x: 0, z: 1 });
+    // Its guess is wrong for the stretch nearest home: that is outside the ring.
+    expect(swapSide(w, near)).toBeNull();
+    for (let x = MID - 2; x <= MID + 2; x++) expect(sideOf(w, at(x, MID - 17))).toEqual({ x: 0, z: -1 });
+    expect(sideOf(w, corner).z).toBe(-1);
+    expect(sideOf(w, far)).toEqual({ x: 0, z: 1 });
+    expect(sideOf(w, east)).toEqual({ x: -1, z: 0 });
+    swapSide(w, near);
+    expect(walls.every((b) => !b.swapped)).toBe(true);
+  });
+
+  it('stays on its side where a run is mended or added to, and stops at a gate', () => {
+    const w = snow(), row = [0, 1, 2, 3, 4].map((i) => addBuilding(w, i === 3 ? 'gate' : 'wall', 30 + i, 30, true));
+    swapSide(w, row[0]);
+    expect(row.map((b) => Boolean(b.swapped))).toEqual([true, true, true, false, false]);
+    expect(sideOf(w, addBuilding(w, 'wall', 29, 30, true))).toEqual(sideOf(w, row[0]));
+    expect(swapSide(w, row[3])).toMatch(/Only a wall/);
+  });
+
+  it('is where guards climb down', () => {
+    const down = (swap: boolean) => {
+      const { h, guards: [guard], wall } = manned();
+      h.run(20, () => { warm(h); return guard.onWall !== null; });
+      if (swap) expect(h.sim.dispatch({ type: 'swapSide', buildingId: wall.id }).ok).toBe(true);
+      h.run(1);
+      h.sim.dispatch({ type: 'move', unitIds: [guard.id], x: CENTRE, z: CENTRE - 5 });
+      h.run(0.4);
+      return guard.z - wall.ty - 0.5;
+    };
+    expect(down(false)).toBeGreaterThan(0);
+    expect(down(true)).toBeLessThan(0);
   });
 });

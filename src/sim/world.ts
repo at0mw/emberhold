@@ -1,4 +1,4 @@
-import { occupancyOf } from './walls';
+import { matchSide, occupancyOf } from './walls';
 import { BUILDINGS, EMBERS, ENEMIES, MAP_SIZE, NODES, RANKS, START_STOCK, TICK_RATE, UNITS, MAX_POPULATION, buildingHp } from '../shared/config';
 import type {
   Building, BuildingKind, Burrow, Cost, DeepState, Enemy, EnemyKind, Fallen, GameEvent, GameState, NodeKind, Outfit, Person, ResourceKind,
@@ -298,7 +298,7 @@ export function addPerson(w: World, person: Person, kind: UnitKind, at: Vec2, id
     memories: [], mourningUntil: 0, children: 0, expecting: 0, playAt: 0,
     freeKit: false, lookedFrom: -1,
     thinkAt: 0, jobSince: 0, called: null, hideUntil: 0, onWatch: false, reported: 0, alarm: null, abed: false, immuneUntil: 0, wed: false,
-    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, sick: null,
+    priorities: naturalPriorities(person), job: null, waiting: false, guard: { post: null, always: false }, onWall: null, sick: null,
   };
   w.state.units.set(unit.id, unit);
   w.state.population = w.state.units.size;
@@ -344,6 +344,7 @@ export function addBuilding(w: World, kind: BuildingKind, tx: number, ty: number
   const rect = footprint(kind, tx, ty);
   clearGrowth(w, rect);
   w.nav.occupy(rect, building.id, occupancyOf(kind));
+  matchSide(w, building);
   dropPlansOn(w, rect);
   w.heatDirty = true;
   w.comfort.clear();
@@ -356,6 +357,7 @@ export function removeBuilding(w: World, b: SimBuilding) {
   for (const u of w.state.units.values()) {
     if (u.person.homeId === b.id) { u.person.homeId = null; u.housing = 'auto'; }
     if (u.shelterId === b.id) leaveShelter(u);
+    if (u.onWall === b.id) u.onWall = null;
   }
   w.state.buildings.delete(b.id);
   w.nav.release(buildingRect(b));

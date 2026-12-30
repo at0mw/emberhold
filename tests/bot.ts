@@ -1,4 +1,4 @@
-import { buildingHp, BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
+import { buildingHp, climbsWalls, BUILDINGS, HEARTH, MAP_SIZE, MAX_POPULATION, NODES, PAVING, POD, RESEARCH, TIERS, UNITS } from '../src/shared/config';
 import type { BuildingKind, Candidate, Cost, NodeKind, Outfit, Person, ResearchKind, ResourceKind, Site, Unit, Vec2 } from '../src/shared/types';
 import { CENTRE, findSpot, type Harness } from './helpers';
 
@@ -40,12 +40,14 @@ export interface BotStyle {
   studies?: 'blastShells' | 'piercingBolts';
   /** Puts a solid wall round everything, gates in all four sides; in a bunker, walls instead of barriers. */
   walls?: boolean;
+  /** Posts whoever can climb on top of the wall that faces the raid. */
+  onWalls?: boolean;
   /** How far out the first cannons stand. */
   gunsAt?: number;
 }
 
 /** Plays through the public command interface only, thinking once per second like a steady human. */
-export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION, studies, walls: walled = false, gunsAt = 7.5 }: BotStyle = {}) {
+export function createBot(h: Harness, { comfort = true, explore, handsOff = false, dayWork = true, settled = false, careless = false, bunker = false, most = MAX_POPULATION, studies, walls: walled = false, onWalls = false, gunsAt = 7.5 }: BotStyle = {}) {
   const { sim, state } = h;
 
   const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -437,11 +439,25 @@ export function createBot(h: Harness, { comfort = true, explore, handsOff = fals
     const threat = enemies.sort((a, b) => fromHold(a) - fromHold(b))[0];
     // Behind the wall and staying there.
     const post = bunker ? guardPoint(3.5) : threat && fromHold(threat) < 11 ? threat : guardPoint(6);
+    const climbers = onWalls ? soldiers().filter((u) => climbsWalls(u.kind)) : [];
+    // Something has got in: everybody down.
+    const isIn = threat !== undefined && fromHold(threat) < 9;
+    if (climbers.length > 0 && !isIn && (threat || state.weather.isNight)) {
+      const facing = threat ?? guardPoint(12);
+      const wall = h.buildings('wall').filter((b) => b.progress >= 1).sort((a, b) => distance({ x: a.tx, z: a.ty }, facing) - distance({ x: b.tx, z: b.ty }, facing))[0];
+      const elsewhere = wall ? climbers.filter((u) => u.activity !== 'attacking' && (!u.guard.post || distance(u.guard.post, { x: wall.tx, z: wall.ty }) > 7)).map((u) => u.id) : [];
+      if (elsewhere.length > 0) sim.dispatch({ type: 'interact', unitIds: elsewhere, targetId: wall.id });
+      if (wall) return flare();
+    }
     const away = soldiers().filter((u) => u.activity === 'idle' && distance(u, post) > 6).map((u) => u.id);
     if (away.length > 0) sim.dispatch({ type: 'move', unitIds: away, x: post.x, z: post.z, attackMove: !bunker });
-    if (threat && state.tier > 1 && state.powers.flare.cooldown === 0) {
-      const packed = enemies.map((e) => ({ e, n: enemies.filter((o) => distance(e, o) < 5).length })).sort((a, b) => b.n - a.n)[0];
-      if (packed.n >= 4) sim.dispatch({ type: 'power', power: 'flare', x: packed.e.x, z: packed.e.z });
+    flare();
+
+    function flare() {
+      if (threat && state.tier > 1 && state.powers.flare.cooldown === 0) {
+        const packed = enemies.map((e) => ({ e, n: enemies.filter((o) => distance(e, o) < 5).length })).sort((a, b) => b.n - a.n)[0];
+        if (packed.n >= 4) sim.dispatch({ type: 'power', power: 'flare', x: packed.e.x, z: packed.e.z });
+      }
     }
   }
 

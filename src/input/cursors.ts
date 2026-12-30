@@ -20,6 +20,7 @@ export const CURSORS = {
   home: cursor(badge('<path d="M16 23l6.500-6 6.500 6M18.500 22v7h8v-7"/>', '#ffc46b'), 4, 3, 'pointer'),
   search: cursor(badge('<circle cx="22" cy="21" r="4.500"/><path d="M25.500 24.500l4 4.500"/>', '#9fd6ff'), 4, 3, 'pointer'),
   explore: cursor(badge('<path d="M23 15v13M16.500 21.500h13M19 17.500l8 8M27 17.500l-8 8"/>', '#9fd6ff'), 4, 3, 'pointer'),
+  guard: cursor(badge('<path d="M23 15l6 2v5c0 4-3 6-6 7.500-3-1.500-6-3.500-6-7.500v-5z"/>', '#ffc46b'), 4, 3, 'pointer'),
   drag: 'grabbing',
   none: 'none',
 } as const;

@@ -1,4 +1,4 @@
-import { BARRIER, ENEMIES, RANKS, isWall } from '../shared/config';
+import { BARRIER, ENEMIES, RANKS, WALL_TOP, isWall } from '../shared/config';
 import type { BuildingKind, EnemyKind } from '../shared/types';
 import { kingGone } from './below';
 import { climb } from './burrows';
@@ -78,12 +78,21 @@ function lookForPrey(w: World, e: SimEnemy) {
 
 function hunt(w: World, e: SimEnemy, prey: SimUnit) {
   const { weapon } = ENEMIES[e.kind];
+  // Only stalkers can get up at somebody on a wall. The rest bring it down.
+  const wall = prey.onWall === null || e.kind === 'stalker' ? undefined : w.state.buildings.get(prey.onWall);
+  if (wall) {
+    if (canStrike(e, wall)) {
+      clearGoal(e);
+      strikeBuilding(w, e, wall);
+    } else if (!smashObstacle(w, e)) setGoal(w, e, { rect: buildingRect(wall) });
+    return;
+  }
   if (distance(e, prey) - e.radius - prey.radius <= weapon.range) {
     clearGoal(e);
     faceToward(e, prey);
     if (strike(e, weapon.cooldown)) {
       w.events.push({ type: 'melee', at: { x: prey.x, z: prey.z } });
-      hurtUnit(w, prey, weapon.damage * RANKS[e.rank].damage * blowTo(w, prey));
+      hurtUnit(w, prey, weapon.damage * RANKS[e.rank].damage * blowTo(w, prey) * (prey.onWall === null ? 1 : WALL_TOP.cover));
     }
     return;
   }
@@ -183,7 +192,9 @@ function strikeBuilding(w: World, e: SimEnemy, b: SimBuilding) {
     type: 'melee',
     at: { x: Math.max(rect.x0, Math.min(rect.x1 + 1, e.x)), z: Math.max(rect.y0, Math.min(rect.y1 + 1, e.z)) },
   });
+  const above = isWall(b.kind) ? [...w.state.units.values()].filter((u) => u.onWall === b.id) : [];
   hurtBuilding(w, b, weapon.damage * RANKS[e.rank].damage * siege);
+  if (b.hp <= 0) for (const u of above) hurtUnit(w, u, WALL_TOP.fall);
   if (b.kind === 'barrier' && b.progress >= 1 && e.hp > healthOf(e) * BARRIER.burnFloor) hurtEnemy(w, e, BARRIER.burn);
   if (b.kind === 'core' && b.operational) hurtEnemy(w, e, CORE_BURN);
 }

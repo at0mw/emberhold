@@ -1,8 +1,9 @@
-import { BUILDINGS, buildingHp, isWall, letsThrough } from '../shared/config';
-import type { BuildingKind } from '../shared/types';
-import { buildingRect, eachTile, footprint, tileIndex, type TileRect } from './geometry';
+import { BUILDINGS, buildingHp, climbsWalls, isWall, letsThrough } from '../shared/config';
+import type { BuildingKind, Vec2 } from '../shared/types';
+import { buildingCentre, buildingRect, distance, eachTile, footprint, inBounds, tileAt, tileIndex, type TileRect } from './geometry';
+import { EAST_WEST, joinsWalls, linksAt, NORTH_SOUTH, SWAPPED_X, SWAPPED_Z, walkwaySide } from '../shared/walls';
 import type { Occupancy } from './nav';
-import { credit, type SimBuilding, type World } from './world';
+import { credit, type SimBuilding, type SimUnit, type World } from './world';
 
 export const occupancyOf = (kind: BuildingKind): Occupancy => (kind === 'barrier' || kind === 'gate' || kind === 'wall' ? kind : 'building');
 
@@ -57,6 +58,7 @@ export function rehang(w: World, b: SimBuilding, asGate: boolean): string | null
   b.progress = HALF_DONE;
   b.hp = buildingHp(w.state, kind) * health * HALF_DONE;
   w.nav.occupy(rect, b.id, kind);
+  for (const u of w.state.units.values()) if (u.onWall === b.id) u.onWall = null;
   return null;
 }
 
@@ -66,4 +68,72 @@ export function strengthen(w: World, learn: () => void) {
   const health = walls.map((b) => b.hp / buildingHp(w.state, b.kind));
   learn();
   walls.forEach((b, i) => { b.hp = buildingHp(w.state, b.kind) * health[i]; });
+}
+
+const wallAt = (w: World, tx: number, ty: number) => (inBounds(tx, ty) ? w.state.buildings.get(w.nav.occupantAt(tileIndex(tx, ty))) : undefined);
+const linksFrom = (w: World, { tx, ty }: SimBuilding) => linksAt((x, y) => { const b = wallAt(w, x, y); return b !== undefined && joinsWalls(b.kind); }, tx, ty);
+export const sideOf = (w: World, b: SimBuilding) => walkwaySide(b, linksFrom(w, b));
+
+/** Moves the walkway to the other side along the whole straight run, as far as a gate or the next corner. */
+export function swapSide(w: World, b: SimBuilding): string | null {
+  if (b.kind !== 'wall') return 'Only a wall has a walkway';
+  const side = sideOf(w, b);
+  // Its side along z belongs to the run along x, and the other way round. A corner is part of both.
+  if (side.z !== 0) turn(w, b, 1, 0, SWAPPED_Z);
+  if (side.x !== 0) turn(w, b, 0, 1, SWAPPED_X);
+  return null;
+}
+
+function turn(w: World, b: SimBuilding, dx: number, dy: number, bit: number) {
+  const run = [b], across = dx ? NORTH_SOUTH : EAST_WEST;
+  for (const way of [1, -1]) {
+    for (let i = way; ; i += way) {
+      const next = wallAt(w, b.tx + dx * i, b.ty + dy * i);
+      if (next?.kind !== 'wall') break;
+      run.push(next);
+      if (linksFrom(w, next) & across) break;
+    }
+  }
+  const swapped = (b.swapped ?? 0) ^ bit;
+  for (const o of run) o.swapped = ((o.swapped ?? 0) & ~bit) | (swapped & bit);
+}
+
+/** A stretch added to a run has its walkway on the same side as the rest. */
+export function matchSide(w: World, b: SimBuilding) {
+  if (!isWall(b.kind)) return;
+  const beside = (dx: number, dy: number) => [1, -1].map((way) => wallAt(w, b.tx + dx * way, b.ty + dy * way)).find((o) => o && isWall(o.kind))?.swapped ?? 0;
+  const swapped = (beside(1, 0) & SWAPPED_Z) | (beside(0, 1) & SWAPPED_X);
+  if (swapped) b.swapped = swapped;
+}
+
+/** The finished wall at a guard's post, unless somebody else is up there already. */
+export function perchAt(w: World, u: SimUnit, post: Vec2): SimBuilding | null {
+  if (!climbsWalls(u.kind)) return null;
+  const b = w.state.buildings.get(w.nav.occupantAt(tileAt(post.x, post.z)));
+  if (b?.kind !== 'wall' || b.progress < 1) return null;
+  for (const o of w.state.units.values()) if (o !== u && o.onWall === b.id) return null;
+  return b;
+}
+
+/** How far along a wall those spread out for whom there is no room where they were sent. */
+const ALONG = 8;
+
+/** The nearest stretch to `wanted` that nobody stands on or is posted to. */
+export function freePerch(w: World, u: SimUnit, wanted: SimBuilding): SimBuilding | null {
+  const taken = new Set<number>();
+  for (const o of w.state.units.values()) {
+    if (o === u) continue;
+    if (o.onWall !== null) taken.add(o.onWall);
+    if (o.guard.post && climbsWalls(o.kind)) taken.add(w.nav.occupantAt(tileAt(o.guard.post.x, o.guard.post.z)));
+  }
+  const from = tileAt(u.x, u.z), at = buildingCentre(wanted);
+  let best: SimBuilding | null = null, nearest = ALONG;
+  for (const b of w.state.buildings.values()) {
+    if (b.kind !== 'wall' || b.progress < 1 || taken.has(b.id)) continue;
+    const d = distance(buildingCentre(b), at);
+    if (d >= nearest || !w.nav.canReachRect(from, buildingRect(b))) continue;
+    best = b;
+    nearest = d;
+  }
+  return best;
 }

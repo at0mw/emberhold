@@ -1,4 +1,4 @@
-import { BUILDINGS, buildingHp } from '../shared/config';
+import { BUILDINGS, buildingHp, climbsWalls } from '../shared/config';
 import { orderDelve } from './below';
 import { bedside, startTending } from './casualties';
 import { isExplored, UNSEEN } from './exploration';
@@ -6,6 +6,7 @@ import { buildingCentre, buildingRect, nodeRect, tileAt } from './geometry';
 import { assignHome, fitsIndoors, freeBeds, homeOf, isHome } from './homes';
 import { isUnfinished } from './greatHearth';
 import { orderSearch } from './sites';
+import { freePerch } from './walls';
 import { release } from './work';
 import { freeFarmSlots, gatherOrder, goIdle, setOrder } from './workers';
 import { canWork, isArmed, type SimBuilding, type SimUnit, type World } from './world';
@@ -46,9 +47,19 @@ export function orderInteract(w: World, u: SimUnit, targetId: number): string | 
   const building = buildings.get(targetId);
   if (!building) return 'That target is gone';
   if (!w.nav.canReachRect(from, buildingRect(building))) return 'Cannot reach that';
+  if (building.kind === 'wall' && building.progress >= 1 && climbsWalls(u.kind)) return orderUp(w, u, building);
   if (canWork(u)) return orderWorkerAt(w, u, building);
   if (isHome(building)) return orderHome(w, u, building);
   setOrder(u, { type: 'move', to: buildingCentre(building), attack: false });
+  return null;
+}
+
+/** To stand guard on top of a wall, there or as near as there is room. */
+function orderUp(w: World, u: SimUnit, wall: SimBuilding): string | null {
+  const perch = freePerch(w, u, wall);
+  if (!perch) return 'There is no room left up there';
+  setOrder(u, { type: 'idle', post: buildingCentre(perch), posted: true });
+  u.activity = 'moving';
   return null;
 }
 

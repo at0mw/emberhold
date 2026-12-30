@@ -209,7 +209,7 @@ export function createInput(
     if (session.placing || tool()) return CURSORS.build;
     const intent = intentFor(controller, session.hoverId, groundUnder());
     if (intent === 'collapse') return CURSORS.attack;
-    if (intent === 'search' || intent === 'explore' || intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend') return CURSORS[intent];
+    if (intent === 'search' || intent === 'explore' || intent === 'gather' || intent === 'build' || intent === 'attack' || intent === 'home' || intent === 'tend' || intent === 'guard') return CURSORS[intent];
     return session.hoverId === null ? CURSORS.idle : CURSORS.hover;
   }
 
@@ -226,6 +226,12 @@ export function createInput(
     const free = freeBeds(home);
     if (free <= 0) return { text: 'Every bed here is taken', bad: true };
     return { text: `${controller.assigningHome ? 'Move' : 'Right-click to move'} ${who} in. ${free} of ${home.residentIds.length + free} beds free`, bad: false };
+  }
+
+  /** Why anyone would climb a wall. */
+  function wallHint(): Hint | null {
+    if (!pointer.overWorld || session.placing || tool() || gesture || controller.assigningHome || controller.attackMoveArmed || intentFor(controller, session.hoverId) !== 'guard') return null;
+    return { text: 'Right-click to stand guard on top. They shoot further, and only stalkers can climb up to them', bad: false };
   }
 
   /** What is known about a place, and what the cold would do to whoever is sent to it. */
@@ -295,7 +301,7 @@ export function createInput(
         session.hoverId = playing && pointer.overWorld && !busy ? pickUnder() : null;
         const next = wantedCursor();
         if (next !== cursor) canvas.style.cursor = cursor = next;
-        hint = playing ? placement.hint() ?? paving.hint() ?? woodcraft.hint() ?? homeHint() ?? wildsHint() : null;
+        hint = playing ? placement.hint() ?? paving.hint() ?? woodcraft.hint() ?? homeHint() ?? wallHint() ?? wildsHint() : null;
       }
 
       const dragged = gesture?.type === 'box' && gesture.moved ? gesture : null;

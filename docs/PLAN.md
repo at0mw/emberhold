@@ -136,7 +136,11 @@ Built: the wall in timber, stone and plate, the gate, the Walls line of research
 - Walls do not count towards the size of a raid. They did at first, and a finished ring drew far bigger raids: a hidden tax.
 - A wall beyond the reach of the guns is worse than none, because raiders gather there in safety. The description says to build within reach.
 
-Still to do: braces and heated faces, and whether people can stand guard on top, which is for the owner to decide.
+- Riflemen and pyros stand guard on top, one to a stretch. They stand on a timber walkway behind the wall, covered to the chest, not on its narrow top. They reach 2.5 tiles further, only stalkers can climb up to them, and those do half the harm. If the wall falls, so do they. They keep the post every night, shoot from it without chasing, and come down by themselves only for raiders inside the walls.
+
+- The walkway is built with the wall, on the side of the Core. Where that guess is wrong, as round an outpost, "Swap side" in the wall's panel moves it along the whole straight run. Building it by hand was considered and turned down as clutter (agreed with the owner).
+
+Still to do: braces and heated faces.
 
 Asked for by the owner: more kinds of wall, with solid walls apart from thermal barriers and far tougher. Today the Thermal Barrier (1,000 health, 8 steel) is the only wall there is, and does every job.
 

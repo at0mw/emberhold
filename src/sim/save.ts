@@ -65,6 +65,8 @@ function rebuild(saved: Saved): World {
   Object.assign(w, pickScalars(saved as unknown as World));
   const byId = <T extends { id: number }>(items: T[]) => new Map(items.map((item) => [item.id, item]));
   state.units = byId(saved.units);
+  // Games saved before anyone could stand on a wall.
+  for (const u of state.units.values()) u.onWall ??= null;
   state.enemies = byId(saved.enemies);
   state.buildings = byId(saved.buildings);
   state.sites = byId(saved.sites);

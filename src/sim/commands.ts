@@ -14,7 +14,7 @@ import { orderEquip } from './outfits';
 import { liftPaving, readTiles } from './paving';
 import { approve, erasePlans, markTiles, outline } from './plans';
 import { usePower } from './powers';
-import { rehang } from './walls';
+import { rehang, swapSide } from './walls';
 import { setGuardDuty } from './watch';
 import { isOwnMaster, mostWilling, prioritise, resumeWork, seekWork, setTarget } from './work';
 import { planResearch } from './research';
@@ -68,6 +68,7 @@ function carryOut(w: World, command: Command): CommandResult {
     case 'acceptPod': return result(acceptPod(w, command.candidateId));
     case 'curfew': w.state.curfew = !!command.on; return OK;
     case 'research': return research(w, command);
+    case 'swapSide': return withBuilding(w, command.buildingId, (b) => result(swapSide(w, b)));
     case 'gate': return withBuilding(w, command.buildingId, (b) => result(rehang(w, b, !!command.on)));
     case 'upgradeTier': return upgradeTier(w);
     case 'raiseHearth': return result(raise(w));
@@ -146,6 +147,7 @@ function interact(w: World, command: CommandOf<'interact'>) {
       markOrdered(w, [u]);
       // Sent to stand by something rather than to work on it.
       if (u.order.type === 'move') askToWait(u, u.order.to);
+      else if (u.order.type === 'idle') askToWait(u, u.order.post);
       else if (!patient) u.waiting = false;
       if (patient) break;
     } else reason = refusal;

@@ -1,4 +1,4 @@
-import { linksAt, wallTiles } from './models/walls';
+import { linksOf, wallTiles } from './models/walls';
 import { BUILDINGS, COMFORT, DOWNED, FLARE, gunOf, heatRadius, mineOn, NODES, TIERS, UNITS, isWall, buildingHp } from '../../shared/config';
 import type { Session } from '../../shared/session';
 import type { Building, BuildingKind, GamePort, GameState, Vec2 } from '../../shared/types';
@@ -184,7 +184,7 @@ export class Overlay {
     const def = BUILDINGS[placing.kind], half = def.size / 2;
     const joins = isWall(placing.kind) ? wallTiles(state, placing.tiles.filter((tile) => tile.valid)) : null;
     for (const [i, tile] of placing.tiles.entries()) {
-      const kind = tile.gate ? 'gate' : placing.kind, links = joins ? linksAt(joins, tile.tx, tile.ty) : 0;
+      const kind = tile.gate ? 'gate' : placing.kind, links = joins ? linksOf(joins, tile.tx, tile.ty) : 0;
       const x = tile.tx + half, z = tile.ty + half, idea = session.planning, c = tile.valid ? (idea ? IDEA : LIGHT.green) : LIGHT.red;
       this.fx.decal(Ring.Brackets, x, z, half, c, 1, 0.08, 0.8, 0.08);
       if (idea) this.plans.outline(kind, x, z, tile.valid ? IDEA : REFUSED, 1.25, state, t, links);

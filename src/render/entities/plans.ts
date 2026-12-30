@@ -5,7 +5,7 @@ import { Ring, type Fx, type RGB } from './core/fx';
 import { defaultLook, type Pen } from './core/parts';
 import { buildingModels } from './models/buildings';
 import { idlePose } from './models/model';
-import { linksAt, wallTiles } from './models/walls';
+import { linksOf, wallTiles } from './models/walls';
 import type { View } from './view';
 
 /** An idea is cool blue; approved, it warms towards the hold's own light. */
@@ -31,7 +31,7 @@ export class Plans {
       else if (plan.kind === 'sapling') this.sapling(x, z, colour, bright);
       else {
         this.fx.decal(Ring.Tile, x, z, size / 2 - 0.04, colour, 0.6 * bright, 0.05, 0.85, 0.03);
-        this.outline(plan.kind, x, z, colour, bright, state, t, isWall(plan.kind) ? linksAt(joins, plan.tx, plan.ty) : 0);
+        this.outline(plan.kind, x, z, colour, bright, state, t, isWall(plan.kind) ? linksOf(joins, plan.tx, plan.ty) : 0);
       }
       if (chosen || hover) this.fx.decal(Ring.Brackets, x, z, size / 2 + 0.12 + (chosen ? Math.sin(t * 3) * 0.02 : 0), colour, chosen ? 1 : 0.65, 0.09, 0.8, 0.12);
     }

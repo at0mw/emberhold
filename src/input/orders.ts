@@ -1,12 +1,12 @@
 import { playSfx } from '../audio';
-import { BUILDINGS, UNITS, buildingHp } from '../shared/config';
+import { BUILDINGS, UNITS, buildingHp, climbsWalls } from '../shared/config';
 import type { Building, GameState, Vec2 } from '../shared/types';
 import { canChallenge, canCollapse } from './burrows';
 import type { Controller } from './controller';
 import { findEntity, isExplored, positionOf, type Entity } from './entities';
 import { domeOf, habitatAt } from './people';
 
-export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'search' | 'collapse' | 'explore' | 'none';
+export type Intent = 'select' | 'move' | 'gather' | 'build' | 'attack' | 'home' | 'tend' | 'search' | 'collapse' | 'explore' | 'guard' | 'none';
 
 /** Someone seen through a melted roof stands for their house or dome, unless they need help themselves. */
 function resolve(state: Readonly<GameState>, targetId: number | null): { target: Entity | null; home: Building | null } {
@@ -29,6 +29,7 @@ export function intentFor(controller: Controller, targetId: number | null, groun
     if (target?.type === 'enemy') return military ? 'attack' : 'move';
     if (target?.type === 'node' && workers.length) return target.value.kind === 'ironVein' ? 'build' : 'gather';
     if (target?.type === 'unit' && target.value.activity === 'downed') return 'tend';
+    if (target?.type === 'building' && target.value.kind === 'wall' && target.value.progress >= 1 && controller.selectedUnits().some((id) => climbsWalls(state.units.get(id)!.kind))) return 'guard';
     if (target?.type === 'building' && workers.length) {
       const { kind, hp, progress } = target.value;
       const def = BUILDINGS[kind];
@@ -67,6 +68,14 @@ export function giveOrder(controller: Controller, targetId: number | null, groun
     const residents = controller.selectedUnits().filter((id) => home.residentIds.includes(id));
     if (!residents.length) { controller.assignHome(controller.selectedUnits(), home); return; }
     if (controller.send({ type: 'interact', unitIds: residents, targetId: home.id })) { feedback.ping(point, 'work'); playSfx('move'); }
+    return;
+  }
+
+  // Each takes it in their own way: the armed climb up, villagers mend it, walkers stand by.
+  if (intent === 'guard' && target) {
+    if (!controller.send({ type: 'interact', unitIds: controller.selectedUnits(), targetId: target.value.id })) return;
+    feedback.ping(point, 'move');
+    playSfx('move');
     return;
   }
 

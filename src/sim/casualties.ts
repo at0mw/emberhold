@@ -52,6 +52,7 @@ function goDown(w: World, u: SimUnit, cause: Fallen['cause']) {
   u.tending = null;
   u.retreating = false;
   u.planted = false;
+  u.onWall = null;
   clearGoal(u);
   w.events.push({ type: 'downed', unitId: u.id, at: { x: u.x, z: u.z } });
 }

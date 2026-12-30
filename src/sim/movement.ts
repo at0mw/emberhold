@@ -1,13 +1,14 @@
 import { BUILDINGS, NODES, UNITS, WARMTH } from '../shared/config';
 import type { Vec2 } from '../shared/types';
-import { distance, doorstep, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
+import { buildingCentre, distance, doorstep, inBounds, rectDistance, tileAt, tileCentre, turnToward, type TileRect } from './geometry';
 import { footing } from './paving';
 import { roadPace } from './roads';
 import { gait } from './people/skills';
 import { greenPace } from './spring';
 import { EVICT_SPEED, PATH_BUDGET, TURN_SPEED, WORK_REACH, WORK_REACH_CROWDED } from './tuning';
+import { sideOf } from './walls';
 import { woodsPace } from './woods';
-import { DT, isWarmAt, type Goal, type Mover, type SimEnemy, type SimUnit, type World } from './world';
+import { DT, isWarmAt, type Goal, type Mover, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
 
 const ARRIVED = 0.06;
 const MAX_PUSH = 0.1;
@@ -22,9 +23,15 @@ const sameGoal = (a: Goal, b: Goal) => {
 export function setGoal(w: World, m: Mover, goal: Goal) {
   if (m.goal && sameGoal(m.goal, goal)) return;
   clearGoal(m);
+  climbDown(m);
   m.planted = false;
   m.goal = goal;
   requestPath(w, m);
+}
+
+/** Going anywhere starts with getting off the wall. */
+function climbDown(m: Mover) {
+  if ('onWall' in m) m.onWall = null;
 }
 
 export function clearGoal(m: Mover) {
@@ -42,6 +49,7 @@ export function chase(w: World, m: Mover, target: Vec2) {
   const current = m.goal && 'point' in m.goal ? m.goal.point : null;
   if (current && (w.state.time < m.repathAt || distance(current, target) < 0.5)) return;
   if (!current) clearGoal(m);
+  climbDown(m);
   m.planted = false;
   m.goal = { point: { x: target.x, z: target.z } };
   m.repathAt = w.state.time + 0.3 + (m.id % 5) * 0.05;
@@ -130,6 +138,11 @@ function step(w: World, m: SimUnit | SimEnemy, speed: number) {
     if (m.goal && 'point' in m.goal) walk(m, m.goal.point, speed * DT, () => true);
     return;
   }
+  const perch = 'onWall' in m && m.onWall !== null ? w.state.buildings.get(m.onWall) : undefined;
+  if (perch) {
+    walk(m, buildingCentre(perch), speed * DT, () => true);
+    return;
+  }
   if (!w.nav.isFreeAt(m.side, m.x, m.z)) {
     evict(w, m);
     return;
@@ -195,8 +208,25 @@ function wayOut(w: World, m: Mover): { to: Vec2 | null; speed: number } {
     const door = doorstep(building);
     if (w.nav.isFreeAt('unit', door.x, door.z)) return { to: door, speed: m.speed };
   }
+  const inside = m.side === 'unit' && building?.kind === 'wall' && building.progress >= 1 ? offWall(w, building) : null;
+  if (inside) return { to: inside, speed: m.speed };
   const tile = w.nav.nearestFree(m.side, m.x, m.z);
   return { to: tile === null ? null : tileCentre(tile), speed: EVICT_SPEED };
+}
+
+/** Off a wall by its walkway, never out among the raiders if there is room there. */
+function offWall(w: World, wall: SimBuilding): Vec2 | null {
+  const side = sideOf(w, wall);
+  let best: Vec2 | null = null, most = -Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const at = { x: wall.tx + dx + 0.5, z: wall.ty + dy + 0.5 }, score = (dx * side.x + dy * side.z) * 2 - Math.hypot(dx, dy);
+      if (score <= most || !inBounds(wall.tx + dx, wall.ty + dy) || !w.nav.isFreeAt('unit', at.x, at.z)) continue;
+      best = at;
+      most = score;
+    }
+  }
+  return best;
 }
 
 function evict(w: World, m: Mover) {
@@ -262,8 +292,9 @@ const TRUNK_SHARE = 0.45;
 
 const isIndoors = (m: Mover) => 'sheltered' in m && (m as SimUnit).sheltered;
 const isRooted = (e: SimEnemy) => e.dormant || e.emerging > 0;
-/** Neither pushes nor is pushed: people indoors and whatever is asleep or still climbing out. */
-const isExempt = (m: Mover) => isIndoors(m) || (m.side === 'enemy' && isRooted(m as SimEnemy));
+const isAloft = (m: Mover) => 'onWall' in m && (m as SimUnit).onWall !== null;
+/** Neither pushes nor is pushed: people indoors or up on a wall and whatever is asleep or still climbing out. */
+const isExempt = (m: Mover) => isIndoors(m) || isAloft(m) || (m.side === 'enemy' && isRooted(m as SimEnemy));
 const mass = (m: Mover) => m.radius * m.radius * (m.planted ? 6 : 1);
 
 /** Gently pushes overlapping bodies apart, heavier ones less. */

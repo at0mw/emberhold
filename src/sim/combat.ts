@@ -1,16 +1,17 @@
-import { ENEMIES, gunOf, UNITS, type Weapon } from '../shared/config';
+import { ENEMIES, gunOf, UNITS, WALL_TOP, type Weapon } from '../shared/config';
 import type { UnitKind, Vec2 } from '../shared/types';
-import { wallAhead, wallToMan } from './barriers';
+import { wallAhead, wallBetween, wallToMan } from './barriers';
 import { delve } from './below';
-import { buildingCentre, distance, doorstep, turnToward } from './geometry';
+import { buildingCentre, buildingRect, CENTRE, distance, doorstep, turnToward } from './geometry';
 import { homeOf, rest, wake } from './homes';
-import { chase, clearGoal, faceToward, setGoal } from './movement';
+import { approach, chase, clearGoal, faceToward, setGoal } from './movement';
 import { marksmanship, practise } from './people/skills';
 import { ENGAGE_MARGIN, LEASH, SHOOTING_PRACTICE, TURRET_TURN_SPEED, WALL_STANDOFF } from './tuning';
 import { goIdle, walkTo } from './workers';
 import { hurtEnemy } from './enemies';
 import { search } from './sites';
 import { jam, wearGun } from './upkeep';
+import { perchAt, sideOf } from './walls';
 import { postOf, waitIfFar } from './watch';
 import { blowTo, rangeTo, sightOf } from './woods';
 import { DT, leaveShelter, type SimBuilding, type SimEnemy, type SimUnit, type World } from './world';
@@ -65,7 +66,8 @@ export function updateTroop(w: World, u: SimUnit, tick: number) {
     order.post = postOf(w, u);
     order.posted = true;
   }
-  const wall = u.waiting ? null : wallToMan(w, u, order.post);
+  const isHolding = u.waiting || (u.onWall !== null && u.activity === 'attacking');
+  const wall = isHolding ? null : wallToMan(w, u, order.post);
   if (wall) standGuard(w, u, weapon, wall);
   else if (standGuard(w, u, weapon, order.post) === 'relocated') order.post = { x: u.x, z: u.z };
 }
@@ -80,11 +82,19 @@ export function answerAlarm(w: World, u: SimUnit, alarm: Vec2) {
 function weaponOf(u: SimUnit): Weapon {
   const { damage, cooldown, ...weapon } = UNITS[u.kind].weapon!;
   const aim = marksmanship(u);
+  if (u.onWall !== null) weapon.range += WALL_TOP.reach;
   return { ...weapon, damage: damage * aim.damage, cooldown: cooldown * aim.cooldown };
 }
 
 /** Fights whatever comes near a post and otherwise stays there. */
 function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocated' | void {
+  const perch = perchAt(w, u, post);
+  const intruder = perch ? intruderNear(w, u, perch) : null;
+  if (intruder) {
+    engage(w, u, intruder, weapon);
+    return;
+  }
+  if (perch && manTop(w, u, weapon, perch)) return;
   const enemy = acquire(w, u, weapon, post);
   if (enemy) {
     const outOfReach = distance(u, enemy) > rangeTo(w, u, enemy, weapon.range) + enemy.radius;
@@ -109,6 +119,44 @@ function standGuard(w: World, u: SimUnit, weapon: Weapon, post: Vec2): 'relocate
   } else if (!u.goal) {
     u.activity = 'idle';
   }
+}
+
+/** How far from their stretch of wall guards go to deal with whatever has got in behind them. */
+const BEHIND = 14;
+
+/** The nearest raider inside the walls, who matters more than any outside them. */
+function intruderNear(w: World, u: SimUnit, perch: SimBuilding): SimEnemy | null {
+  const post = buildingCentre(perch), fromMiddle = distance(post, CENTRE);
+  if (perch.swapped) {
+    // It does not guard the Core but whatever lies on this side of it.
+    const side = sideOf(w, perch), foot = { x: post.x + side.x, z: post.z + side.z };
+    return w.enemyHash.nearest(u.x, u.z, BEHIND, (e) => !e.dormant && (e.x - post.x) * side.x + (e.z - post.z) * side.z > 0 && !wallBetween(w, foot, e));
+  }
+  return w.enemyHash.nearest(u.x, u.z, BEHIND, (e) => !e.dormant && distance(e, post) < BEHIND && distance(e, CENTRE) < fromMiddle && !wallAhead(w, CENTRE, e));
+}
+
+/** Climbs up and shoots at whatever comes within reach, but goes after nothing. False if there is no way there. */
+function manTop(w: World, u: SimUnit, weapon: Weapon, perch: SimBuilding): boolean {
+  if (u.onWall !== perch.id) {
+    if (!approach(w, u, buildingRect(perch))) {
+      u.targetId = null;
+      u.activity = 'moving';
+      return !u.unreachable;
+    }
+    u.onWall = perch.id;
+  }
+  u.planted = false;
+  const enemy = acquire(w, u, weapon, u);
+  if (enemy && distance(u, enemy) <= rangeTo(w, u, enemy, weapon.range) + enemy.radius) engage(w, u, enemy, weapon);
+  else {
+    clearGoal(u);
+    u.targetId = null;
+    u.activity = 'idle';
+    // Eyes on the dark, not on the fire.
+    const side = sideOf(w, perch);
+    faceToward(u, { x: u.x - side.x, z: u.z - side.z });
+  }
+  return true;
 }
 
 const CROWD_RADIUS = 2.6;
