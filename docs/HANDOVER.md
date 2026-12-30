@@ -19,7 +19,7 @@ Git does not carry games in progress: they live in the browser, separately for e
 ## Where it stopped
 Paused by the owner on 29 December 2026, with stage three finished and no work half done.
 
-- **Next is the owner's choice:** walls (stage four), settling the ages first, or the steel problem under "Not tuned or not checked". Ask before starting.
+- **Next:** the owner has agreed to research and five ages (PLAN round nine). The draft there is for them to look over and pick from; settle its open questions before building. Suggested order: the steel problem under "Not tuned or not checked", then research and ages, then walls.
 - **Last checks**, on Windows: 212 of 213 tests in the full run. The other only ran out of time, and passes now that it is allowed longer. The production build works.
 - **Stage three was played in staged situations only:** collapsing a burrow, the King rising, dying and being loaded from a save, sealing and opening. No long game, and not on a Mac.
 
@@ -48,7 +48,7 @@ The owner wants to play once **all** the plans are built, not after each stage.
 4. **Stage four: walls** (PLAN round seven). Asked for by the owner: several kinds of wall, solid and much tougher, apart from thermal barriers. Wooden ones also give spare wood a use.
 5. **Stage five: hard nights, and mornings after** (PLAN round eight). From the owner: raids are easy behind cannons and walls, yet a failed defence cannot be stopped. Harder nights, raids that end at dawn, long dark storms, and storehouses that raiders steal from, so that a breach is first of all a setback. Build after walls, since the two must be balanced together.
 6. **Stage six: achievements** (PLAN round six). Asked for by the owner; the list of ideas is a first draft for them to choose from. Comes after the others, since some are about woods, burrows and walls.
-7. **Stage seven: more ages** (PLAN round nine). Asked for by the owner: more tiers to advance through than the three there are. How many and what each opens is still to be settled, best before walls are built, since walls come by age. Its place in the order is not decided.
+7. **Stage seven: research and five ages** (PLAN round nine). Asked for by the owner: Ember, Furnace, Lantern, Fusion and Aurora, with most upgrades researched one by one instead of coming with the age. Suggested before stage four, since walls become a line of research; the order is not confirmed yet.
 8. **Then** a final balance pass, a long playtest, and a build for the owner with a short list of what is new.
 
 ## Decisions already made

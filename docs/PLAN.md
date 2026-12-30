@@ -136,14 +136,15 @@ Asked for by the owner: more kinds of wall, with solid walls apart from thermal 
 
 | Wall | Age | Made of | For |
 |---|---|---|---|
-| Palisade | First | Wood | Cheap and quick, and a use for spare wood |
-| Stone and iron wall | Second | Steel and wood | The backbone of a hold, with several times a barrier's health |
-| Plated wall | Third | Much steel | Stands up to breakers and great raids |
-| Gate | First, better with each age | As the wall beside it | Opens for your people, shut to the frozen, weaker than the wall |
+| Palisade | Ember | Wood | Cheap and quick, and a use for spare wood |
+| Stone and iron wall | Furnace | Steel and wood | The backbone of a hold, with several times a barrier's health |
+| Plated wall | Fusion | Much steel | Stands up to breakers and great raids |
+| Gate | Ember, better with its wall | As the wall beside it | Opens for your people, shut to the frozen, weaker than the wall |
 
 - **Easy to live with.** Dragged out in lines like barriers and roads, joined at corners, planned as outlines, and raised in place to the next kind instead of torn down. Nobody may be walled in or out by mistake: say so before it is built.
 - **Damage you can see.** Health shows as cracks and gaps as well as a bar. Walls do not mend themselves; builders see to them, worst first.
 - **Never a way to win by sitting still.** Raiders go for gates and weak spots, and breakers for walls. A small hold behind a ring of walls must still have to grow, so this is measured against the walled-in style in `docs/HANDOVER.md`.
+- **Comes by research**, one of the lines in round nine, which is best built first.
 - **To settle with the owner:** which kinds, and whether people can stand guard on top.
 
 ## Round eight: hard nights, and mornings after (later)
@@ -164,14 +165,63 @@ From the owner, playing with cannons and walls: raids are still a bit easy, and 
 - **How to know it works.** Count nights with real losses that the hold outlived, not only holds lost: today there are few of them. The first three nights stay gentle.
 - **To settle with the owner:** the safe reserve, and whether to offer a choice of difficulty at the start.
 
-## Round nine: more ages (later)
-From the owner: the hold needs more tiers to advance through. Today there are three, Ember, Furnace and Fusion, and the last can be reached long before a long game is over. After about day 40 stores pile up with little to spend them on; more ages would give them a purpose.
+## Round nine: research and five ages (later)
+From the owner: the ages run out far too soon for a game with no end, and the best thing about them, watching everything upgrade, might be better as something you research directly. Agreed: both. **Research improves one thing at a time; five ages are the rarer, bigger moments** when the whole hold changes.
 
-First thoughts, none of them settled:
+Measured before this round, 8 games played by the bot: 7 reached the last of today's three ages between day 9 and day 19, usually about day 14, or some 35 minutes at normal speed. The eighth had not by day 20.
 
-- **Each age earns its place.** It opens something the player can see and wants: buildings, a new look for the hold, roads, a power or a soldier. Never just bigger numbers.
-- **Room for growth.** Later ages can ask for more than goods, such as people, skill or something brought back from the wilds.
-- **What stands on the last age today:** the Great Hearth, the Synthesiser and the Hollow King all need the Fusion Age. Decide for each whether it stays there or moves up.
-- **Threats keep step.** Raids and winters must still matter in later ages, without punishing anyone for advancing or for staying put.
-- **Fits with the rest.** Walls also come by age, so settle the list of ages before or together with them.
-- **To settle with the owner:** how many ages and their names, whether new ones come after Fusion or also in between, and what each one opens.
+### The five ages
+The names are agreed with the owner; what each age opens is a first draft. Days are aims for a steady player, to be measured, and at normal speed a day is two and a half minutes.
+
+| Age | From about | The hold becomes | Opens |
+|---|---|---|---|
+| **Ember** | Day 1 | A camp around a fire: timber, canvas, boardwalk | What there is today, a small Study, palisades |
+| **Furnace** | Day 6 | A working town: iron, brick, chimneys, cobbles | Deep digging, Mech Workshop, Arboretum, Orbital Flare, stone and iron walls |
+| **Lantern** (new) | Day 18 | A place worth living in: glass, warm lamps, gardens, lit streets | Finer homes and domes, richer parks, better care for the wounded, lights that show raiders sooner |
+| **Fusion** | Day 38 | Clean and bright: white plate, glowing seams, heated causeways | Synthesiser, plated walls, heavier Walkers, the Great Hearth, the way down to the Hollow King |
+| **Aurora** (new) | Day 60 to 80 | The winter answers to you: light in the sky, snow drawing back | The last stage of the Great Hearth, softening a storm, the greatest works |
+
+- **An age is earned.** It asks for goods, a number of finished researches from the age before, and one deed out of several, such as a Deep Winter survived, a number of people, or something brought home from the wilds. A choice of deeds, so that small or peaceful holds can always advance.
+- **An age is a moment.** The Core changes, and with it the look of the hold as a whole. The hold stops to watch, and the story book gives it a page.
+- **Nothing is taken away.** Reaching an age never makes what you have worse, and staying in one is a fair choice.
+
+### Research
+- **One thing at a time, and you see it.** Each finished step changes the look of what it improves, everywhere in the hold, with no upgrading building by building. Never a bare "+2%".
+- **Done by people.** Villagers study in the Study, a building of its own (agreed with the owner) that needs heat and grows with the ages. A new skill, learning, and the trait Quick learner make some better at it. It is a job like any other in the list of priorities.
+- **Paid in goods too.** Wood, coal, steel and food in amounts that matter late, so that full stores have a use.
+- **Some is found.** Wrecks, expeditions and neighbours' favours bring home plans that cannot be worked out at home. A hold that never explores misses a few extras, never the way to the next age.
+- **A few real choices.** Now and then two steps exclude each other for that hold, so the next hold can be different. Said clearly before choosing.
+- **No chore.** One thing is studied at a time, others can be lined up, and running out of ideas to study is announced once.
+
+First ideas, to be chosen from. Each line has a step or more in most ages:
+
+| Line | Steps, for example |
+|---|---|
+| Homes | Better stoves, thicker walls, glazed porches, homes that need no Core heat for a night |
+| Domes | Warmer glass, richer beds, double decks; later the Synthesiser |
+| Heat | Pylons that reach further, coal that lasts longer, pipes under the roads |
+| Digging and hauling | Better tools, sledges, deep seams, salvage from far wrecks |
+| Roads and parks | Cobbles, lamps, heated causeways, winter gardens |
+| Guns | Longer reach, faster fire, or *either* a wide blast *or* a piercing shot |
+| Walls | Palisade to stone to plate, braces, mending, heated faces |
+| Armour and Walkers | Warmer suits, better rifles, heavier Walkers |
+| Care | A proper sickbay, medicine, longer lives |
+
+### What moves
+- **Improvements that come with the age today** move to research: roads, comfort, and buildings changing one by one. The Core's own reach and heat stay with the age.
+- **The Great Hearth** and the **Hollow King** stay with Fusion, now the fourth age. Only the last stage of the Hearth waits for Aurora.
+- **The Synthesiser** becomes a step of research in Fusion.
+- **Walls** (round seven) become a line of research, so this round comes first.
+
+### After the last age
+No list of research lasts for ever, and endless small numbers would be dull. What carries a long game from there is great works, harder winters, quests, achievements, and the families themselves.
+
+### Watch out for
+- **Raids grow with the age today** (`src/sim/raids.ts`), which punishes advancing. With five ages that must be rebalanced, so that research clearly pays for the danger it brings.
+- **Steel running out for good** already sinks holds that stall. Research that costs steel would make it worse, so that is fixed first or together with this.
+- **No falling behind for ever.** A slow hold must still be able to catch up, and the first days stay as simple as they are: research appears once there is a Study.
+- **Saves.** Games in progress will not carry over unless they are converted; decide which before building.
+
+**How to know it works.** Bots of every style in `docs/HANDOVER.md` reach each age near the days above, none reaches Aurora before day 50, a small hold can still advance, and as many holds survive as before. Then a long game played by hand.
+
+**To settle with the owner:** the looks of the ages, which lines of research to keep, and whether to have choices that exclude each other, and which.
